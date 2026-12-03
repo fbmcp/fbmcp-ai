@@ -1,0 +1,179 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
+using System.Globalization;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+
+namespace Fbmcp.Query.Api;
+
+/// <summary>fbmcp-c answered with an error. The message is written for the model and the user.</summary>
+internal sealed class OperatorApiException(HttpStatusCode status, string message) : Exception(message)
+{
+    public HttpStatusCode Status { get; } = status;
+}
+
+/// <summary>
+/// The read-only part of fbmcp-c's operator API (<c>/api/v1</c>) that the tools use. Every call carries the caller's
+/// exchanged token (<see cref="Auth.ExchangedTokenHandler"/>), so fbmcp-c checks the caller's own roles.
+/// </summary>
+internal sealed class OperatorClient(HttpClient http)
+{
+    public const string HttpClientName = "fbmcp-c";
+
+    // fbmcp-c clamps pageSize to 1-500 (OperatorDtos.cs PageQuery).
+    public const int MaxPageSize = 500;
+
+    private static QueryJsonContext Json => QueryJsonContext.Default;
+
+    public async Task<IReadOnlyList<WorkflowDto>> ListWorkflowsAsync(CancellationToken ct)
+    {
+        var all = new List<WorkflowDto>();
+        for (int page = 1; ; page++)
+        {
+            PageOf<WorkflowDto> p = await GetAsync(
+                Url("/api/v1/workflows", ("page", Num(page)), ("pageSize", Num(MaxPageSize))), Json.PageOfWorkflowDto, ct).ConfigureAwait(false);
+            all.AddRange(p.Items);
+            if (p.Items.Count == 0 || all.Count >= p.Total)
+            {
+                return all;
+            }
+        }
+    }
+
+    public Task<RevisionDto> GetWorkflowAsync(string workflowId, CancellationToken ct) =>
+        GetAsync($"/api/v1/workflows/{Uri.EscapeDataString(workflowId)}", Json.RevisionDto, ct);
+
+    public async Task<IReadOnlyList<SummaryTotalDto>> SummaryTotalsAsync(
+        string? workflow, string? terminal, DateTimeOffset? from, DateTimeOffset? to, string by, CancellationToken ct) =>
+        await GetAsync(Url("/api/v1/summaries/totals",
+            ("workflow", workflow), ("terminal", terminal), ("from", from is { } f ? Time(f) : null), ("to", to is { } t ? Time(t) : null), ("by", by)),
+            Json.ListSummaryTotalDto, ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<CategoryTotalDto>> CategoriesAsync(
+        string workflow, string? name, DateTimeOffset from, DateTimeOffset to, int max, CancellationToken ct) =>
+        await GetAsync(Url("/api/v1/categories",
+            ("workflow", workflow), ("name", name), ("from", Time(from)), ("to", Time(to)), ("max", Num(max))),
+            Json.ListCategoryTotalDto, ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<CategorySeriesDto>> CategoryTotalsAsync(
+        string workflow, string? name, DateTimeOffset from, DateTimeOffset to, int maxSeries, CancellationToken ct) =>
+        await GetAsync(Url("/api/v1/categories/totals",
+            ("workflow", workflow), ("name", name), ("from", Time(from)), ("to", Time(to)), ("maxSeries", Num(maxSeries)), ("by", "day")),
+            Json.ListCategorySeriesDto, ct).ConfigureAwait(false);
+
+    public Task<PageOf<RowDto>> RowsAsync(RowFilter f, int pageSize, CancellationToken ct) =>
+        GetAsync(Url("/api/v1/rows", [.. Filter(f), ("page", "1"), ("pageSize", Num(pageSize))]), Json.PageOfRowDto, ct);
+
+    public Task<RowDto> RowAsync(long id, CancellationToken ct) =>
+        GetAsync($"/api/v1/rows/{id.ToString(CultureInfo.InvariantCulture)}", Json.RowDto, ct);
+
+    public Task<RowHistogramDto> HistogramAsync(RowFilter f, int buckets, string? by, int maxSeries, CancellationToken ct) =>
+        GetAsync(Url("/api/v1/rows/histogram",
+            [.. Filter(f), ("buckets", Num(buckets)), ("by", by), ("maxSeries", Num(maxSeries))]), Json.RowHistogramDto, ct);
+
+    public Task<RowSeriesDto> SeriesAsync(RowFilter f, string attr, int buckets, CancellationToken ct) =>
+        GetAsync(Url("/api/v1/rows/series", [.. Filter(f), ("attr", attr), ("buckets", Num(buckets))]), Json.RowSeriesDto, ct);
+
+    public async Task<IReadOnlyList<RowAttrDto>> AttrsAsync(RowFilter f, CancellationToken ct) =>
+        await GetAsync(Url("/api/v1/rows/attrs", Filter(f with { Text = null, Attrs = null })), Json.ListRowAttrDto, ct).ConfigureAwait(false);
+
+    public Task<PageOf<RunDto>> RunsAsync(string? workflowId, string? agentId, int pageSize, CancellationToken ct) =>
+        GetAsync(Url("/api/v1/runs",
+            ("workflowId", workflowId), ("agentId", agentId), ("page", "1"), ("pageSize", Num(pageSize))), Json.PageOfRunDto, ct);
+
+    public Task<RunDetailDto> RunAsync(string runId, CancellationToken ct) =>
+        GetAsync($"/api/v1/runs/{Uri.EscapeDataString(runId)}", Json.RunDetailDto, ct);
+
+    public async Task<IReadOnlyList<AgentDto>> AgentsAsync(CancellationToken ct) =>
+        await GetAsync("/api/v1/agents", Json.ListAgentDto, ct).ConfigureAwait(false);
+
+    public Task<MeDto> MeAsync(CancellationToken ct) => GetAsync("/api/v1/me", Json.MeDto, ct);
+
+    private async Task<T> GetAsync<T>(string relativeUrl, JsonTypeInfo<T> type, CancellationToken ct)
+    {
+        using HttpResponseMessage response = await http.GetAsync(new Uri(relativeUrl, UriKind.Relative), ct).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            string body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            throw new OperatorApiException(response.StatusCode, Describe(response.StatusCode, body));
+        }
+        Stream stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        await using (stream.ConfigureAwait(false))
+        {
+            return await JsonSerializer.DeserializeAsync(stream, type, ct).ConfigureAwait(false)
+                ?? throw new OperatorApiException(response.StatusCode, "fbmcp-c answered with an empty body.");
+        }
+    }
+
+    private static string Describe(HttpStatusCode status, string body)
+    {
+        string what = status switch
+        {
+            HttpStatusCode.Unauthorized => "fbmcp-c did not accept the sign-in",
+            HttpStatusCode.Forbidden => "the signed-in user lacks the role fbmcp-c needs for this (viewer)",
+            HttpStatusCode.NotFound => "fbmcp-c has no such item",
+            HttpStatusCode.BadRequest => "fbmcp-c refused the query",
+            HttpStatusCode.ServiceUnavailable => "fbmcp-c is not ready (it may be starting, or its license is not usable)",
+            _ => "fbmcp-c answered with an error",
+        };
+        string detail = ProblemText(body);
+        return detail.Length > 0
+            ? $"{what} ({(int)status}): {detail}"
+            : $"{what} ({(int)status}).";
+    }
+
+    private static string ProblemText(string body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return "";
+        }
+        try
+        {
+            ProblemDto? p = JsonSerializer.Deserialize(body, Json.ProblemDto);
+            if (p is null)
+            {
+                return "";
+            }
+            var sb = new StringBuilder(p.Detail ?? p.Title ?? "");
+            foreach ((string field, string[] messages) in p.Errors ?? [])
+            {
+                sb.Append(sb.Length > 0 ? "; " : "").Append(field).Append(": ").Append(string.Join(", ", messages));
+            }
+            return sb.ToString();
+        }
+        catch (JsonException)
+        {
+            return "";
+        }
+    }
+
+    private static (string, string?)[] Filter(RowFilter f) =>
+    [
+        ("runId", f.RunId), ("workflow", f.Workflow), ("terminal", f.Terminal), ("archive", f.Archive), ("file", f.File),
+        ("from", Time(f.From)), ("to", Time(f.To)), ("text", f.Text), ("attrs", f.Attrs),
+    ];
+
+    internal static string Url(string path, params (string Name, string? Value)[] query)
+    {
+        var sb = new StringBuilder(path);
+        char sep = '?';
+        foreach ((string name, string? value) in query)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                continue;
+            }
+            sb.Append(sep).Append(name).Append('=').Append(Uri.EscapeDataString(value));
+            sep = '&';
+        }
+        return sb.ToString();
+    }
+
+    private static string Time(DateTimeOffset t) => TimeRange.Iso(t);
+
+    private static string Num(int n) => n.ToString(CultureInfo.InvariantCulture);
+}

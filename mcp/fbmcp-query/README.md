@@ -1,0 +1,76 @@
+<!-- Copyright (c) 2026 Ioannis Brant-Ioannidis -->
+<!-- SPDX-License-Identifier: MIT -->
+
+# fbmcp-query
+
+fbmcp-query is an MCP server that answers questions about what fbmcp found in terminal log archives, for example "errors per terminal last week".
+It runs beside [fbmcp-c](../../../fbmcp-c) and reads everything from fbmcp-c's operator API (`/api/v1`), as the signed-in user.
+It keeps no data of its own: fbmcp-c stays the only source of truth, and fbmcp-c needs no changes.
+
+```
+MCP client ──MCP over HTTP (Keycloak token for fbmcp-mcp)──▶ fbmcp-query ──/api/v1 (exchanged token for fbmcp-c)──▶ fbmcp-c
+```
+
+ASP.NET Core on .NET 10 with the official C# MCP SDK. Stateless Streamable HTTP at `/mcp`. All tools are read-only.
+
+## Tools
+
+| Tool | Answers | fbmcp-c endpoint |
+|---|---|---|
+| `list_workflows` | Which workflow means "errors", "reboots", ...; category names | `/workflows`, `/workflows/{id}` |
+| `count_matches` | Matches per terminal, per day, or both | `/summaries/totals` |
+| `top_categories` | Most frequent symptoms, exceptions, ... | `/categories` |
+| `category_trend` | Category values per day | `/categories/totals` |
+| `match_timeline` | Matches per time bucket, with peaks | `/rows/histogram` |
+| `search_rows`, `get_row` | The matched log lines | `/rows`, `/rows/{id}` |
+| `numeric_attributes`, `attribute_series` | Numeric attributes and their trend | `/rows/attrs`, `/rows/series` |
+| `list_runs`, `get_run` | Whether the agents ran | `/runs`, `/runs/{id}` |
+| `list_agents` | Which agents are online | `/agents` |
+| `whoami` | The signed-in user and roles | `/me` |
+
+Details: [docs/tools.md](docs/tools.md).
+
+## Time ranges
+
+- Ranges are UTC. Every answer repeats the range it used.
+- `last_Nd` means the N most recent UTC calendar days, including today. "Last week" is `last_7d`: from 00:00 UTC six days ago until now.
+- `last_Nh` is a rolling window of N hours. `today`, `yesterday` and `last_week` also work.
+- `from` and `to` (ISO 8601) win over `range`. A date alone covers that whole day.
+
+## Build, test, run
+
+```sh
+dotnet build fbmcp-query.slnx
+dotnet test fbmcp-query.slnx
+dotnet run --project src/Fbmcp.Query     # http://localhost:5090/mcp
+```
+
+- `dotnet run` needs the fbmcp stack running (fbmcp-c on `:5080`, Keycloak on `:8080`), for example from [fbmcp-docker](../../../fbmcp-docker).
+- Put the client secret in `src/Fbmcp.Query/appsettings.Local.json` (not committed): `{"Keycloak":{"ClientSecret":"..."}}`. The demo realm's secret is `fbmcp-mcp-dev-secret-change-me`.
+- The contract test checks every call against `fbmcp-c/docs/api/operator.openapi.json` in the sibling repository (or in `$FBMCP_SRC`).
+- In Docker, fbmcp-docker runs it as the `fbmcp-query` service on port 5090.
+
+## Settings
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `FbmcpC:BaseUrl` | fbmcp-c's address | `http://localhost:5080` |
+| `Keycloak:Authority` | The realm, as tokens name it (`iss`) | `http://localhost:8080/realms/fbmcp` |
+| `Keycloak:MetadataAddress`, `Keycloak:TokenEndpoint` | Where to reach Keycloak when it differs from `Authority` (Docker) | from `Authority` |
+| `Keycloak:ClientId`, `Keycloak:ClientSecret` | This server's client (`fbmcp-mcp`) | secret required |
+| `Keycloak:TargetAudience` | The audience to exchange tokens for | `fbmcp-c` |
+| `Mcp:PublicUrl` | The MCP endpoint's public URL (the OAuth resource) | `http://localhost:5090/mcp` |
+| `Mcp:PortalUrl` | daph's URL, for links in answers. Empty: no links | `http://localhost:4200` |
+
+## Connecting an MCP client
+
+1. Add the server as a remote (HTTP) MCP server: `http://localhost:5090/mcp`.
+2. The client gets a 401 that points to `/.well-known/oauth-protected-resource/mcp`, which names Keycloak as the authorization server.
+3. Sign in with the public client **`fbmcp-mcp-client`** (authorization code with PKCE, loopback redirect). The realm has no dynamic client registration, so the client must let you set a client id.
+4. Any user with the `viewer` role in fbmcp-c can ask questions. The demo users are `viewer`, `operator` and `admin` (password = user name).
+
+## Documentation
+
+- [docs/architecture.md](docs/architecture.md): where fbmcp-query fits, and how a question becomes an fbmcp-c call.
+- [docs/auth.md](docs/auth.md): sign-in, token exchange, and the Keycloak clients.
+- [docs/tools.md](docs/tools.md): each tool, its arguments and its limits.

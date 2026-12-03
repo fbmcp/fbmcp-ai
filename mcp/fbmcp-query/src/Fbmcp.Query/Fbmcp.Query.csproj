@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <RootNamespace>Fbmcp.Query</RootNamespace>
+    <AssemblyName>Fbmcp.Query</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="$(McpSdkVersion)" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="$(AspNetPatch)" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fbmcp.Query.Tests" />
+  </ItemGroup>
+</Project>

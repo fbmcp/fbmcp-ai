@@ -1,0 +1,246 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
+using System.Net;
+using Fbmcp.Query.Api;
+using Fbmcp.Query.Tools;
+using Microsoft.Extensions.Options;
+using ModelContextProtocol;
+
+namespace Fbmcp.Query.Tests;
+
+public class ToolTests
+{
+    // Wednesday 3 December 2026, 14:30 UTC: last_7d starts 2026-11-27T00:00:00Z.
+    private static readonly FixedClock Clock = new(new DateTimeOffset(2026, 12, 3, 14, 30, 0, TimeSpan.Zero));
+
+    private static (OperatorClient, PortalLinks, FakeHandler) Create(Func<string, (HttpStatusCode, string)> answer)
+    {
+        var handler = new FakeHandler(r => answer(r.RequestUri!.AbsolutePath));
+        var api = new OperatorClient(new HttpClient(handler) { BaseAddress = new Uri("http://fbmcp-c:5080") });
+        var links = new PortalLinks(Options.Create(new McpOptions { PortalUrl = new Uri("http://portal:4200") }));
+        return (api, links, handler);
+    }
+
+    private static Dictionary<string, string> Query(HttpRequestMessage r) =>
+        r.RequestUri!.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => p.Split('=', 2))
+            .ToDictionary(p => p[0], p => Uri.UnescapeDataString(p[1]), StringComparer.Ordinal);
+
+    [Fact]
+    public async Task Count_matches_asks_for_totals_per_terminal_over_the_last_7_days()
+    {
+        (OperatorClient api, PortalLinks links, FakeHandler h) = Create(_ => (HttpStatusCode.OK, """
+            [{"terminal":"T1","day":null,"matched":3,"runs":1},
+             {"terminal":"T2","day":null,"matched":40,"runs":2},
+             {"terminal":"T3","day":null,"matched":0,"runs":1}]
+            """));
+        var tools = new SummaryTools(api, links, Clock);
+
+        CountOut result = await tools.CountMatches("always-on-errors", range: "last_week", ct: CancellationToken.None);
+
+        HttpRequestMessage req = Assert.Single(h.Requests);
+        Assert.Equal("/api/v1/summaries/totals", req.RequestUri!.AbsolutePath);
+        Dictionary<string, string> q = Query(req);
+        Assert.Equal("always-on-errors", q["workflow"]);
+        Assert.Equal("terminal", q["by"]);
+        Assert.Equal("2026-11-27T00:00:00Z", q["from"]);
+        Assert.Equal("2026-12-03T14:30:00Z", q["to"]);
+
+        Assert.Equal(43, result.TotalMatched);
+        Assert.Equal(["T2", "T1", "T3"], result.Rows.Select(r => r.Terminal));
+        Assert.Equal("2026-11-27T00:00:00Z", result.Range.From);
+        Assert.StartsWith("http://portal:4200/graphs?wf=always-on-errors&from=2026-11-27T00%3A00%3A00Z", result.Link, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Count_matches_by_day_is_in_day_order_and_respects_the_limit()
+    {
+        (OperatorClient api, PortalLinks links, FakeHandler h) = Create(_ => (HttpStatusCode.OK, """
+            [{"terminal":null,"day":"2026-12-02","matched":5,"runs":1},
+             {"terminal":null,"day":"2026-11-30","matched":9,"runs":1},
+             {"terminal":null,"day":"2026-12-01","matched":1,"runs":1}]
+            """));
+        var tools = new SummaryTools(api, links, Clock);
+
+        CountOut result = await tools.CountMatches("w", by: "day", limit: 2, ct: CancellationToken.None);
+
+        Assert.Equal("day", Query(h.Requests[0])["by"]);
+        Assert.Equal(["2026-11-30", "2026-12-01"], result.Rows.Select(r => r.Day));
+        Assert.Equal(3, result.Groups);
+        Assert.Equal(15, result.TotalMatched);
+        Assert.Contains("Showing 2 of 3", result.Note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_empty_count_names_the_period_the_stored_data_covers()
+    {
+        // The ranged call finds nothing; the all-time call per day finds the stored period.
+        var links = new PortalLinks(Options.Create(new McpOptions()));
+        var handler = new FakeHandler(r => r.RequestUri!.Query.Contains("from=", StringComparison.Ordinal)
+            ? (HttpStatusCode.OK, "[]")
+            : (HttpStatusCode.OK, """
+                [{"terminal":null,"day":"2025-05-15","matched":7,"runs":1},{"terminal":null,"day":"2025-04-29","matched":3,"runs":1}]
+                """));
+        var tools = new SummaryTools(new OperatorClient(new HttpClient(handler) { BaseAddress = new Uri("http://fbmcp-c") }), links, Clock);
+
+        CountOut result = await tools.CountMatches("always-on-errors", ct: CancellationToken.None);
+
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal("day", Query(handler.Requests[1])["by"]);
+        Assert.False(Query(handler.Requests[1]).ContainsKey("from"));
+        Assert.Equal(new DataPeriodOut("2025-04-29", "2025-05-15", 10), result.StoredData);
+        Assert.Contains("2025-04-29 to 2025-05-15", result.Note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Count_matches_rejects_a_bad_grouping_before_calling_fbmcp_c()
+    {
+        (OperatorClient api, PortalLinks links, FakeHandler h) = Create(_ => (HttpStatusCode.OK, "[]"));
+        var tools = new SummaryTools(api, links, Clock);
+
+        McpException e = await Assert.ThrowsAsync<McpException>(() => tools.CountMatches("w", by: "week", ct: CancellationToken.None));
+
+        Assert.Contains("'by' must be", e.Message, StringComparison.Ordinal);
+        Assert.Empty(h.Requests);
+    }
+
+    [Fact]
+    public async Task A_missing_viewer_role_becomes_a_readable_tool_error()
+    {
+        (OperatorClient api, PortalLinks links, _) = Create(_ => (HttpStatusCode.Forbidden, ""));
+        var tools = new SummaryTools(api, links, Clock);
+
+        McpException e = await Assert.ThrowsAsync<McpException>(() => tools.CountMatches("w", ct: CancellationToken.None));
+
+        Assert.Contains("viewer", e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_validation_problem_from_fbmcp_c_is_passed_on()
+    {
+        (OperatorClient api, PortalLinks links, _) = Create(_ => (HttpStatusCode.BadRequest,
+            """{"title":"One or more validation errors occurred.","errors":{"maxSeries":["1-20"]}}"""));
+        var tools = new SummaryTools(api, links, Clock);
+
+        McpException e = await Assert.ThrowsAsync<McpException>(() => tools.CategoryTrend("w", ct: CancellationToken.None));
+
+        Assert.Contains("maxSeries: 1-20", e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task List_workflows_adds_category_names_from_each_config()
+    {
+        (OperatorClient api, PortalLinks links, _) = Create(path => path switch
+        {
+            "/api/v1/workflows" => (HttpStatusCode.OK, """
+                {"items":[{"id":"b-warnings","latestRevision":2,"description":"All warnings","updatedAt":"2026-12-01T00:00:00Z"},
+                          {"id":"a-errors","latestRevision":5,"description":"All errors","updatedAt":"2026-12-02T00:00:00Z"}],
+                 "page":1,"pageSize":500,"total":2}
+                """),
+            "/api/v1/workflows/a-errors" => (HttpStatusCode.OK, """
+                {"workflowId":"a-errors","revision":5,"updatedAt":"2026-12-02T00:00:00Z",
+                 "config":{"summary":{"groupBy":["terminal","day"]},"categories":{"entries":[{"name":"symptom"},{"name":"module"}]}}}
+                """),
+            _ => (HttpStatusCode.OK, """{"workflowId":"b-warnings","revision":2,"updatedAt":"2026-12-01T00:00:00Z","config":{}}"""),
+        });
+        var tools = new SummaryTools(api, links, Clock);
+
+        WorkflowsOut result = await tools.ListWorkflows(CancellationToken.None);
+
+        Assert.Equal(["a-errors", "b-warnings"], result.Workflows.Select(w => w.Id));
+        Assert.Equal(["symptom", "module"], result.Workflows[0].Categories);
+        Assert.Equal(["terminal", "day"], result.Workflows[0].SummaryGroupBy);
+        Assert.Empty(result.Workflows[1].Categories);
+    }
+
+    [Fact]
+    public async Task Category_trend_turns_rows_into_one_series_per_value()
+    {
+        (OperatorClient api, PortalLinks links, FakeHandler h) = Create(_ => (HttpStatusCode.OK, """
+            [{"day":"2026-12-01","name":"symptom","value":"Timeout","matched":4,"runs":1},
+             {"day":"2026-12-02","name":"symptom","value":"Timeout","matched":6,"runs":1},
+             {"day":"2026-12-02","name":null,"value":null,"matched":2,"runs":1}]
+            """));
+        var tools = new SummaryTools(api, links, Clock);
+
+        CategoryTrendOut result = await tools.CategoryTrend("w", "symptom", ct: CancellationToken.None);
+
+        Assert.Equal("day", Query(h.Requests[0])["by"]);
+        Assert.Equal(["2026-12-01", "2026-12-02"], result.Days);
+        TrendSeriesOut timeout = result.Series[0];
+        Assert.Equal("Timeout", timeout.Value);
+        Assert.Equal(10, timeout.Total);
+        Assert.Equal(6, timeout.PerDay["2026-12-02"]);
+        Assert.Equal("other", result.Series[1].Value);
+    }
+
+    [Fact]
+    public async Task Search_rows_shortens_long_lines_and_attributes()
+    {
+        string longText = new('x', 1000);
+        (OperatorClient api, PortalLinks links, FakeHandler h) = Create(_ => (HttpStatusCode.OK, $$$"""
+            {"items":[{"id":7,"runId":"r1","workflow":"w","terminal":"T1","archive":"a.cab","innerArchive":"","file":"GenTrace.xml",
+              "line":12,"raw":"{{{longText}}}","ts":"2026-12-02T10:00:00Z","attrs":{"level":"12","detail":"{{{longText}}}"}}],
+             "page":1,"pageSize":5,"total":1}
+            """));
+        var tools = new RowTools(api, links, Clock);
+
+        RowsOut result = await tools.SearchRows(workflow: "w", attrs: """{"level":"12"}""", limit: 5, ct: CancellationToken.None);
+
+        Dictionary<string, string> q = Query(h.Requests[0]);
+        Assert.Equal("5", q["pageSize"]);
+        Assert.Equal("""{"level":"12"}""", q["attrs"]);
+        RowOut row = Assert.Single(result.Rows);
+        Assert.True(row.Raw.Length < 500);
+        Assert.Contains("more characters", row.Raw, StringComparison.Ordinal);
+        Assert.True(row.Attrs!["detail"]!.GetValue<string>().Length < 500);
+        Assert.Equal("12", row.Attrs!["level"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("level=12")]
+    [InlineData("[\"a\"]")]
+    [InlineData("{\"level\":12}")]
+    public async Task Search_rows_checks_attrs_before_calling_fbmcp_c(string attrs)
+    {
+        (OperatorClient api, PortalLinks links, FakeHandler h) = Create(_ => (HttpStatusCode.OK, "{}"));
+        var tools = new RowTools(api, links, Clock);
+
+        await Assert.ThrowsAsync<McpException>(() => tools.SearchRows(attrs: attrs, ct: CancellationToken.None));
+
+        Assert.Empty(h.Requests);
+    }
+
+    [Fact]
+    public async Task Match_timeline_reports_each_series_peak()
+    {
+        (OperatorClient api, PortalLinks links, _) = Create(_ => (HttpStatusCode.OK, """
+            {"start":"2026-12-03T00:00:00Z","bucketSeconds":3600,"buckets":4,"total":9,
+             "series":[{"key":"T1","total":9,"counts":[1,0,7,1]}]}
+            """));
+        var tools = new RowTools(api, links, Clock);
+
+        TimelineOut result = await tools.MatchTimeline(range: "today", splitBy: "terminal", ct: CancellationToken.None);
+
+        Assert.Equal(new PeakOut("2026-12-03T02:00:00Z", 7), result.Series[0].Peak);
+    }
+
+    [Fact]
+    public async Task Get_run_leaves_out_a_huge_result()
+    {
+        string big = string.Join(",", Enumerable.Repeat("""{"group":{"terminal":"T"},"matched":1}""", 2000));
+        (OperatorClient api, PortalLinks links, _) = Create(_ => (HttpStatusCode.OK, $$$"""
+            {"run":{"runId":"r1","origin":"work","workId":"w1","agentId":"a","workflowId":"w","status":"succeeded","rowCount":1,
+                    "createdAt":"2026-12-02T00:00:00Z"},
+             "result":{"summary":[{{{big}}}]}}
+            """));
+        var tools = new SystemTools(api, links);
+
+        RunDetailOut result = await tools.GetRun("r1", CancellationToken.None);
+
+        Assert.Null(result.Result);
+        Assert.NotNull(result.Note);
+        Assert.Equal("http://portal:4200/runs/w1", result.Run.Link);
+    }
+}
