@@ -1,0 +1,30 @@
+<!-- Copyright (c) 2026 Ioannis Brant-Ioannidis -->
+<!-- SPDX-License-Identifier: MIT -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- Test names use underscores. -->
+    <NoWarn>$(NoWarn);CA1707</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fbmcp.FbmeMcp/Fbmcp.FbmeMcp.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- fbme's own license test vectors: a token signed with the test key that builds with FBMCP_TEST_LICENSE_KEYS=1 accept. -->
+    <None Include="$(FbmcpSrc)/fbme/testdata/license/vectors.json" Link="TestVectors/fbme.vectors.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- fbme's own test archives. -->
+    <None Include="$(FbmcpSrc)/fbme/testdata/cab/*.cab" Link="TestArchives/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

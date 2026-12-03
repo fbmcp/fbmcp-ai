@@ -1,0 +1,31 @@
+<!-- Copyright (c) 2026 Ioannis Brant-Ioannidis -->
+<!-- SPDX-License-Identifier: MIT -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Fbmcp.WorkerMcp</RootNamespace>
+    <AssemblyName>fbmcp-w-mcp</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Description>MCP server that lets AI agents check, preview and run fbmcp-w workflows on local archives.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol" Version="$(McpSdkVersion)" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="$(ExtensionsVersion)" />
+    <PackageReference Include="Microsoft.Extensions.FileSystemGlobbing" Version="$(ExtensionsVersion)" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- fbmcp-w's own run pipeline, config loading and validation, from the fbmcp-w repo. It brings the fbme, fbmp and fbmdr bindings. -->
+    <ProjectReference Include="$(FbmcpSrc)/fbmcp-w/src/Fbmcp.Pipeline/Fbmcp.Pipeline.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- libfbme, libfbmp and libfbmdr from scripts/build-native.sh, copied to runtimes/<rid>/native/, where fbmcp-w looks for them. -->
+    <None Include="$(MSBuildThisFileDirectory)../../native/**/*.dylib;$(MSBuildThisFileDirectory)../../native/**/*.so;$(MSBuildThisFileDirectory)../../native/**/*.dll"
+          Exclude="$(MSBuildThisFileDirectory)../../native/build/**"
+          Link="runtimes/%(RecursiveDir)native/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          Visible="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fbmcp.WorkerMcp.Tests" />
+  </ItemGroup>
+</Project>

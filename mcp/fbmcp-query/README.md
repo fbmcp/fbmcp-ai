@@ -71,6 +71,7 @@ dotnet run --project src/Fbmcp.Query     # http://localhost:5090/mcp
 
 ## Documentation
 
+- [docs/agent-install.md](docs/agent-install.md): step-by-step install and connect instructions for AI agents, with a check after each step.
 - [docs/architecture.md](docs/architecture.md): where fbmcp-query fits, and how a question becomes an fbmcp-c call.
 - [docs/auth.md](docs/auth.md): sign-in, token exchange, and the Keycloak clients.
 - [docs/tools.md](docs/tools.md): each tool, its arguments and its limits.

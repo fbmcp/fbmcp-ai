@@ -1,0 +1,11 @@
+bin/
+obj/
+*.user
+TestResults/
+appsettings.Local.json
+.vs/
+.vscode/
+.idea/
+
+# Built by scripts/build-native.sh
+native/

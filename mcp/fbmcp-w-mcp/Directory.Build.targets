@@ -1,0 +1,25 @@
+<!-- Copyright (c) 2026 Ioannis Brant-Ioannidis -->
+<!-- SPDX-License-Identifier: MIT -->
+<Project>
+  <!--
+    fbmcp-w's Fbmcp.Native copies fbmcp-w's own native folder into every output that references it. This server uses
+    the libraries scripts/build-native.sh built in native/ here instead, so fbmcp-w's copies are dropped: otherwise two
+    files would be copied to the same runtimes/<rid>/native/ path.
+  -->
+  <Target Name="DropFbmcpWNative" AfterTargets="GetCopyToOutputDirectoryItems;GetCopyToPublishDirectoryItems">
+    <ItemGroup>
+      <_FbmcpWNativeItem Include="@(AllItemsFullPathWithTargetPath);@(_TransitiveItemsToCopyToOutputDirectory);@(_SourceItemsToCopyToOutputDirectory);@(_SourceItemsToCopyToPublishDirectory)"
+                         Condition="$([System.String]::Copy('%(FullPath)').StartsWith('$(FbmcpWNative)'))" />
+      <AllItemsFullPathWithTargetPath Remove="@(_FbmcpWNativeItem)" />
+      <_TransitiveItemsToCopyToOutputDirectory Remove="@(_FbmcpWNativeItem)" />
+      <_SourceItemsToCopyToOutputDirectory Remove="@(_FbmcpWNativeItem)" />
+      <_SourceItemsToCopyToPublishDirectory Remove="@(_FbmcpWNativeItem)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="DropFbmcpWNativeFromPublish" AfterTargets="ComputeResolvedFilesToPublishList" BeforeTargets="_HandleFileConflictsForPublish">
+    <ItemGroup>
+      <_FbmcpWNativePublish Include="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(FullPath)').StartsWith('$(FbmcpWNative)'))" />
+      <ResolvedFileToPublish Remove="@(_FbmcpWNativePublish)" />
+    </ItemGroup>
+  </Target>
+</Project>

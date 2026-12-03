@@ -1,0 +1,32 @@
+<!-- Copyright (c) 2026 Ioannis Brant-Ioannidis -->
+<!-- SPDX-License-Identifier: MIT -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Fbmcp.FbmdrMcp</RootNamespace>
+    <AssemblyName>fbmdr-mcp</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Description>MCP server that lets AI agents preview and write fbmdr reports from JSON and NDJSON.</Description>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol" Version="$(McpSdkVersion)" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="$(ExtensionsVersion)" />
+    <PackageReference Include="Microsoft.Extensions.FileSystemGlobbing" Version="$(ExtensionsVersion)" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- fbmdr's own C# binding, from the fbmdr repo. -->
+    <ProjectReference Include="$(FbmcpSrc)/fbmdr/bindings/csharp/Fbmdr/Fbmdr.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- libfbmdr from scripts/build-native.sh, copied to runtimes/<rid>/native/, where the binding looks for it. -->
+    <None Include="$(MSBuildThisFileDirectory)../../native/**/*.dylib;$(MSBuildThisFileDirectory)../../native/**/*.so;$(MSBuildThisFileDirectory)../../native/**/*.dll"
+          Exclude="$(MSBuildThisFileDirectory)../../native/build/**"
+          Link="runtimes/%(RecursiveDir)native/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          Visible="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fbmcp.FbmdrMcp.Tests" />
+  </ItemGroup>
+</Project>

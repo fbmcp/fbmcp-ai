@@ -1,0 +1,31 @@
+<!-- Copyright (c) 2026 Ioannis Brant-Ioannidis -->
+<!-- SPDX-License-Identifier: MIT -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Fbmcp.FbmpMcp</RootNamespace>
+    <AssemblyName>fbmp-mcp</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Description>MCP server that lets AI agents try fbmp parsers and filters on local log files.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol" Version="$(McpSdkVersion)" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="$(ExtensionsVersion)" />
+    <PackageReference Include="Microsoft.Extensions.FileSystemGlobbing" Version="$(ExtensionsVersion)" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- fbmp's own C# binding, from the fbmp repo. -->
+    <ProjectReference Include="$(FbmcpSrc)/fbmp/bindings/csharp/Fbmp/Fbmp.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- libfbmp from scripts/build-native.sh, copied to runtimes/<rid>/native/, where the binding looks for it. -->
+    <None Include="$(MSBuildThisFileDirectory)../../native/**/*.dylib;$(MSBuildThisFileDirectory)../../native/**/*.so;$(MSBuildThisFileDirectory)../../native/**/*.dll"
+          Exclude="$(MSBuildThisFileDirectory)../../native/build/**"
+          Link="runtimes/%(RecursiveDir)native/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          Visible="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fbmcp.FbmpMcp.Tests" />
+  </ItemGroup>
+</Project>

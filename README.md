@@ -7,3 +7,9 @@ AI access to the fbmcp system.
 | Server | What it answers | Runs beside |
 |---|---|---|
 | [fbmcp-query](mcp/fbmcp-query) | Questions about what fbmcp found, for example "errors per terminal last week". Read-only, as the signed-in user. | fbmcp-c |
+| [fbme-mcp](mcp/fbme-mcp) | Listing, reading and extracting files in ZIP and CAB archives (also nested), to look into log archives or to write a workflow's `extract` section. Local (stdio); writes only with `--output`. | The agent's own machine |
+| [fbmp-mcp](mcp/fbmp-mcp) | Trying fbmp parsers and filters on local log files, to write a workflow's `parse` section or to count what is in the logs. Read-only, local (stdio). | The agent's own machine |
+| [fbmdr-mcp](mcp/fbmdr-mcp) | Checking and previewing fbmdr configs on local JSON and NDJSON, to write a workflow's `report` section, and writing CSV, JSON, Excel or SQLite reports. Local (stdio); writes only with `--output`. | The agent's own machine |
+| [fbmcp-w-mcp](mcp/fbmcp-w-mcp) | Writing and checking whole fbmcp-w workflows, previewing the rows, terminals and summary they give on local archives, and running them into report files. Local (stdio); writes only with `--output`. | The agent's own machine |
+
+fbme-mcp, fbmp-mcp and fbmdr-mcp are standalone: each needs only its own library's repo (`fbme`, `fbmp` or `fbmdr`) next to `fbmcp-ai`, not fbmcp-w. fbmcp-w-mcp runs fbmcp-w's own pipeline, so it needs `fbmcp-w` and all three library repos. Each server has its own install guide for AI agents in `docs/agent-install.md`.
