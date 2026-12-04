@@ -72,7 +72,7 @@ dotnet publish src/Fbmcp.FbmeMcp -c Release -o ~/.local/share/fbme-mcp
 ~/.local/share/fbme-mcp/fbme-mcp --version
 ```
 
-Expected: `fbme-mcp 2.0.0, fbme <version>`. On Windows the program is `fbme-mcp.exe`.
+Expected: `fbme-mcp 2.0.1, fbme <version>`. On Windows the program is `fbme-mcp.exe`.
 
 ## Step 4: Set up the license
 
@@ -91,7 +91,7 @@ FBME_LICENSE_FILE=/path/to/fbme.lic ~/.local/share/fbme-mcp/fbme-mcp --check --r
 Expected, with exit code 0:
 
 ```text
-fbme-mcp 2.0.0, fbme <version>
+fbme-mcp 2.0.1, fbme <version>
 license: Valid (usable), customer <name>
 roots: /path/to/archives
 output: none (extract_files is off)

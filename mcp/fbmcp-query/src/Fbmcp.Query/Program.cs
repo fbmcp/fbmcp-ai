@@ -72,7 +72,7 @@ builder.Services.AddAuthorization();
 
 builder.Services.AddMcpServer(options =>
     {
-        options.ServerInfo = new() { Name = "fbmcp-query", Title = "fbmcp query", Version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "2.0.0" };
+        options.ServerInfo = new() { Name = "fbmcp-query", Title = "fbmcp query", Version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "2.0.1" };
         options.ServerInstructions =
             "Answers questions about what fbmcp found in terminal log archives, from fbmcp-c's data. Start with " +
             "list_workflows to map the user's words (errors, warnings, reboots, ...) to a workflow id. Prefer " +

@@ -72,7 +72,7 @@ dotnet publish src/Fbmcp.WorkerMcp -c Release -o ~/.local/share/fbmcp-w-mcp
 ~/.local/share/fbmcp-w-mcp/fbmcp-w-mcp --version
 ```
 
-Expected: `fbmcp-w-mcp 2.0.0, fbmcp-w <version>, fbme <version>, fbmp <version>, fbmdr <version>`. On Windows the program is `fbmcp-w-mcp.exe`. If it says a library was not found, run step 2, then this step again.
+Expected: `fbmcp-w-mcp 2.0.1, fbmcp-w <version>, fbme <version>, fbmp <version>, fbmdr <version>`. On Windows the program is `fbmcp-w-mcp.exe`. If it says a library was not found, run step 2, then this step again.
 
 ## Step 4: Set up the licenses
 
@@ -87,7 +87,7 @@ Ask the user for the four license files: `fbmcp-w.lic`, `fbme.lic`, `fbmp.lic` a
 Expected, with exit code 0 (the features depend on the build):
 
 ```text
-fbmcp-w-mcp 2.0.0, fbmcp-w <version>, fbme <version>, fbmp <version>, fbmdr <version>
+fbmcp-w-mcp 2.0.1, fbmcp-w <version>, fbme <version>, fbmp <version>, fbmdr <version>
 fbmdr features: neon,curl,sqlite,xlsx
 license fbmcp-w: Valid, expires <date or perpetual>
 license fbme: Valid, expires <date or perpetual>
