@@ -32,7 +32,7 @@ internal static class Commands
 
             // Prove a report works end to end, with the same reporter preview_report uses.
             const string config = """{"input":{"fields":[{"name":"id","type":"int64"},{"name":"msg"}]},"reporters":[]}""";
-            JsonObject obj = engine.ReadConfig(System.Text.Json.JsonDocument.Parse(config).RootElement);
+            JsonObject obj = engine.ReadConfig(System.Text.Json.JsonElement.Parse(config));
             string id = PreviewReporter.Begin(10);
             obj["reporters"] = new JsonArray(new JsonObject { ["type"] = PreviewReporter.TypeName, ["id"] = id });
             byte[] input = """[{"id":1,"msg":"a"},{"id":"2","msg":"b"}]"""u8.ToArray();

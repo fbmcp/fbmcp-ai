@@ -34,7 +34,7 @@ public sealed class StdioTests
 
         CallToolResult result = await client.CallToolAsync("try_parser", new Dictionary<string, object?>
         {
-            ["parse"] = JsonDocument.Parse("""{ "parser": "logfmt" }""").RootElement,
+            ["parse"] = JsonElement.Parse("""{ "parser": "logfmt" }"""),
             ["text"] = "ts=2024-05-01T12:00:00Z level=warn msg=\"disk almost full\"\n",
         }, cancellationToken: ct);
 

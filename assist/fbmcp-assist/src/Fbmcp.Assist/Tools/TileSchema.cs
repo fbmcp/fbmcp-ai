@@ -26,7 +26,7 @@ internal static class TileSchema
         ["full"] = 12,
     };
 
-    public static JsonElement Parameters { get; } = JsonDocument.Parse("""
+    public static JsonElement Parameters { get; } = JsonElement.Parse("""
     {
       "type": "object",
       "properties": {
@@ -59,5 +59,5 @@ internal static class TileSchema
       "required": ["kind", "title"],
       "additionalProperties": false
     }
-    """).RootElement.Clone();
+    """);
 }

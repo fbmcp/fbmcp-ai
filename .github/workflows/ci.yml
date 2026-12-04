@@ -98,7 +98,9 @@ jobs:
         shell: bash
     env:
       VERSION: ${{ inputs.version }}
-      PLATFORM: ${{ matrix.platform }}
+      # Not PLATFORM: MSBuild reads environment variables as properties, ignoring case, and would
+      # take it for its own Platform ("Release|linux-x64" is no solution configuration).
+      TARGET_PLATFORM: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -151,10 +153,13 @@ jobs:
         with:
           global-json-file: fbmcp-ai/mcp/fbme-mcp/global.json
 
+      # msvc-dev-cmd sets Platform=x64, which dotnet would take for a solution platform.
       - name: Test and package
         working-directory: fbmcp-ai/mcp
+        env:
+          Platform: ""
         run: |
-          rid="${PLATFORM/macos/osx}"
+          rid="${TARGET_PLATFORM/macos/osx}"
           rid="${rid/windows/win}"
           native() { # <server folder>: build the server's native libraries
             if [ "$RUNNER_OS" = Windows ]; then
@@ -170,7 +175,7 @@ jobs:
             echo "::group::$server"
             native "$server"
             dotnet test "$server/$server.slnx" -c Release
-            name="$server-$VERSION-$PLATFORM"
+            name="$server-$VERSION-$TARGET_PLATFORM"
             dotnet publish "$server/src/$project" -c Release -r "$rid" --self-contained \
               -p:Version="$VERSION" -o "../../out/$name"
             cp ../LICENSE "$server/README.md" "../../out/$name/"
