@@ -343,7 +343,7 @@ internal sealed class WorkflowTools(WorkerEngine engine, PathGuard guard)
     [Description(
         "The versions of fbmcp-w, fbme, fbmp and fbmdr, the folders this server may read archives from, its workflows " +
         "folder, the output folder run_workflow may write to (null: writing is off), what is allowed, and the state of " +
-        "the fbmcp-w, fbme and fbmp licenses. Call it when a tool reports a path or license problem.")]
+        "the fbmcp-w, fbme, fbmp and fbmdr licenses. Call it when a tool reports a path or license problem.")]
     public ServerInfoOut ServerInfo() => Run(() =>
     {
         NativeVersions v = engine.Versions;

@@ -168,6 +168,7 @@ internal sealed class WorkerEngine : IDisposable
                 InstanceId = _options.InstanceId,
                 FbmeLicensePath = Licenses.FbmePath,
                 FbmpLicensePath = Licenses.FbmpPath,
+                FbmdrLicensePath = Licenses.FbmdrPath,
             };
             return WorkflowRunner.Run(request, token);
         }

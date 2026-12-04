@@ -263,6 +263,7 @@ public sealed class ToolTests : IDisposable
         Assert.False(r.AllowHttp);
         Assert.Null(r.Workflows);
         Assert.Equal([_s.Guard.Roots[0]], r.Roots);
+        Assert.Equal(["fbmcp-w", "fbme", "fbmp", "fbmdr"], r.Licenses.Select(l => l.Product));
         Assert.All(r.Licenses, l => Assert.True(l.Usable, $"{l.Product}: {l.State} {l.Reason}"));
         Assert.False(string.IsNullOrEmpty(r.FbmeVersion));
     }

@@ -8,10 +8,12 @@ Follow the steps in order. Each step has a check. Do not go to the next step unt
 - fbmdr-mcp is a local MCP server. The MCP client starts it as a program and talks to it over stdio. There is no URL, port or sign-in.
 - It runs fbmdr, fbmcp's reporter, on JSON and NDJSON files in the folders it is given (`--root`).
 - It writes files only with `run_report`, only into the folder given with `--output`, and only when that option is set.
-- fbmdr needs no license.
+- fbmdr needs a license token. Without one, every report fails. It is not the same license as fbme's, fbmp's or fbmcp-w's.
 
 ## Rules for agents
 
+- **Never make up, edit or copy a license token from somewhere the user did not point you to.** Ask the user for the license file or token. The tokens in fbmdr's test vectors (`fbmdr/testdata/license`) are signed with a test key that no build trusts.
+- **Do not put a license token in a file that may be committed**, such as a project `.mcp.json`. Use `FBMDR_LICENSE_FILE` with a path, or put the server in the user's own MCP settings (`--scope user` or `--scope local`).
 - **Give only the folders the user wants read** as `--root`. Do not give `/` or the user's home folder unless the user asks for it.
 - **Add `--output` only if the user wants report files written**, and use a folder meant only for that, such as `~/fbmdr-out`. Never point it at a folder with other files in it, a repository, or the user's home folder.
 - **Do not add `--allow-http` unless the user asks for it.** With it, `run_report` can send report rows to any URL in a config.
@@ -65,10 +67,15 @@ Publish into a folder that stays, so the MCP client can start it later. A good p
 dotnet publish src/Fbmcp.FbmdrMcp -c Release -o ~/.local/share/fbmdr-mcp
 ```
 
+Ask the user for the fbmdr license. They give you a license file (preferred) or a token.
+
+- With a file: use `FBMDR_LICENSE_FILE=<path to the file>` below and in step 4. Keep the file outside any repository.
+- With a token: use `FBMDR_LICENSE=<token>`, and only in the user's own (not committed) MCP settings.
+
 **Check** (with the folder of data the user wants read):
 
 ```bash
-~/.local/share/fbmdr-mcp/fbmdr-mcp --check --root /path/to/data
+FBMDR_LICENSE_FILE=/path/to/fbmdr.lic ~/.local/share/fbmdr-mcp/fbmdr-mcp --check --root /path/to/data
 ```
 
 Expected, with exit code 0 (the reporters and features depend on the build):
@@ -76,6 +83,7 @@ Expected, with exit code 0 (the reporters and features depend on the build):
 ```text
 fbmdr-mcp 2.0.0, fbmdr <version>
 features: neon,curl,sqlite,xlsx
+license: Valid (usable), customer <name>
 reporters: csv, http, json, null, sqlite, xlsx
 roots: /path/to/data
 output: none (run_report is off)
@@ -83,14 +91,14 @@ http reporter: off, ${env:...}: off
 report: ok
 ```
 
-On Windows the program is `fbmdr-mcp.exe`. If it says libfbmdr was not found, run step 2, then this step again.
+On Windows the program is `fbmdr-mcp.exe`. If it says libfbmdr was not found, run step 2, then this step again. If it prints `fbmdr has no usable license`, the token was not found or not accepted. Tell the user, and do not try other tokens.
 
 ## Step 4: Register the server in the MCP client
 
 ### Claude Code
 
 ```bash
-claude mcp add --transport stdio --scope user fbmdr-mcp -- ~/.local/share/fbmdr-mcp/fbmdr-mcp --root /path/to/data
+claude mcp add --transport stdio --scope user --env FBMDR_LICENSE_FILE=/path/to/fbmdr.lic fbmdr-mcp -- ~/.local/share/fbmdr-mcp/fbmdr-mcp --root /path/to/data
 ```
 
 - Everything after `--` is the command and its options. Add more `--root <folder>` for more folders.
@@ -106,7 +114,8 @@ The resulting entry, if you prefer to write it by hand (in `.mcp.json` or the cl
     "fbmdr-mcp": {
       "type": "stdio",
       "command": "/Users/me/.local/share/fbmdr-mcp/fbmdr-mcp",
-      "args": ["--root", "/path/to/data"]
+      "args": ["--root", "/path/to/data"],
+      "env": { "FBMDR_LICENSE_FILE": "/path/to/fbmdr.lic" }
     }
   }
 }
@@ -121,21 +130,21 @@ Use these values:
 | Transport | stdio |
 | Command | The full path of the published `fbmdr-mcp` (or `fbmdr-mcp.exe`) |
 | Arguments | `--root <folder>`, once per folder; `--output <folder>` only if report files should be written |
-| Environment | None needed |
+| Environment | `FBMDR_LICENSE_FILE=<path>` (or `FBMDR_LICENSE=<token>`) |
 
 Most clients take the same `mcpServers` JSON as above, in their own settings file.
 
 ### MCP Inspector
 
 ```bash
-npx @modelcontextprotocol/inspector ~/.local/share/fbmdr-mcp/fbmdr-mcp --root /path/to/data
+npx @modelcontextprotocol/inspector -e FBMDR_LICENSE_FILE=/path/to/fbmdr.lic ~/.local/share/fbmdr-mcp/fbmdr-mcp --root /path/to/data
 ```
 
 **Check:** in Claude Code, run `claude mcp list`. Expected: `fbmdr-mcp` is listed as connected. In other clients, the server shows five tools: `list_reporters`, `check_config`, `preview_report`, `run_report`, `server_info`.
 
 ## Step 5: Try it
 
-Ask the client to call `server_info`. Expected: `roots` lists the folders you gave, and `writingAllowed` is true only if you added `--output`.
+Ask the client to call `server_info`. Expected: `license.usable` is true, `roots` lists the folders you gave, and `writingAllowed` is true only if you added `--output`.
 
 Then ask: "Write an fbmdr config for /path/to/data/events.ndjson with its id, level and time, and show me the first rows." The agent should call `list_reporters`, then `preview_report` with `file`, and fix the fields until `rowsRejected` is 0.
 
@@ -143,6 +152,8 @@ Then ask: "Write an fbmdr config for /path/to/data/events.ndjson with its id, le
 
 | Symptom | Cause and fix |
 |---|---|
+| `fbmdr has no usable license (LicenseMissing)` | No token found. Set `FBMDR_LICENSE_FILE` or `FBMDR_LICENSE` in the client's settings for this server (not only in your shell). An fbme, fbmp or fbmcp-w license does not work for fbmdr. |
+| `fbmdr has no usable license (LicenseInvalid)` or `(LicenseExpired)` | The token is wrong for this build or has expired. A test token does not work with any build. Ask the user for a valid license. |
 | `libfbmdr was not found next to fbmdr-mcp` | libfbmdr was not built before publishing. Do step 2, then step 3. Or start with `--fbmdr-library <path to libfbmdr>`. |
 | `'...' is outside the folders this server may read` | Add the folder with another `--root`, if the user wants it read. |
 | `Writing is off: this server was started without --output` | `run_report` needs `--output`. Add it only if the user wants report files. The other tools need no output folder. |

@@ -11,7 +11,7 @@ Follow the steps in order. Each step has a check. Do not go to the next step unt
 
 ## Rules for agents
 
-- **Never make up, edit or copy a license token from somewhere the user did not point you to.** Ask the user for the license file or token. The test token in fbmp's test vectors (`fbmp/testdata/license`) is for the repositories' own tests, and works only with a library built for testing (step 2).
+- **Never make up, edit or copy a license token from somewhere the user did not point you to.** Ask the user for the license file or token. The tokens in fbmp's test vectors (`fbmp/testdata/license`) are signed with a test key that no build trusts.
 - **Do not put a license token in a file that may be committed**, such as a project `.mcp.json`. Use `FBMP_LICENSE_FILE` with a path, or put the server in the user's own MCP settings (`--scope user` or `--scope local`).
 - **Give only the folders the user wants read** as `--root`. Do not give `/` or the user's home folder unless the user asks for it.
 - **Do not add `--plugin`** unless the user asks: a plugin is native code that runs inside the server.
@@ -52,7 +52,7 @@ scripts/build-native.sh
 ```
 
 - On Windows, run `scripts/build-native.ps1` in a Developer PowerShell for VS 2022 instead.
-- To run fbmp-mcp's own tests, the library must accept the test license key: build with `FBMCP_TEST_LICENSE_KEYS=1 scripts/build-native.sh`. Such a build is for development only. For the user's own use, build without it.
+- fbmp-mcp's own tests need a real license in `FBMP_LICENSE` (see the README).
 
 **Check:** run the `ls` command above again. The library must exist.
 

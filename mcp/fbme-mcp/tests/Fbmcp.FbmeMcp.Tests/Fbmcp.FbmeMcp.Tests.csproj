@@ -17,8 +17,6 @@
     <ProjectReference Include="../../src/Fbmcp.FbmeMcp/Fbmcp.FbmeMcp.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- fbme's own license test vectors: a token signed with the test key that builds with FBMCP_TEST_LICENSE_KEYS=1 accept. -->
-    <None Include="$(FbmcpSrc)/fbme/testdata/license/vectors.json" Link="TestVectors/fbme.vectors.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!-- fbme's own test archives. -->

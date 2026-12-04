@@ -58,12 +58,8 @@ if ($installed -and (Test-Path "$installed\lib\libcurl.lib")) {
     Write-Warning 'curl not found in vcpkg (curl:x64-windows-static-md): fbmdr is built without the http reporter.'
 }
 
-# A build with the test keys is for development only.
-$testLicFbme = if ($env:FBMCP_TEST_LICENSE_KEYS -eq '1') { '-DFBME_ENABLE_TEST_LICENSE_KEY=ON' } else { '-DFBME_ENABLE_TEST_LICENSE_KEY=OFF' }
-$testLicFbmp = if ($env:FBMCP_TEST_LICENSE_KEYS -eq '1') { '-DFBMP_ENABLE_TEST_LICENSE_KEY=ON' } else { '-DFBMP_ENABLE_TEST_LICENSE_KEY=OFF' }
-
-Build 'fbme' @('-DFBME_BUILD_TESTS=OFF', '-DFBME_BUILD_BENCH=OFF', '-DFBME_BUILD_SHARED=ON', $testLicFbme)
-Build 'fbmp' (@('-DFBMP_BUILD_TESTS=OFF', '-DFBMP_BUILD_BENCH=OFF', '-DFBMP_BUILD_SHARED=ON', $testLicFbmp) + $pcre)
+Build 'fbme' @('-DFBME_BUILD_TESTS=OFF', '-DFBME_BUILD_BENCH=OFF', '-DFBME_BUILD_SHARED=ON')
+Build 'fbmp' (@('-DFBMP_BUILD_TESTS=OFF', '-DFBMP_BUILD_BENCH=OFF', '-DFBMP_BUILD_SHARED=ON') + $pcre)
 Build 'fbmdr' (@('-DFBMDR_BUILD_TESTS=OFF', '-DFBMDR_BUILD_BENCH=OFF', '-DFBMDR_BUILD_TOOLS=OFF', '-DFBMDR_NATIVE=OFF') + $curl)
 
 foreach ($lib in 'fbme', 'fbmp', 'fbmdr') {

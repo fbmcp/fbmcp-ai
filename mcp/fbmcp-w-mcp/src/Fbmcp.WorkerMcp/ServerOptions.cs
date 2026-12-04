@@ -15,7 +15,7 @@ internal sealed record ServerOptions
     /// <summary>The only folder run_workflow may write to. Null: writing is off.</summary>
     public string? Output { get; init; }
 
-    /// <summary>The folder with fbmcp-w.lic, fbme.lic and fbmp.lic. Null: fbmcp-w's own search.</summary>
+    /// <summary>The folder with fbmcp-w.lic, fbme.lic, fbmp.lic and fbmdr.lic. Null: fbmcp-w's own search.</summary>
     public string? LicenseDir { get; init; }
 
     /// <summary>The instance id put on every row (the "instance" column).</summary>
@@ -37,7 +37,7 @@ internal sealed record ServerOptions
           --root <folder>          A folder the tools may read archives from. Repeat for more. Default: the current folder.
           --workflows <folder>     An fbmcp-w workflows folder, to list, read and check its workflows. Never written.
           --output <folder>        The only folder run_workflow may write to. Without it, run_workflow is off.
-          --license-dir <folder>   The folder with fbmcp-w.lic, fbme.lic and fbmp.lic. Default: fbmcp-w's own search
+          --license-dir <folder>   The folder with fbmcp-w.lic, fbme.lic, fbmp.lic and fbmdr.lic. Default: fbmcp-w's own search
                                    (FBMCP_W_LICENSE, FBMCP_W_LICENSE_FILE, ./licenses/, FBME_LICENSE*, FBMP_LICENSE*).
           --instance-id <id>       The instance id on every row. Default: fbmcp-w-mcp.
           --allow-http             Let run_workflow use the http reporter (it sends rows to the URL in the workflow).

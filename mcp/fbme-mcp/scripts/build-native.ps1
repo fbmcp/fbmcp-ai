@@ -29,9 +29,7 @@ if ($vcpkg) {
 }
 $installed = if ($vcpkg) { Join-Path $vcpkg "installed\$triplet" } else { $null }
 
-# fbme-mcp's and fbmp-mcp's tests use the test license key. Such a build is for development only.
-$testLic = if ($env:FBMCP_TEST_LICENSE_KEYS -eq '1') { '-DFBME_ENABLE_TEST_LICENSE_KEY=ON' } else { '-DFBME_ENABLE_TEST_LICENSE_KEY=OFF' }
-$options = @('-DFBME_BUILD_TESTS=OFF', '-DFBME_BUILD_BENCH=OFF', '-DFBME_BUILD_SHARED=ON', $testLic)
+$options = @('-DFBME_BUILD_TESTS=OFF', '-DFBME_BUILD_BENCH=OFF', '-DFBME_BUILD_SHARED=ON')
 
 Write-Host '==> fbme'
 & cmake -S (Join-Path $src 'fbme') -B (Join-Path $work 'fbme') -A x64 @toolchain @options | Out-Null

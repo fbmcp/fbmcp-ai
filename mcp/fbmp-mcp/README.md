@@ -49,14 +49,14 @@ Every tool that parses takes `parse`: the same object as a workflow config's `"p
 You need the .NET 10 SDK, CMake 3.24 or later, a C/C++ compiler, and the `fbmp` repo next to `fbmcp-ai`. No other repository is needed.
 
 ```sh
-FBMCP_TEST_LICENSE_KEYS=1 scripts/build-native.sh   # builds libfbmp into native/<rid>/; once, and after fbmp changes
+scripts/build-native.sh   # builds libfbmp into native/<rid>/; once, and after fbmp changes
 dotnet build fbmp-mcp.slnx
 dotnet test fbmp-mcp.slnx
 dotnet run --project src/Fbmcp.FbmpMcp -- --check --root ~/logs
 ```
 
 - fbmp needs a license token: `FBMP_LICENSE` (the token), `FBMP_LICENSE_FILE`, `--license-file`, or a `fbmp.lic` file.
-- The tests use the test token from fbmp's own license test vectors (`fbmp/testdata/license/vectors.json`). It works only with a library built with `FBMCP_TEST_LICENSE_KEYS=1`, which is for development only. For real use, build without it: `scripts/build-native.sh`.
+- The tests need a real license: `FBMP_LICENSE` (CI: the GitHub secret of the same name), else fbmcp-l's issued CI license next to this checkout (`fbmcp-l/fbmp/issued/fbmcp-ci.lic`). No build trusts fbmcp-l's test keys.
 - `FBMCP_SRC` (or the MSBuild property `FbmcpSrc`) is the folder that holds the `fbmp` repo, when it is not next to `fbmcp-ai`.
 - On Windows, run `scripts/build-native.ps1` in a Developer PowerShell for VS 2022.
 

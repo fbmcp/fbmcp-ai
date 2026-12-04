@@ -5,8 +5,7 @@
 # Builds libfbme, libfbmp and libfbmdr from their repos into native/<rid>/, where the fbmcp-w-mcp project picks
 # them up. Needs the fbme, fbmp and fbmdr repos next to fbmcp-ai (or in $FBMCP_SRC), CMake and a C/C++ compiler.
 #
-#   scripts/build-native.sh                              # for use
-#   FBMCP_TEST_LICENSE_KEYS=1 scripts/build-native.sh    # for the tests: fbme and fbmp also trust their test keys
+#   scripts/build-native.sh
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -30,13 +29,6 @@ fi
 out="$root/native/$rid"
 work="$root/native/build"
 mkdir -p "$out"
-
-# A build with the test keys is for development only.
-if [ "${FBMCP_TEST_LICENSE_KEYS:-0}" = "1" ]; then
-  test_lic=(-DFBME_ENABLE_TEST_LICENSE_KEY=ON -DFBMP_ENABLE_TEST_LICENSE_KEY=ON)
-else
-  test_lic=(-DFBME_ENABLE_TEST_LICENSE_KEY=OFF -DFBMP_ENABLE_TEST_LICENSE_KEY=OFF)
-fi
 
 # Regex filters need PCRE2. Link it statically when it is installed, so the library needs nothing else at run time.
 pcre=(-DFBMP_WITH_PCRE2=AUTO)
@@ -64,8 +56,8 @@ build() {
   cmake --build "$work/$name" -j --config Release >/dev/null
 }
 
-build fbme  -DFBME_BUILD_TESTS=OFF -DFBME_BUILD_BENCH=OFF -DFBME_BUILD_SHARED=ON "${test_lic[0]}"
-build fbmp  -DFBMP_BUILD_TESTS=OFF -DFBMP_BUILD_BENCH=OFF -DFBMP_BUILD_SHARED=ON "${test_lic[1]}" "${pcre[@]}"
+build fbme  -DFBME_BUILD_TESTS=OFF -DFBME_BUILD_BENCH=OFF -DFBME_BUILD_SHARED=ON
+build fbmp  -DFBMP_BUILD_TESTS=OFF -DFBMP_BUILD_BENCH=OFF -DFBMP_BUILD_SHARED=ON "${pcre[@]}"
 build fbmdr -DFBMDR_BUILD_TESTS=OFF -DFBMDR_BUILD_BENCH=OFF -DFBMDR_BUILD_TOOLS=OFF -DFBMDR_NATIVE=OFF
 
 # The real files (not the links) under their plain names. On macOS, a matching install name and a new ad-hoc

@@ -17,8 +17,6 @@
     <ProjectReference Include="../../src/Fbmcp.WorkerMcp/Fbmcp.WorkerMcp.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- fbmcp-w's license test vectors: the perpetual test tokens of fbmcp-w, fbme and fbmp. -->
-    <None Include="$(FbmcpSrc)/fbmcp-w/tests/TestVectors/*.vectors.json" Link="TestVectors/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

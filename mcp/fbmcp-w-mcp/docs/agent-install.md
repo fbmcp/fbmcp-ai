@@ -17,7 +17,7 @@ Follow the steps in order. Each step has a check. Do not go to the next step unt
 - **Add `--output` only if the user wants report files written**, and use a folder meant only for that, such as `~/fbmcp-w-out`. Never point it at a folder with other files in it, a repository, an fbmcp-w instance's folders, or the user's home folder.
 - **Do not add `--allow-http` unless the user asks for it.** With it, `run_workflow` can send rows to any URL in a workflow, also to an fbmcp-c server.
 - **Do not add `--allow-env` unless the user asks for it.** With it, a workflow can put environment variables, such as tokens, into reports and requests.
-- **Never make up, edit or copy a license from somewhere the user did not point you to.** Ask the user for the license files. The test tokens in fbmcp-w's test vectors (`fbmcp-w/tests/TestVectors`) are for the repositories' own tests, and fbme and fbmp accept theirs only in a library built for testing.
+- **Never make up, edit or copy a license from somewhere the user did not point you to.** Ask the user for the license files. The tokens in fbmcp-w's test vectors (`fbmcp-w/tests/TestVectors`) are signed with test keys that no build trusts.
 - **Do not put license files or tokens in a folder that may be committed.**
 
 ## Step 1: Check the tools and the repositories
@@ -54,7 +54,7 @@ scripts/build-native.sh
 ```
 
 - On Windows, run `scripts/build-native.ps1` in a Developer PowerShell for VS 2022 instead.
-- To run fbmcp-w-mcp's own tests, fbme and fbmp must accept the test license keys: build with `FBMCP_TEST_LICENSE_KEYS=1 scripts/build-native.sh`. Such a build is for development only. For the user's own use, build without it.
+- fbmcp-w-mcp's own tests need real licenses in `FBMCP_W_LICENSE`, `FBME_LICENSE` and `FBMP_LICENSE` (see the README).
 
 **Check:** run the `ls` command above again. The three libraries must exist.
 
@@ -76,7 +76,7 @@ Expected: `fbmcp-w-mcp 2.0.0, fbmcp-w <version>, fbme <version>, fbmp <version>,
 
 ## Step 4: Set up the licenses
 
-Ask the user for the three license files: `fbmcp-w.lic`, `fbme.lic` and `fbmp.lic`. Put them in one folder outside any repository, for example `~/.config/fbm/licenses`, with these names. If the user already runs fbmcp-w, its instance's `licenses/` folder has them.
+Ask the user for the four license files: `fbmcp-w.lic`, `fbme.lic`, `fbmp.lic` and `fbmdr.lic`. Put them in one folder outside any repository, for example `~/.config/fbm/licenses`, with these names. If the user already runs fbmcp-w, its instance's `licenses/` folder has them.
 
 **Check** (with the folder of archives the user wants read):
 
@@ -161,7 +161,7 @@ Then ask: "Write an fbmcp-w workflow for the ERROR lines in the .log files of /p
 | Symptom | Cause and fix |
 |---|---|
 | `fbmcp-w has no usable license` | `fbmcp-w.lic` is not in the `--license-dir` folder, or is not valid. Ask the user for the license. |
-| An issue says fbmp or fbme refuses the settings with `LicenseMissing` | `fbme.lic` or `fbmp.lic` is not in the `--license-dir` folder. An fbmcp-w license does not work for fbme or fbmp. |
+| An issue says fbmp or fbme refuses the settings with `LicenseMissing`, or a run fails with an fbmdr license error | `fbme.lic`, `fbmp.lic` or `fbmdr.lic` is not in the `--license-dir` folder. An fbmcp-w license does not work for fbme, fbmp or fbmdr. |
 | `... not found. Looked in: ...runtimes/...` | The libraries were not built before publishing. Do step 2, then step 3. |
 | `'...' is outside the folders this server may read` | Add the folder with another `--root`, if the user wants it read. |
 | `This server has no workflows folder` | Give the workflow inline, or add `--workflows <folder>` if the user wants a folder's workflows checked. |

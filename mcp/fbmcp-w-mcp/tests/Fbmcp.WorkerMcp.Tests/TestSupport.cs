@@ -8,9 +8,8 @@ using Fbmcp.WorkerMcp.Tools;
 namespace Fbmcp.WorkerMcp.Tests;
 
 /// <summary>
-/// A temp folder as the server's only root, a license folder with the test licenses, an optional workflows folder and
-/// output folder, and the tools. fbme and fbmp accept the test licenses only when built with
-/// FBMCP_TEST_LICENSE_KEYS=1 scripts/build-native.sh.
+/// A temp folder as the server's only root, a license folder with real licenses (<see cref="TestLicense"/>), an
+/// optional workflows folder and output folder, and the tools.
 /// </summary>
 internal sealed class TestServer : IDisposable
 {
@@ -25,7 +24,7 @@ internal sealed class TestServer : IDisposable
         Directory.CreateDirectory(licenseDir);
         if (licenses)
         {
-            foreach (string product in (string[])["fbmcp-w", "fbme", "fbmp"])
+            foreach (string product in (string[])["fbmcp-w", "fbme", "fbmp", "fbmdr"])
             {
                 File.WriteAllText(Path.Combine(licenseDir, $"{product}.lic"), TestLicense.Token(product));
             }
@@ -86,19 +85,35 @@ internal sealed class TestServer : IDisposable
 
 internal static class TestLicense
 {
-    /// <summary>The perpetual test token of a product, from fbmcp-w's license test vectors.</summary>
-    public static string Token(string product)
+    /// <summary>A real license of fbmcp-w, fbme, fbmp or fbmdr.</summary>
+    public static string Token(string product) => Load(product, product switch
     {
-        string path = Path.Combine(AppContext.BaseDirectory, "TestVectors", $"{product}.vectors.json");
-        using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(path));
-        foreach (JsonElement c in doc.RootElement.GetProperty("cases").EnumerateArray())
+        "fbme" => "FBME_LICENSE",
+        "fbmp" => "FBMP_LICENSE",
+        "fbmdr" => "FBMDR_LICENSE",
+        "fbmcp-w" => "FBMCP_W_LICENSE",
+        _ => throw new ArgumentOutOfRangeException(nameof(product), product, "Unknown product."),
+    });
+
+    /// <summary>
+    /// A real license: FBME_LICENSE, FBMP_LICENSE, FBMDR_LICENSE or FBMCP_W_LICENSE (CI: a GitHub secret), else fbmcp-l's issued CI license next to this checkout
+    /// (fbmcp-l/{product}/issued/fbmcp-ci.lic). No build trusts fbmcp-l's test keys.
+    /// </summary>
+    private static string Load(string product, string env)
+    {
+        if (Environment.GetEnvironmentVariable(env) is { Length: > 0 } token)
         {
-            if (c.GetProperty("name").GetString() == "valid_perpetual")
+            return token.Trim();
+        }
+        for (string? dir = AppContext.BaseDirectory; !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
+        {
+            string file = Path.Combine(dir, "fbmcp-l", product, "issued", "fbmcp-ci.lic");
+            if (File.Exists(file))
             {
-                return c.GetProperty("token").GetString()!;
+                return File.ReadAllText(file).Trim();
             }
         }
-        throw new InvalidOperationException("valid_perpetual not found in " + path);
+        throw new InvalidOperationException($"No real {product} license: set {env} or issue fbmcp-l/{product}/issued/fbmcp-ci.lic.");
     }
 }
 

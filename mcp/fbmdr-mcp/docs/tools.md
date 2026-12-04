@@ -68,8 +68,8 @@ No arguments. Returns each reporter type this fbmdr has, its options, and whethe
 
 ## `server_info`
 
-No arguments. Returns the server and fbmdr versions, fbmdr's features, the allowed folders, the output folder, whether writing is allowed, and whether `http` and `${env:...}` are allowed.
+No arguments. Returns the server and fbmdr versions, fbmdr's features, the license (state, usable, in grace, expiring soon, customer and expiry), the allowed folders, the output folder, whether writing is allowed, and whether `http` and `${env:...}` are allowed.
 
 ## Errors
 
-The model sees a plain message for errors it can fix: a bad argument, a config fbmdr refuses, a reporter `run_report` does not allow, a path outside the allowed folders or the output folder, a file that already exists, and writing that is off. A failed report includes fbmdr's first warnings and errors.
+The model sees a plain message for errors it can fix: no usable fbmdr license (the message says to ask the user for one), a bad argument, a config fbmdr refuses, a reporter `run_report` does not allow, a path outside the allowed folders or the output folder, a file that already exists, and writing that is off. A failed report includes fbmdr's first warnings and errors.

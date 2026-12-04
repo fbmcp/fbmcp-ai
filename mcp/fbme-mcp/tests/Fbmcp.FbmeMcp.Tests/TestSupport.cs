@@ -74,21 +74,28 @@ internal sealed class TestServer : IDisposable
 
 internal static class TestLicense
 {
-    /// <summary>The perpetual fbme test token from fbme's own license test vectors (testdata/license).</summary>
-    public static string Token { get; } = Load();
+    /// <summary>A real fbme license.</summary>
+    public static string Token { get; } = Load("fbme", "FBME_LICENSE");
 
-    private static string Load()
+    /// <summary>
+    /// A real license: FBME_LICENSE (CI: a GitHub secret), else fbmcp-l's issued CI license next to this checkout
+    /// (fbmcp-l/{product}/issued/fbmcp-ci.lic). No build trusts fbmcp-l's test keys.
+    /// </summary>
+    private static string Load(string product, string env)
     {
-        string path = Path.Combine(AppContext.BaseDirectory, "TestVectors", "fbme.vectors.json");
-        using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(path));
-        foreach (JsonElement c in doc.RootElement.GetProperty("cases").EnumerateArray())
+        if (Environment.GetEnvironmentVariable(env) is { Length: > 0 } token)
         {
-            if (c.GetProperty("name").GetString() == "valid_perpetual")
+            return token.Trim();
+        }
+        for (string? dir = AppContext.BaseDirectory; !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
+        {
+            string file = Path.Combine(dir, "fbmcp-l", product, "issued", "fbmcp-ci.lic");
+            if (File.Exists(file))
             {
-                return c.GetProperty("token").GetString()!;
+                return File.ReadAllText(file).Trim();
             }
         }
-        throw new InvalidOperationException("valid_perpetual not found in " + path);
+        throw new InvalidOperationException($"No real {product} license: set {env} or issue fbmcp-l/{product}/issued/fbmcp-ci.lic.");
     }
 }
 

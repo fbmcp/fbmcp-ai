@@ -48,14 +48,14 @@ Details: [docs/tools.md](docs/tools.md).
 You need the .NET 10 SDK, CMake 3.24 or later, a C/C++ compiler, and the `fbme` repo next to `fbmcp-ai`. No other repository is needed.
 
 ```sh
-FBMCP_TEST_LICENSE_KEYS=1 scripts/build-native.sh   # builds libfbme into native/<rid>/; once, and after fbme changes
+scripts/build-native.sh   # builds libfbme into native/<rid>/; once, and after fbme changes
 dotnet build fbme-mcp.slnx
 dotnet test fbme-mcp.slnx
 dotnet run --project src/Fbmcp.FbmeMcp -- --check --root ~/archives
 ```
 
 - fbme needs a license token: `FBME_LICENSE` (the token), `FBME_LICENSE_FILE`, `--license-file`, or a `fbme.lic` file. fbme and fbmp have separate licenses.
-- The tests use the test token from fbme's own license test vectors (`fbme/testdata/license/vectors.json`) and fbme's own test archives. It works only with a library built with `FBMCP_TEST_LICENSE_KEYS=1`, which is for development only. For real use, build without it: `scripts/build-native.sh`.
+- The tests need a real license: `FBME_LICENSE` (CI: the GitHub secret of the same name), else fbmcp-l's issued CI license next to this checkout (`fbmcp-l/fbme/issued/fbmcp-ci.lic`). No build trusts fbmcp-l's test keys. They also use fbme's own test archives.
 - `FBMCP_SRC` (or the MSBuild property `FbmcpSrc`) is the folder that holds the `fbme` repo, when it is not next to `fbmcp-ai`.
 - On Windows, run `scripts/build-native.ps1` in a Developer PowerShell for VS 2022.
 

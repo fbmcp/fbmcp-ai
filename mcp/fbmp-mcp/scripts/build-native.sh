@@ -26,13 +26,6 @@ out="$root/native/$rid"
 work="$root/native/build"
 mkdir -p "$out"
 
-# fbme-mcp's and fbmp-mcp's tests use the test license key. Such a build is for development only.
-if [ "${FBMCP_TEST_LICENSE_KEYS:-0}" = "1" ]; then
-  test_lic="-DFBMP_ENABLE_TEST_LICENSE_KEY=ON"
-else
-  test_lic="-DFBMP_ENABLE_TEST_LICENSE_KEY=OFF"
-fi
-
 # Regex filters need PCRE2. Link it statically when it is installed, so the library needs nothing else at run time.
 pcre=(-DFBMP_WITH_PCRE2=AUTO)
 if [ "$os" = "Darwin" ]; then
@@ -53,7 +46,7 @@ else
 fi
 
 echo "==> fbmp"
-cmake -S "$src/fbmp" -B "$work/fbmp" -DCMAKE_BUILD_TYPE=Release -DFBMP_BUILD_TESTS=OFF -DFBMP_BUILD_BENCH=OFF -DFBMP_BUILD_SHARED=ON "$test_lic" "${pcre[@]}" >/dev/null
+cmake -S "$src/fbmp" -B "$work/fbmp" -DCMAKE_BUILD_TYPE=Release -DFBMP_BUILD_TESTS=OFF -DFBMP_BUILD_BENCH=OFF -DFBMP_BUILD_SHARED=ON "${pcre[@]}" >/dev/null
 cmake --build "$work/fbmp" -j --config Release >/dev/null
 
 f="$(find "$work/fbmp" -maxdepth 2 -name "libfbmp.$ext" | head -1)"

@@ -192,5 +192,19 @@ public sealed class ToolTests : IDisposable
         Assert.False(r.AllowEnv);
         Assert.Equal([_s.Guard.Roots[0]], r.Roots);
         Assert.False(string.IsNullOrEmpty(r.FbmdrVersion));
+        Assert.True(r.License.Usable);
+        Assert.False(string.IsNullOrEmpty(r.License.Customer));
+    }
+
+    [Fact]
+    public void Without_a_license_reports_say_how_to_get_one()
+    {
+        using var unlicensed = new TestServer(licensed: false);
+
+        Assert.Equal("Missing", unlicensed.Tools.ServerInfo().License.State);
+        McpException e = Assert.Throws<McpException>(() => unlicensed.Tools.PreviewReport(Json.Of(Config()), text: Input));
+        Assert.Contains("FBMDR_LICENSE", e.Message, StringComparison.Ordinal);
+        // Listing reporters runs no report, so it works without a license.
+        Assert.NotEmpty(unlicensed.Tools.ListReporters().Reporters);
     }
 }

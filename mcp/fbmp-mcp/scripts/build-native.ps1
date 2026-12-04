@@ -29,9 +29,7 @@ if ($vcpkg) {
 }
 $installed = if ($vcpkg) { Join-Path $vcpkg "installed\$triplet" } else { $null }
 
-# fbme-mcp's and fbmp-mcp's tests use the test license key. Such a build is for development only.
-$testLic = if ($env:FBMCP_TEST_LICENSE_KEYS -eq '1') { '-DFBMP_ENABLE_TEST_LICENSE_KEY=ON' } else { '-DFBMP_ENABLE_TEST_LICENSE_KEY=OFF' }
-$options = @('-DFBMP_BUILD_TESTS=OFF', '-DFBMP_BUILD_BENCH=OFF', '-DFBMP_BUILD_SHARED=ON', $testLic)
+$options = @('-DFBMP_BUILD_TESTS=OFF', '-DFBMP_BUILD_BENCH=OFF', '-DFBMP_BUILD_SHARED=ON')
 if ($installed -and (Test-Path "$installed\lib\pcre2-8.lib")) {
     $options += @('-DFBMP_WITH_PCRE2=ON', '-DFBMP_PCRE2_STATIC=ON', "-DFBMP_PCRE2_LIBRARY=$installed\lib\pcre2-8.lib", "-DFBMP_PCRE2_INCLUDE=$installed\include")
 } else {

@@ -62,8 +62,8 @@ A workflow is fbmcp-w's own workflow file (fbmcp-w `docs/features/configuration.
 
 A run needs the same three licenses as `fbmcp run`: fbmcp-w's own, fbme's and fbmp's (fbmcp-w `docs/features/licensing.md`). `preview_workflow` and `run_workflow` stop with a clear message when fbmcp-w's license is not usable; `validate_workflow` reports fbme's and fbmp's refusals as issues.
 
-- With `--license-dir <folder>`, the server uses `fbmcp-w.lic`, `fbme.lic` and `fbmp.lic` in that folder.
-- Without it, fbmcp-w's own search, from the folder the server starts in: `FBMCP_W_LICENSE`, `FBMCP_W_LICENSE_FILE`, `./licenses/fbmcp-w.lic` and the standard places for fbmcp-w; `./licenses/fbme.lic` and `./licenses/fbmp.lic`, else the libraries' own search (`FBME_LICENSE*`, `FBMP_LICENSE*`).
+- With `--license-dir <folder>`, the server uses `fbmcp-w.lic`, `fbme.lic`, `fbmp.lic` and `fbmdr.lic` in that folder.
+- Without it, fbmcp-w's own search, from the folder the server starts in: `FBMCP_W_LICENSE`, `FBMCP_W_LICENSE_FILE`, `./licenses/fbmcp-w.lic` and the standard places for fbmcp-w; `./licenses/fbme.lic`, `./licenses/fbmp.lic` and `./licenses/fbmdr.lic`, else the libraries' own search (`FBME_LICENSE*`, `FBMP_LICENSE*`, `FBMDR_LICENSE*`).
 
 ## Build, test, run
 
@@ -75,7 +75,7 @@ dotnet build fbmcp-w-mcp.slnx
 dotnet run --project src/Fbmcp.WorkerMcp -- --check --root ~/archives --license-dir ~/licenses
 ```
 
-- The tests use the test licenses from fbmcp-w's test vectors. fbme and fbmp accept them only when built with `FBMCP_TEST_LICENSE_KEYS=1 scripts/build-native.sh`. Such a build is for development only. Then `dotnet test fbmcp-w-mcp.slnx`.
+- The tests need real licenses: `FBMCP_W_LICENSE`, `FBME_LICENSE` and `FBMP_LICENSE` (CI: GitHub secrets of the same names), else fbmcp-l's issued CI licenses next to this checkout (`fbmcp-l/<product>/issued/fbmcp-ci.lic`). No build trusts fbmcp-l's test keys. Then `dotnet test fbmcp-w-mcp.slnx`.
 - The server uses its own copies of the libraries, not fbmcp-w's `native/` folder (`Directory.Build.targets` leaves those out). They are built from the same checkouts as the C# bindings, so fbmcp-w's version check is off.
 - `FBMCP_SRC` (or the MSBuild property `FbmcpSrc`) is the folder that holds the repos, when they are not next to `fbmcp-ai`.
 - On Windows, run `scripts/build-native.ps1` in a Developer PowerShell for VS 2022 (not yet verified, as fbmcp-w's own Windows build).
@@ -87,7 +87,7 @@ dotnet run --project src/Fbmcp.WorkerMcp -- --check --root ~/archives --license-
 | `--root <folder>` | A folder the tools may read archives from. Repeat for more. Relative paths in tool calls start at the first one. | The current folder |
 | `--workflows <folder>` | An fbmcp-w workflows folder (an instance's `workflowsDir`), to list, read and check its workflows by id. Never written. | None: workflows only inline |
 | `--output <folder>` | The only folder `run_workflow` may write to. Created if needed. | None: `run_workflow` is off |
-| `--license-dir <folder>` | The folder with `fbmcp-w.lic`, `fbme.lic` and `fbmp.lic` | fbmcp-w's own search |
+| `--license-dir <folder>` | The folder with `fbmcp-w.lic`, `fbme.lic`, `fbmp.lic` and `fbmdr.lic` | fbmcp-w's own search |
 | `--instance-id <id>` | The id in every row's `instance` column | `fbmcp-w-mcp` |
 | `--allow-http` | Let `run_workflow` use the `http` reporter | Off |
 | `--allow-env` | Let workflows use `${env:NAME}` | Off |

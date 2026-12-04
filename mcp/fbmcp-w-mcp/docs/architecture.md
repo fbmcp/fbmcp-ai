@@ -17,7 +17,7 @@ flowchart LR
 - **Same code path as a run.** A workflow is loaded by fbmcp-w's `ConfigLoader.LoadWorkflow`, checked by `ConfigValidator` and `NativeValidator`, and run by `WorkflowRunner.Run`, as in `fbmcp run` (fbmcp-w `src/Fbmcp.Cli/CliApp.cs`).
 - **The workflow is checked before fbmcp-w sees it.** `WorkerEngine.Read` refuses plugins, and `${env:...}` without `--allow-env` (`src/Fbmcp.WorkerMcp/WorkerEngine.cs`).
 - **Previews replace the reporters.** `preview_workflow` swaps `report.reporters` for one NDJSON file in a temporary folder and drops the summary and category reporters. The summary and categories still come back, from fbmcp-w's run result.
-- **No instance.** There is no instance config, audit trail, work ledger, remote API or backup. The server gives the runner what `fbmcp run` would take from an instance: the allowed input roots (`--root`), the instance id (`--instance-id`), a work folder, and the fbme and fbmp license paths.
+- **No instance.** There is no instance config, audit trail, work ledger, remote API or backup. The server gives the runner what `fbmcp run` would take from an instance: the allowed input roots (`--root`), the instance id (`--instance-id`), a work folder, and the fbme, fbmp and fbmdr license paths.
 - **One run at a time.** Runs are serialized. fbmcp-w's shared fbme and fbmp contexts live for the whole process, as in `fbmcp serve`.
 
 ## One call, end to end
@@ -42,7 +42,7 @@ flowchart LR
 | `ServerOptions.cs` | The command-line options |
 | `Commands.cs` | `--version` and `--check` (a small workflow on a ZIP made for the check) |
 | `PathGuard.cs` | The allowed folders, the output folder, link resolution. The same code as fbmdr-mcp's. |
-| `Licenses.cs` | The fbmcp-w, fbme and fbmp licenses: `--license-dir`, or fbmcp-w's own search |
+| `Licenses.cs` | The fbmcp-w, fbme, fbmp and fbmdr licenses: `--license-dir`, or fbmcp-w's own search |
 | `WorkerEngine.cs` | Loading the libraries, reading and checking workflows, validating them, running them one at a time |
 | `Tools/WorkflowTools.cs` | `workflow_help`, `list_workflows`, `get_workflow`, `validate_workflow`, `preview_workflow`, `run_workflow`, `server_info` |
 | `Tools/ToolSupport.cs` | Turns errors the model can fix into messages it sees |
@@ -59,4 +59,4 @@ flowchart LR
 
 - `tests/Fbmcp.WorkerMcp.Tests/ToolTests.cs` calls the tools directly on ZIPs made in the test: help, validation (good workflows, unknown keys, missing reporters, a parser fbmp does not have), refusals (plugins, `${env:...}`, `http`, stdout, absolute paths, paths outside the output folder, archives outside the roots), previews (rows, terminals, summary, folders and globs, no matching files, nothing written), runs (report and summary files, `run.json`, overwrite), the workflows folder, and licenses.
 - `StdioTests.cs` starts the real server process and talks to it with the MCP SDK's stdio client: it lists the tools, checks which are read-only, and calls `validate_workflow`.
-- The tests use the test licenses from fbmcp-w's test vectors (`fbmcp-w/tests/TestVectors`). fbme and fbmp accept them only when built with `FBMCP_TEST_LICENSE_KEYS=1 scripts/build-native.sh`.
+- The tests use real licenses (`TestLicense` in `tests/Fbmcp.WorkerMcp.Tests/TestSupport.cs`): the environment variables, else fbmcp-l's issued CI licenses. No build trusts fbmcp-l's test keys.

@@ -15,6 +15,12 @@ internal sealed record ServerOptions
     /// <summary>libfbmdr, as a file or a folder. Null: the copy next to the server.</summary>
     public string? FbmdrLibrary { get; init; }
 
+    /// <summary>A file with the fbmdr license token. Null: fbmdr's own search (FBMDR_LICENSE, FBMDR_LICENSE_FILE, fbmdr.lic).</summary>
+    public string? LicenseFile { get; init; }
+
+    /// <summary>The token itself. For tests; not a command-line option, so it never shows in process lists.</summary>
+    public string? LicenseText { get; init; }
+
     /// <summary>Let run_report use the http reporter, which sends rows to any URL in the config.</summary>
     public bool AllowHttp { get; init; }
 
@@ -31,8 +37,9 @@ internal sealed record ServerOptions
           --allow-http             Let run_report use the http reporter (it sends rows to the URL in the config).
           --allow-env              Let configs use ${env:NAME} (it puts environment variables into reports).
           --fbmdr-library <path>   libfbmdr to use (file or folder). Default: the copy next to fbmdr-mcp.
-          --check                  Print the fbmdr version, its reporters and the folders, run a test report,
-                                   then exit. Exit code 0 only if fbmdr works.
+          --license-file <file>    The fbmdr license file. Default: FBMDR_LICENSE, FBMDR_LICENSE_FILE, then fbmdr.lic.
+          --check                  Print the fbmdr version, the license state, its reporters and the folders, run a
+                                   test report, then exit. Exit code 0 only if fbmdr works.
           --version                Print the versions and exit.
           --help                   Print this help and exit.
         """;
@@ -52,6 +59,7 @@ internal sealed record ServerOptions
         var roots = new List<string>();
         string? output = null;
         string? library = null;
+        string? license = null;
         bool allowHttp = false, allowEnv = false;
         Command command = Command.Serve;
 
@@ -63,6 +71,7 @@ internal sealed record ServerOptions
                 case "--root": roots.Add(Value(args, ref i, a)); break;
                 case "--output": output = Value(args, ref i, a); break;
                 case "--fbmdr-library": library = Value(args, ref i, a); break;
+                case "--license-file": license = Value(args, ref i, a); break;
                 case "--allow-http": allowHttp = true; break;
                 case "--allow-env": allowEnv = true; break;
                 case "--check": command = Command.Check; break;
@@ -77,6 +86,7 @@ internal sealed record ServerOptions
             Roots = roots,
             Output = output,
             FbmdrLibrary = library,
+            LicenseFile = license,
             AllowHttp = allowHttp,
             AllowEnv = allowEnv,
         }, command);

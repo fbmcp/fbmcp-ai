@@ -4,6 +4,7 @@
 using Fbmcp.Config.Licensing;
 using Fbmcp.Config.Loading;
 using Fbmcp.Config.Model;
+using Fbmdr;
 using Fbme;
 using Fbmp;
 
@@ -14,8 +15,9 @@ internal sealed record LicenseOut(
     string Product, string State, bool Usable, string? ExpiresAt, string? Customer, string? Source, string? Reason);
 
 /// <summary>
-/// The three licenses a run needs: fbmcp-w's own, checked here in C# as fbmcp-w does, and fbme's and fbmp's, checked by
-/// the libraries. With --license-dir they are fbmcp-w.lic, fbme.lic and fbmp.lic in that folder; without it, fbmcp-w's
+/// The four licenses a run needs: fbmcp-w's own, checked here in C# as fbmcp-w does, and fbme's, fbmp's and fbmdr's,
+/// checked by the libraries. With --license-dir they are fbmcp-w.lic, fbme.lic, fbmp.lic and fbmdr.lic in that folder;
+/// without it, fbmcp-w's
 /// own search from the current folder (docs/features/licensing.md in fbmcp-w).
 /// </summary>
 internal sealed class Licenses
@@ -37,6 +39,7 @@ internal sealed class Licenses
             Dir = full;
             FbmePath = Existing(Path.Combine(full, "fbme.lic"));
             FbmpPath = Existing(Path.Combine(full, "fbmp.lic"));
+            FbmdrPath = Existing(Path.Combine(full, "fbmdr.lic"));
         }
 
         // No instance file: fbmcp-w's defaults (license.dir is ./licenses), relative to the current folder.
@@ -47,6 +50,7 @@ internal sealed class Licenses
         {
             FbmePath = LicenseResolver.ResolveFbmeLicensePath(_defaults);
             FbmpPath = LicenseResolver.ResolveFbmpLicensePath(_defaults);
+            FbmdrPath = LicenseResolver.ResolveFbmdrLicensePath(_defaults);
         }
     }
 
@@ -58,6 +62,9 @@ internal sealed class Licenses
 
     /// <summary>fbmp's license file, or null to let fbmp search (FBMP_LICENSE, FBMP_LICENSE_FILE).</summary>
     public string? FbmpPath { get; }
+
+    /// <summary>fbmdr's license file, or null to let fbmdr search (FBMDR_LICENSE, FBMDR_LICENSE_FILE).</summary>
+    public string? FbmdrPath { get; }
 
     /// <summary>fbmcp-w's own license. Checked on each call, because its state depends on the time.</summary>
     public LicenseVerificationResult Worker()
@@ -83,7 +90,7 @@ internal sealed class Licenses
         }
     }
 
-    /// <summary>The state of all three, for server_info and --check. fbme and fbmp need their libraries loaded.</summary>
+    /// <summary>The state of all four, for server_info and --check. fbme, fbmp and fbmdr need their libraries loaded.</summary>
     public IReadOnlyList<LicenseOut> All()
     {
         LicenseVerificationResult w = Worker();
@@ -110,6 +117,17 @@ internal sealed class Licenses
         catch (FbmpException e)
         {
             list.Add(new("fbmp", "Error", false, null, null, FbmpPath ?? "fbmp's own search", e.Message));
+        }
+        try
+        {
+            // fbmdr's license does not depend on a report config; the smallest valid config is enough.
+            using var fbmdr = FbmdrContext.FromConfig("""{"input":{"fields":[{"name":"x"}]},"reporters":[{"type":"null"}]}""");
+            FbmdrLicenseInfo i = FbmdrPath is null ? fbmdr.GetLicenseInfo() : fbmdr.SetLicense(FbmdrPath);
+            list.Add(new("fbmdr", i.State.ToString(), i.Usable, i.Usable ? Date(i.ExpiresAt) : null, Empty(i.Customer), FbmdrPath ?? "fbmdr's own search", null));
+        }
+        catch (FbmdrException e)
+        {
+            list.Add(new("fbmdr", "Error", false, null, null, FbmdrPath ?? "fbmdr's own search", e.Message));
         }
         return list;
     }

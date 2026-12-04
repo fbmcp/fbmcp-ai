@@ -139,10 +139,15 @@ internal sealed unsafe class FbmdrEngine : IDisposable
             }
             using (ctx)
             {
+                ApplyLicense(ctx);
                 register?.Invoke(ctx);
                 try
                 {
                     return new RunResult(report(ctx), Snapshot(logs));
+                }
+                catch (FbmdrException e) when (e.Status is Status.LicenseMissing or Status.LicenseInvalid or Status.LicenseExpired)
+                {
+                    throw new InvalidOperationException(LicenseMessage(e.Status), e);
                 }
                 catch (FbmdrException e)
                 {
@@ -158,6 +163,32 @@ internal sealed unsafe class FbmdrEngine : IDisposable
                 _capture = null;
             }
             _gate.Release();
+        }
+    }
+
+    /// <summary>The license this server's reports use (--license-file, else fbmdr's own search).</summary>
+    public FbmdrLicenseInfo License()
+    {
+        FbmdrLicenseInfo? info = null;
+        const string probe = """{"input":{"fields":[{"name":"x"}]},"reporters":[{"type":"null"}]}""";
+        _ = Run(probe, ctx =>
+        {
+            info = ctx.GetLicenseInfo();
+            return new ReportStats(0, 0, 0, 0, 0, TimeSpan.Zero, 0, []);
+        });
+        return info!;
+    }
+
+    public static string LicenseMessage(Status status) =>
+        $"fbmdr has no usable license ({status}). Set FBMDR_LICENSE or FBMDR_LICENSE_FILE in the MCP client's settings for " +
+        "this server, or start it with --license-file. Ask the user for the license; do not make one up.";
+
+    /// <summary>Uses --license-file (or the test token) when given; otherwise the context keeps what fbmdr found.</summary>
+    private void ApplyLicense(FbmdrContext ctx)
+    {
+        if (_options.LicenseText is not null || _options.LicenseFile is not null)
+        {
+            _ = ctx.SetLicense(_options.LicenseFile, _options.LicenseText);
         }
     }
 

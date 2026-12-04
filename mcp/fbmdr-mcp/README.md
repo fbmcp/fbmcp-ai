@@ -7,7 +7,7 @@ fbmdr-mcp is an MCP server that lets AI agents use [fbmdr](../../../fbmdr), fbmc
 fbmdr turns records into typed rows and writes them as CSV, JSON, Excel, SQLite or DuckDB.
 Agents use it to write and check an fbmdr config (or the `report` section of an fbmcp workflow), to preview the rows it makes, and to write report files.
 
-It is a local server: the MCP client starts it and talks to it over stdio. There is no network, no sign-in and no port. fbmdr needs no license.
+It is a local server: the MCP client starts it and talks to it over stdio. There is no network, no sign-in and no port. fbmdr needs a license (see Build, test, run).
 
 ```
 MCP client ──stdio──▶ fbmdr-mcp ──C API (in-process)──▶ libfbmdr
@@ -23,7 +23,7 @@ MCP client ──stdio──▶ fbmdr-mcp ──C API (in-process)──▶ libf
 | `check_config` | Whether a config loads and its reporters open, and whether `run_report` would accept it | No |
 | `preview_report` | The first rows a config makes from sample input, typed, with counts of rejected records | No |
 | `run_report` | Runs a config on one input file and writes its files into the output folder | Yes, only with `--output` |
-| `server_info` | The fbmdr version and features, the folders, and what is allowed | No |
+| `server_info` | The fbmdr version and features, the license state, the folders, and what is allowed | No |
 
 Details: [docs/tools.md](docs/tools.md).
 
@@ -62,9 +62,11 @@ You need the .NET 10 SDK, CMake 3.24 or later, a C/C++ compiler, and the `fbmdr`
 scripts/build-native.sh       # builds libfbmdr into native/<rid>/; once, and after fbmdr changes
 dotnet build fbmdr-mcp.slnx
 dotnet test fbmdr-mcp.slnx
-dotnet run --project src/Fbmcp.FbmdrMcp -- --check --root ~/data
+FBMDR_LICENSE_FILE=/path/to/fbmdr.lic dotnet run --project src/Fbmcp.FbmdrMcp -- --check --root ~/data
 ```
 
+- fbmdr needs a license token: `FBMDR_LICENSE` (the token), `FBMDR_LICENSE_FILE`, `--license-file`, or a `fbmdr.lic` file. Without it, `check_config`, `preview_report` and `run_report` fail; `list_reporters` and `server_info` still work. fbmdr's license is separate from fbme's, fbmp's and fbmcp-w's.
+- The tests need a real license: `FBMDR_LICENSE` (CI: the GitHub secret of the same name), else fbmcp-l's issued CI license next to this checkout (`fbmcp-l/fbmdr/issued/fbmcp-ci.lic`). No build trusts fbmcp-l's test keys.
 - The `duckdb` reporter exists only when fbmdr is built with `-DFBMDR_DUCKDB=ON` (not the default). `list_reporters` and `--check` show what this build has.
 - `FBMCP_SRC` (or the MSBuild property `FbmcpSrc`) is the folder that holds the `fbmdr` repo, when it is not next to `fbmcp-ai`.
 - On Windows, run `scripts/build-native.ps1` in a Developer PowerShell for VS 2022.
@@ -77,8 +79,9 @@ dotnet run --project src/Fbmcp.FbmdrMcp -- --check --root ~/data
 | `--output <folder>` | The only folder `run_report` may write to. Created if needed. | None: `run_report` is off |
 | `--allow-http` | Let `run_report` use the `http` reporter | Off |
 | `--allow-env` | Let configs use `${env:NAME}` | Off |
+| `--license-file <file>` | The fbmdr license file | fbmdr's own search |
 | `--fbmdr-library <path>` | libfbmdr to use, as a file or a folder | The copy the build put next to fbmdr-mcp |
-| `--check` | Print the versions, reporters and folders, run a test report, and exit. Exit code 0 only if fbmdr works. | |
+| `--check` | Print the versions, the license state, reporters and folders, run a test report, and exit. Exit code 0 only if fbmdr can report. | |
 | `--version` | Print the versions and exit | |
 
 ## Documentation

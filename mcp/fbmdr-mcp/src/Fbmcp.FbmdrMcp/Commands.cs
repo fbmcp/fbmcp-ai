@@ -22,6 +22,9 @@ internal static class Commands
 
             var guard = new PathGuard(options);
             Console.WriteLine($"features: {engine.Features}");
+            FbmdrLicenseInfo license = engine.License();
+            Console.WriteLine($"license: {license.State}{(license.Usable ? " (usable)" : " (not usable)")}" +
+                              (string.IsNullOrEmpty(license.Customer) ? "" : $", customer {license.Customer}"));
             Console.WriteLine($"reporters: {string.Join(", ", engine.ReporterTypes().Order(StringComparer.Ordinal))}");
             Console.WriteLine($"roots: {string.Join(", ", guard.Roots)}");
             Console.WriteLine($"output: {guard.Output ?? "none (run_report is off)"}");

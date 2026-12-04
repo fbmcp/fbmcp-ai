@@ -38,9 +38,11 @@ internal sealed record ReporterHelpOut(string Type, bool RunReportAllows, string
 
 internal sealed record ReportersOut(IReadOnlyList<ReporterHelpOut> Reporters, string Features, string Config, string Fields);
 
+internal sealed record LicenseOut(string State, bool Usable, bool InGrace, bool ExpiringSoon, string? Customer, string? ExpiresAt);
+
 internal sealed record ServerInfoOut(
-    string ServerVersion, string FbmdrVersion, string Features, IReadOnlyList<string> Roots, string? Output, bool WritingAllowed,
-    bool AllowHttp, bool AllowEnv);
+    string ServerVersion, string FbmdrVersion, string Features, LicenseOut License, IReadOnlyList<string> Roots, string? Output,
+    bool WritingAllowed, bool AllowHttp, bool AllowEnv);
 
 /// <summary>Checks, previews and runs fbmdr reports on JSON and NDJSON inside the allowed folders.</summary>
 [McpServerToolType]
@@ -282,13 +284,22 @@ internal sealed class ReportTools(FbmdrEngine engine, PathGuard guard)
         return new RunOut(guard.Display(inputFile), outputFolder, Stats(result.Stats, includeReporters: true), files, result.Logs);
     });
 
-    [McpServerTool(Name = "server_info", Title = "fbmdr version and folders", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [McpServerTool(Name = "server_info", Title = "fbmdr version, license and folders", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(
-        "The fbmdr version and features, the folders this server may read, the output folder run_report may write to " +
-        "(null: writing is off), and whether the http reporter and ${env:...} are allowed. Call it when a tool reports a path problem.")]
-    public ServerInfoOut ServerInfo() => Run(() => new ServerInfoOut(
-        typeof(ReportTools).Assembly.GetName().Version?.ToString(3) ?? "", engine.Version, engine.Features,
-        guard.Roots, guard.Output, guard.Output is not null, engine.Options.AllowHttp, engine.Options.AllowEnv));
+        "The fbmdr version and features, whether its license lets it report, the folders this server may read, the output " +
+        "folder run_report may write to (null: writing is off), and whether the http reporter and ${env:...} are allowed. " +
+        "Call it when a tool reports a license or path problem.")]
+    public ServerInfoOut ServerInfo() => Run(() =>
+    {
+        FbmdrLicenseInfo l = engine.License();
+        var license = new LicenseOut(
+            l.State.ToString(), l.Usable, l.InGrace, l.ExpiringSoon,
+            string.IsNullOrEmpty(l.Customer) ? null : l.Customer,
+            l.ExpiresAt > 0 ? DateTimeOffset.FromUnixTimeSeconds(l.ExpiresAt).UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : null);
+        return new ServerInfoOut(
+            typeof(ReportTools).Assembly.GetName().Version?.ToString(3) ?? "", engine.Version, engine.Features, license,
+            guard.Roots, guard.Output, guard.Output is not null, engine.Options.AllowHttp, engine.Options.AllowEnv);
+    });
 
     private bool RunReportAllows(string type) =>
         FbmdrEngine.FileReporters.Contains(type) || (type == "http" && engine.Options.AllowHttp);

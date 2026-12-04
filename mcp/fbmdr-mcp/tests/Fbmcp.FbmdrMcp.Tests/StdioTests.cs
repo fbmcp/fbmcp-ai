@@ -21,6 +21,7 @@ public sealed class StdioTests
             Name = "fbmdr-mcp",
             Command = "dotnet",
             Arguments = [dll, "--root", server.Root],
+            EnvironmentVariables = new Dictionary<string, string?> { ["FBMDR_LICENSE"] = TestLicense.Token },
         });
         await using McpClient client = await McpClient.CreateAsync(transport, cancellationToken: ct);
 

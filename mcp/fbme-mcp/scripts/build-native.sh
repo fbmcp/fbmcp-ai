@@ -26,15 +26,8 @@ out="$root/native/$rid"
 work="$root/native/build"
 mkdir -p "$out"
 
-# fbme-mcp's and fbmp-mcp's tests use the test license key. Such a build is for development only.
-if [ "${FBMCP_TEST_LICENSE_KEYS:-0}" = "1" ]; then
-  test_lic="-DFBME_ENABLE_TEST_LICENSE_KEY=ON"
-else
-  test_lic="-DFBME_ENABLE_TEST_LICENSE_KEY=OFF"
-fi
-
 echo "==> fbme"
-cmake -S "$src/fbme" -B "$work/fbme" -DCMAKE_BUILD_TYPE=Release -DFBME_BUILD_TESTS=OFF -DFBME_BUILD_BENCH=OFF -DFBME_BUILD_SHARED=ON "$test_lic" >/dev/null
+cmake -S "$src/fbme" -B "$work/fbme" -DCMAKE_BUILD_TYPE=Release -DFBME_BUILD_TESTS=OFF -DFBME_BUILD_BENCH=OFF -DFBME_BUILD_SHARED=ON >/dev/null
 cmake --build "$work/fbme" -j --config Release >/dev/null
 
 f="$(find "$work/fbme" -maxdepth 2 -name "libfbme.$ext" | head -1)"
