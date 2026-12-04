@@ -26,11 +26,11 @@ All workflows with `id`, `description`, `latestRevision`, `categories` (category
 
 ### `top_categories`
 
-The most frequent values of a category (`symptom`, `exception`, ...) over a range. `max` 1-100, default 20. Values past the workflow's `maxValues` are counted as one `other` value.
+The most frequent values of a category (`symptom`, `exception`, ...) over a range. `max` 1-100, default 20. Values past the workflow's `maxValues` are counted as one `other` value. When nothing is in range, `storedData` gives the days the workflow has data for, like `count_matches`.
 
 ### `category_trend`
 
-The top `maxSeries` (1-20, default 8) values per UTC day. Everything else is one `other` series. `perDay` lists only days with counts.
+The top `maxSeries` (1-20, default 8) values per UTC day. Everything else is one `other` series. `perDay` lists only days with counts. When nothing is in range, `storedData` gives the days the workflow has data for.
 
 ## From rows
 

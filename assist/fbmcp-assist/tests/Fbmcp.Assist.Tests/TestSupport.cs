@@ -1,0 +1,179 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
+using System.Net;
+using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
+using System.Security.Claims;
+using System.Text;
+using Fbmcp.Assist.Auth;
+using Fbmcp.Assist.Chat;
+using Fbmcp.Assist.Tools;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Microsoft.IdentityModel.Tokens;
+
+namespace Fbmcp.Assist.Tests;
+
+/// <summary>An HTTP handler that records requests and answers from a function.</summary>
+internal sealed class FakeHandler(Func<HttpRequestMessage, string, (HttpStatusCode Status, string Body)> answer) : HttpMessageHandler
+{
+    public List<HttpRequestMessage> Requests { get; } = [];
+    public List<string> Bodies { get; } = [];
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        string body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
+        Requests.Add(request);
+        Bodies.Add(body);
+        (HttpStatusCode status, string text) = answer(request, body);
+        return new HttpResponseMessage(status) { Content = new StringContent(text, Encoding.UTF8, "application/json") };
+    }
+}
+
+/// <summary>Gives "token-for-{audience}" without Keycloak.</summary>
+internal sealed class FakeTokens : ITokenSource
+{
+    public Task<string> ForAudienceAsync(string subjectToken, string audience, CancellationToken ct) => Task.FromResult("token-for-" + audience);
+}
+
+/// <summary>One data tool, count_matches, that answers with a fixed text.</summary>
+internal sealed class FakeQueryTools : IQueryTools
+{
+    public int Calls { get; private set; }
+
+    public Task<ToolSet> OpenAsync(AssistTurn turn, CancellationToken ct)
+    {
+        AIFunction count = AIFunctionFactory.Create(
+            (string workflow, string by, string range) => { Calls++; return $"{{\"range\":\"{range}\",\"rows\":[{{\"terminal\":\"T1\",\"matched\":164}}]}}"; },
+            "count_matches", "Counts matches.");
+        return Task.FromResult(new ToolSet([new StepFunction(count, turn)], null));
+    }
+}
+
+/// <summary>
+/// A model that plays a script: each call returns the next answer (function calls or text). It records what it was
+/// sent, so tests can read the tool results the loop gave back.
+/// </summary>
+internal sealed class ScriptedModel : IChatClient
+{
+    public Queue<Func<IList<ChatMessage>, ChatResponseUpdate[]>> Script { get; } = new();
+    public List<List<ChatMessage>> Seen { get; } = [];
+
+    public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("fbmcp-assist streams.");
+
+    public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+        IEnumerable<ChatMessage> messages, ChatOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        List<ChatMessage> seen = [.. messages];
+        Seen.Add(seen);
+        ChatResponseUpdate[] updates = Script.Count > 0 ? Script.Dequeue()(seen) : [new(ChatRole.Assistant, "(script ended)")];
+        foreach (ChatResponseUpdate u in updates)
+        {
+            await Task.Yield();
+            yield return u;
+        }
+    }
+
+    public static ChatResponseUpdate Call(string id, string name, Dictionary<string, object?> args) =>
+        new(ChatRole.Assistant, [new FunctionCallContent(id, name, args)]);
+
+    public static ChatResponseUpdate Say(string text) => new(ChatRole.Assistant, text);
+
+    public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+    public void Dispose()
+    {
+    }
+}
+
+/// <summary>The service with a scripted model, fake data tools, fake tokens and a fake fbmcp-c.</summary>
+public sealed class AssistFactory : WebApplicationFactory<Program>
+{
+    public const string Issuer = "http://kc.test/realms/fbmcp";
+    private static readonly SymmetricSecurityKey Key = new(Encoding.UTF8.GetBytes("fbmcp-assist-tests-signing-key-0123456789abcdef"));
+
+    internal ScriptedModel Model { get; } = new();
+    internal FakeQueryTools Query { get; } = new();
+
+    /// <summary>fbmcp-c's tile check. Default: accepts every spec and adds limit 10.</summary>
+    internal Func<string, (HttpStatusCode, string)> Check { get; set; } = body => (HttpStatusCode.OK, body.TrimEnd('}') + ",\"limit\":10}");
+
+    internal FakeHandler FbmcpC { get; }
+
+    /// <summary>The model server's <c>GET /models</c>, for the settings page.</summary>
+    internal FakeHandler ModelServer { get; } = new((_, _) => (HttpStatusCode.OK,
+        """{"data":[{"id":"glm-flash","capabilities":{"tools":{"supported":true}}},{"id":"embed","capabilities":{"tools":{"supported":false}}},{"id":"big"}]}"""));
+
+    /// <summary>Where this instance keeps the model settings; a new file for each test unless set.</summary>
+    internal string SettingsFile { get; init; } = Path.Combine(Path.GetTempPath(), $"fbmcp-assist-{Guid.NewGuid():N}.json");
+
+    public AssistFactory() => FbmcpC = new FakeHandler((_, body) => Check(body));
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseSetting("Keycloak:Authority", Issuer);
+        builder.UseSetting("Keycloak:ClientSecret", "test-secret");
+        builder.UseSetting("Keycloak:RequireHttpsMetadata", "false");
+        builder.UseSetting("Llm:Provider", "openai");
+        builder.UseSetting("Llm:BaseUrl", "http://llm.test/v1");
+        builder.UseSetting("Llm:Model", "test-model");
+        builder.UseSetting("Llm:SettingsFile", SettingsFile);
+        builder.ConfigureServices(s =>
+        {
+            s.RemoveAll<IChatClient>();
+            s.AddSingleton<IChatClient>(Model);
+            s.RemoveAll<IQueryTools>();
+            s.AddSingleton<IQueryTools>(Query);
+            s.RemoveAll<ITokenSource>();
+            s.AddSingleton<ITokenSource, FakeTokens>();
+            s.AddHttpClient(TileChecker.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => FbmcpC);
+            s.AddHttpClient(Fbmcp.Assist.Llm.ModelSettings.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => ModelServer);
+            s.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o =>
+            {
+                o.Authority = null;
+                o.Configuration = new OpenIdConnectConfiguration { Issuer = Issuer };
+                o.TokenValidationParameters.IssuerSigningKey = Key;
+            });
+        });
+    }
+
+    public HttpClient Admin() => SignedIn("fbmcp-assist", "admin", "viewer");
+
+    public HttpClient SignedIn(string audience = "fbmcp-assist", params string[] roles)
+    {
+        HttpClient c = CreateClient();
+        c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = Issuer,
+            Audience = audience,
+            Expires = DateTime.UtcNow.AddHours(1),
+            SigningCredentials = new SigningCredentials(Key, SecurityAlgorithms.HmacSha256),
+            Subject = new ClaimsIdentity([new Claim("sub", "user-1"), new Claim("preferred_username", "elena")]),
+            Claims = new Dictionary<string, object>
+            {
+                ["resource_access"] = new Dictionary<string, object> { ["fbmcp-c"] = new Dictionary<string, object> { ["roles"] = roles } },
+            },
+        }));
+        return c;
+    }
+}
+
+/// <summary>Reads a text/event-stream body into (event, data) pairs.</summary>
+internal static class Sse
+{
+    public static List<(string Event, string Data)> Parse(string body) =>
+        body.Split("\n\n", StringSplitOptions.RemoveEmptyEntries).Select(frame =>
+        {
+            string[] lines = frame.Split('\n');
+            return (lines.First(l => l.StartsWith("event: ", StringComparison.Ordinal))[7..],
+                lines.First(l => l.StartsWith("data: ", StringComparison.Ordinal))[6..]);
+        }).ToList();
+}

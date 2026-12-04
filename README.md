@@ -12,4 +12,10 @@ AI access to the fbmcp system.
 | [fbmdr-mcp](mcp/fbmdr-mcp) | Checking and previewing fbmdr configs on local JSON and NDJSON, to write a workflow's `report` section, and writing CSV, JSON, Excel or SQLite reports. Local (stdio); writes only with `--output`. | The agent's own machine |
 | [fbmcp-w-mcp](mcp/fbmcp-w-mcp) | Writing and checking whole fbmcp-w workflows, previewing the rows, terminals and summary they give on local archives, and running them into report files. Local (stdio); writes only with `--output`. | The agent's own machine |
 
+## daph AI mode (`assist/`)
+
+| Service | What it does | Runs beside |
+|---|---|---|
+| [fbmcp-assist](assist/fbmcp-assist) | The chat of daph's AI mode. A model (local or cloud) reads data through fbmcp-query and proposes dashboard tiles, which fbmcp-c checks. Keeps no data, changes nothing. | fbmcp-c and fbmcp-query |
+
 fbme-mcp, fbmp-mcp and fbmdr-mcp are standalone: each needs only its own library's repo (`fbme`, `fbmp` or `fbmdr`) next to `fbmcp-ai`, not fbmcp-w. fbmcp-w-mcp runs fbmcp-w's own pipeline, so it needs `fbmcp-w` and all three library repos. Each server has its own install guide for AI agents in `docs/agent-install.md`.

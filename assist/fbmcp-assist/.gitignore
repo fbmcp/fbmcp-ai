@@ -1,0 +1,11 @@
+bin/
+obj/
+*.user
+TestResults/
+appsettings.Local.json
+.vs/
+.vscode/
+.idea/
+
+# Model settings saved from daph (they hold the API key).
+src/Fbmcp.Assist/data/

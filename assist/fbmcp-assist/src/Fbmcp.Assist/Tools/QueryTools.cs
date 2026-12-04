@@ -1,0 +1,100 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
+using Fbmcp.Assist.Auth;
+using Fbmcp.Assist.Chat;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Options;
+using ModelContextProtocol.Client;
+
+namespace Fbmcp.Assist.Tools;
+
+/// <summary>The data tools of one answer, and what to close when the answer ends.</summary>
+internal sealed record ToolSet(IReadOnlyList<AIFunction> Tools, IAsyncDisposable? Connection) : IAsyncDisposable
+{
+    public ValueTask DisposeAsync() => Connection?.DisposeAsync() ?? ValueTask.CompletedTask;
+}
+
+/// <summary>Opens the read-only data tools for one answer, as the user.</summary>
+internal interface IQueryTools
+{
+    Task<ToolSet> OpenAsync(AssistTurn turn, CancellationToken ct);
+}
+
+/// <summary>
+/// fbmcp-query's MCP tools, over Streamable HTTP with a token of the user for fbmcp-query. One connection per answer:
+/// the token is the user's, so connections are never shared.
+/// </summary>
+internal sealed class McpQueryTools(IOptions<QueryOptions> options, ITokenSource tokens, IHttpClientFactory http, ILoggerFactory logs) : IQueryTools
+{
+    public const string HttpClientName = "fbmcp-query";
+
+    public async Task<ToolSet> OpenAsync(AssistTurn turn, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(turn);
+        QueryOptions o = options.Value;
+        string token = await tokens.ForAudienceAsync(turn.SubjectToken, o.Audience, ct).ConfigureAwait(false);
+        var transport = new HttpClientTransport(new HttpClientTransportOptions
+        {
+            Endpoint = o.McpUrl,
+            TransportMode = HttpTransportMode.StreamableHttp,
+            AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = "Bearer " + token },
+        }, http.CreateClient(HttpClientName), logs);
+        McpClient client = await McpClient.CreateAsync(transport, new McpClientOptions
+        {
+            ClientInfo = new() { Name = "fbmcp-assist", Version = typeof(McpQueryTools).Assembly.GetName().Version?.ToString(3) ?? "2.0.0" },
+        }, logs, ct).ConfigureAwait(false);
+        try
+        {
+            IList<McpClientTool> all = await client.ListToolsAsync(cancellationToken: ct).ConfigureAwait(false);
+            List<AIFunction> tools = [.. all
+                .Where(t => o.Tools.Count == 0 || o.Tools.Contains(t.Name, StringComparer.Ordinal))
+                .Select(t => (AIFunction)new StepFunction(t, turn))];
+            return new ToolSet(tools, client);
+        }
+        catch
+        {
+            await client.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+}
+
+/// <summary>A data tool that tells daph what it is doing before it runs (a <c>step</c> event).</summary>
+internal sealed class StepFunction(AIFunction inner, AssistTurn turn) : DelegatingAIFunction(inner)
+{
+    protected override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)
+    {
+        await turn.StepAsync(Describe(Name, arguments), cancellationToken).ConfigureAwait(false);
+        return await base.InvokeCoreAsync(arguments, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>A short line for people, for example "Counting matches per terminal, last_7d".</summary>
+    internal static string Describe(string tool, IReadOnlyDictionary<string, object?> arguments)
+    {
+        string what = tool switch
+        {
+            "list_workflows" => "Looking up the workflows",
+            "count_matches" => "Counting matches",
+            "top_categories" => "Ranking category values",
+            "category_trend" => "Reading category values per day",
+            "match_timeline" => "Reading matches over time",
+            "search_rows" => "Reading matched log lines",
+            "get_row" => "Reading one log line",
+            "numeric_attributes" => "Finding numeric attributes",
+            "attribute_series" => "Reading an attribute over time",
+            "list_runs" or "get_run" => "Checking the runs",
+            "list_agents" => "Checking the agents",
+            "whoami" => "Checking your access",
+            _ => "Running " + tool,
+        };
+        var details = new List<string>();
+        if (Text(arguments, "by") is { } by) details.Add("per " + by.Replace(",", " and ", StringComparison.Ordinal));
+        if ((Text(arguments, "workflow") ?? Text(arguments, "workflow_id")) is { } wf) details.Add(wf);
+        if (Text(arguments, "range") is { } range) details.Add(range);
+        return details.Count == 0 ? what : $"{what}, {string.Join(", ", details)}";
+    }
+
+    private static string? Text(IReadOnlyDictionary<string, object?> arguments, string key) =>
+        arguments.TryGetValue(key, out object? v) && v?.ToString() is { Length: > 0 and <= 64 } s && s != "null" ? s.Trim('"') : null;
+}

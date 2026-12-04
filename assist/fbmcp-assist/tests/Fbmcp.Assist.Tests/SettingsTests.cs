@@ -1,0 +1,150 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+
+namespace Fbmcp.Assist.Tests;
+
+public sealed class SettingsTests : IDisposable
+{
+    private readonly AssistFactory f = new();
+
+    public void Dispose()
+    {
+        f.Dispose();
+        File.Delete(f.SettingsFile);
+    }
+
+    private static async Task<JsonNode> Json(HttpResponseMessage r) => JsonNode.Parse(await r.Content.ReadAsStringAsync())!;
+
+    private static readonly object OpenCode = new
+    {
+        provider = "openai", baseUrl = "https://opencode.ai/inference/openai/v1", model = "glm-flash", cloud = true, apiKey = "oc_sk_test_1234abcd",
+    };
+
+    [Fact]
+    public async Task Only_admins_see_or_change_the_model()
+    {
+        using HttpClient viewer = f.SignedIn("fbmcp-assist", "viewer");
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/v1/settings")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PutAsJsonAsync("/v1/settings", OpenCode)).StatusCode);
+        Assert.False(File.Exists(f.SettingsFile));
+    }
+
+    [Fact]
+    public async Task Before_a_change_the_configured_model_is_used()
+    {
+        using HttpClient admin = f.Admin();
+        JsonNode s = await Json(await admin.GetAsync("/v1/settings"));
+        Assert.Equal("test-model", s["model"]!.GetValue<string>());
+        Assert.Equal("http://llm.test/v1", s["baseUrl"]!.GetValue<string>());
+        Assert.False(s["apiKeySet"]!.GetValue<bool>());
+        Assert.False(s["saved"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task A_change_is_saved_used_at_once_and_never_shows_the_key()
+    {
+        using HttpClient admin = f.Admin();
+        using HttpResponseMessage put = await admin.PutAsJsonAsync("/v1/settings", OpenCode);
+        Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+        string body = await put.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("oc_sk_test", body, StringComparison.Ordinal);
+        Assert.Equal("…abcd", JsonNode.Parse(body)!["apiKeyHint"]!.GetValue<string>());
+
+        JsonNode info = await Json(await admin.GetAsync("/v1/info"));
+        Assert.Equal("glm-flash", info["model"]!.GetValue<string>());
+        Assert.True(info["cloud"]!.GetValue<bool>());
+        Assert.Equal("opencode.ai", info["host"]!.GetValue<string>());
+        Assert.Contains("oc_sk_test_1234abcd", await File.ReadAllTextAsync(f.SettingsFile), StringComparison.Ordinal);
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(f.SettingsFile));
+        }
+
+        // A restart reads the saved change.
+        using var again = new AssistFactory { SettingsFile = f.SettingsFile };
+        using HttpClient admin2 = again.Admin();
+        JsonNode s = await Json(await admin2.GetAsync("/v1/settings"));
+        Assert.Equal("glm-flash", s["model"]!.GetValue<string>());
+        Assert.True(s["saved"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task A_wrong_change_is_refused_with_the_fields_to_fix()
+    {
+        using HttpClient admin = f.Admin();
+        using HttpResponseMessage r = await admin.PutAsJsonAsync("/v1/settings", new { provider = "gemini", baseUrl = "ftp://x", model = "" });
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        JsonNode errors = (await Json(r))["errors"]!;
+        Assert.NotNull(errors["provider"]);
+        Assert.NotNull(errors["baseUrl"]);
+        Assert.False(File.Exists(f.SettingsFile));
+    }
+
+    [Fact]
+    public async Task The_saved_key_is_not_sent_to_a_new_address()
+    {
+        using HttpClient admin = f.Admin();
+        (await admin.PutAsJsonAsync("/v1/settings", OpenCode)).EnsureSuccessStatusCode();
+
+        using HttpResponseMessage moved = await admin.PutAsJsonAsync("/v1/settings", new { baseUrl = "https://elsewhere.example/v1" });
+        Assert.Equal(HttpStatusCode.BadRequest, moved.StatusCode);
+        Assert.NotNull((await Json(moved))["errors"]!["apiKey"]);
+
+        // Same address, other model: the key stays.
+        using HttpResponseMessage same = await admin.PutAsJsonAsync("/v1/settings", new { model = "big" });
+        Assert.True((await Json(same))["apiKeySet"]!.GetValue<bool>());
+
+        // An empty key removes it.
+        using HttpResponseMessage removed = await admin.PutAsJsonAsync("/v1/settings", new { apiKey = "" });
+        Assert.False((await Json(removed))["apiKeySet"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Models_lists_the_servers_models_that_can_call_tools()
+    {
+        using HttpClient admin = f.Admin();
+        using HttpResponseMessage r = await admin.PostAsJsonAsync("/v1/settings/models", OpenCode);
+        JsonNode list = await Json(r);
+        Assert.Equal(["big", "glm-flash"], list["models"]!.AsArray().Select(m => m!.GetValue<string>()));
+        HttpRequestMessage sent = Assert.Single(f.ModelServer.Requests);
+        Assert.Equal("https://opencode.ai/inference/openai/v1/models", sent.RequestUri!.ToString());
+        Assert.Equal("oc_sk_test_1234abcd", sent.Headers.Authorization!.Parameter);
+    }
+}
+
+public class OpenCodeSessionTests
+{
+    private const string Reply = """{"id":"x","object":"chat.completion","created":1,"model":"m","choices":[{"index":0,"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}]}""";
+
+    private static async Task<HttpRequestMessage> Call(string baseUrl, string? conversation)
+    {
+        var handler = new FakeHandler((_, _) => (HttpStatusCode.OK, Reply));
+        using var http = new HttpClient(handler);
+        Microsoft.Extensions.AI.IChatClient model = Fbmcp.Assist.Llm.ModelClient.Create(
+            new LlmOptions { Provider = "openai", BaseUrl = new Uri(baseUrl), Model = "m", ApiKey = "k" }, http);
+        using (conversation is null ? null : Fbmcp.Assist.Llm.ModelSession.Use(conversation))
+        {
+            await model.GetResponseAsync([new Microsoft.Extensions.AI.ChatMessage(Microsoft.Extensions.AI.ChatRole.User, "hi")]);
+        }
+        return Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task OpenCode_gets_the_conversation_as_its_session_and_our_name_as_user_agent()
+    {
+        HttpRequestMessage r = await Call("https://opencode.ai/inference/go/openai/v1", "fbmcp-assist-c1");
+        Assert.Equal("fbmcp-assist-c1", Assert.Single(r.Headers.GetValues("x-opencode-session")));
+        Assert.StartsWith("fbmcp-assist", r.Headers.UserAgent.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Other_servers_get_no_session_header()
+    {
+        HttpRequestMessage r = await Call("http://localhost:8081/v1", "fbmcp-assist-c1");
+        Assert.False(r.Headers.Contains("x-opencode-session"));
+    }
+}

@@ -26,12 +26,14 @@ internal sealed record CountOut(
 internal sealed record CategoryOut(string Value, long Matched, int Runs, string? FirstTs, string? LastTs);
 
 internal sealed record TopCategoriesOut(
-    string Workflow, string? Category, RangeOut Range, IReadOnlyList<CategoryOut> Values, string? Link, string Note);
+    string Workflow, string? Category, RangeOut Range, IReadOnlyList<CategoryOut> Values, string? Link, string Note,
+    DataPeriodOut? StoredData = null);
 
 internal sealed record TrendSeriesOut(string Value, long Total, IReadOnlyDictionary<string, long> PerDay);
 
 internal sealed record CategoryTrendOut(
-    string Workflow, string? Category, RangeOut Range, IReadOnlyList<string> Days, IReadOnlyList<TrendSeriesOut> Series, string Note);
+    string Workflow, string? Category, RangeOut Range, IReadOnlyList<string> Days, IReadOnlyList<TrendSeriesOut> Series, string Note,
+    DataPeriodOut? StoredData = null);
 
 /// <summary>
 /// Questions answered from summaries and category counts: small, pre-counted tables in fbmcp-c. These are the fast,
@@ -68,7 +70,8 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
         result.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
         return new WorkflowsOut(result,
             "Pick the workflow whose description matches the question. 'errors' usually means a workflow whose " +
-            "description says errors; ask the user when several fit.");
+            "description says errors; ask the user when several fit. updatedAt is when the workflow's config last " +
+            "changed, not when its data was found: it says nothing about which days have data.");
     });
 
     [McpServerTool(Name = "count_matches", Title = "Count matches per terminal or day", ReadOnly = true, Idempotent = true, OpenWorld = false)]
@@ -111,9 +114,7 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
         {
             // Nothing in range: say which days the stored data covers, so "none last week" is not mistaken for "no data".
             DataPeriodOut? period = await StoredPeriodAsync(wf, Blank(terminal), ct).ConfigureAwait(false);
-            string empty = period is null
-                ? "No summaries for this workflow at all: no agent has reported it yet (check list_runs)."
-                : $"No summaries in this range. Stored data for this workflow covers {period.FirstDay} to {period.LastDay} (UTC event days); ask about that period instead.";
+            string empty = EmptyNote("No summaries in this range.", period);
             return new CountOut(wf, RangeOut.Of(r), label, 0, 0, 0, [], links.Graphs(wf, r, Blank(terminal)), empty, period);
         }
         string note = rows.Count < totals.Count
@@ -142,10 +143,15 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
         IReadOnlyList<CategoryTotalDto> values = await api.CategoriesAsync(wf, Blank(category), r.From, r.To, n, ct).ConfigureAwait(false);
         List<CategoryOut> outValues = [.. values.Select(v => new CategoryOut(
             Truncate(v.Value, 300), v.Matched, v.Runs, v.FirstTs is { } f ? TimeRange.Iso(f) : null, v.LastTs is { } l ? TimeRange.Iso(l) : null))];
-        string note = values.Count == 0
-            ? "No category counts in this range. The workflow may define no categories (see list_workflows)."
-            : "Values past the workflow's maxValues are counted in one 'other' value. Most matches first.";
-        return new TopCategoriesOut(wf, Blank(category), RangeOut.Of(r), outValues, links.Graphs(wf, r), note);
+        if (values.Count == 0)
+        {
+            // Nothing in range: name the days that have data, so the model asks about them instead of guessing.
+            DataPeriodOut? period = await StoredPeriodAsync(wf, null, ct).ConfigureAwait(false);
+            return new TopCategoriesOut(wf, Blank(category), RangeOut.Of(r), [], links.Graphs(wf, r),
+                EmptyNote("No category counts in this range (the workflow may also define no categories; see list_workflows).", period), period);
+        }
+        return new TopCategoriesOut(wf, Blank(category), RangeOut.Of(r), outValues, links.Graphs(wf, r),
+            "Values past the workflow's maxValues are counted in one 'other' value. Most matches first.");
     });
 
     [McpServerTool(Name = "category_trend", Title = "Category values per day", ReadOnly = true, Idempotent = true, OpenWorld = false)]
@@ -172,15 +178,39 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
             .Select(g => new TrendSeriesOut(g.Key, g.Sum(x => x.Matched),
                 g.GroupBy(x => x.Day ?? "(no day)").ToDictionary(d => d.Key, d => d.Sum(x => x.Matched), StringComparer.Ordinal)))
             .OrderByDescending(s => s.Total)];
+        if (rows.Count == 0)
+        {
+            DataPeriodOut? period = await StoredPeriodAsync(wf, null, ct).ConfigureAwait(false);
+            return new CategoryTrendOut(wf, Blank(category), RangeOut.Of(r), [], [],
+                EmptyNote("No category counts in this range (the workflow may also define no categories; see list_workflows).", period), period);
+        }
         return new CategoryTrendOut(wf, Blank(category), RangeOut.Of(r), days, series,
             "perDay lists only days with counts; a missing day means 0. Days are the UTC day the events happened.");
     });
+
+    /// <summary>The note of an empty answer: the days the workflow has data for, or that it has none.</summary>
+    private static string EmptyNote(string what, DataPeriodOut? period) => period is null
+        ? "No summaries for this workflow at all: no agent has reported it yet (check list_runs)."
+        : $"{what} Stored data for this workflow covers {period.FirstDay} to {period.LastDay} (UTC event days); " +
+          $"ask again with from={period.FirstDay}T00:00:00Z and to the day after {period.LastDay}.";
 
     private async Task<DataPeriodOut?> StoredPeriodAsync(string workflow, string? terminal, CancellationToken ct)
     {
         IReadOnlyList<SummaryTotalDto> days = await api.SummaryTotalsAsync(workflow, terminal, null, null, "day", ct).ConfigureAwait(false);
         List<string> known = [.. days.Select(d => d.Day).OfType<string>().Order(StringComparer.Ordinal)];
-        return known.Count == 0 ? null : new DataPeriodOut(known[0], known[^1], days.Sum(d => d.Matched));
+        if (known.Count > 0)
+        {
+            return new DataPeriodOut(known[0], known[^1], days.Sum(d => d.Matched));
+        }
+        // No data at all. fbmcp-c answers an unknown workflow id with an empty list too, so a made-up id would read as
+        // "no data": name the real ids instead, and the model calls again with one of them.
+        IReadOnlyList<WorkflowDto> workflows = await api.ListWorkflowsAsync(ct).ConfigureAwait(false);
+        if (!workflows.Any(w => string.Equals(w.Id, workflow, StringComparison.Ordinal)))
+        {
+            throw new ArgumentException(
+                $"There is no workflow '{workflow}'. Use one of: {string.Join(", ", workflows.Select(w => w.Id).Order(StringComparer.Ordinal))}.");
+        }
+        return null;
     }
 
     private static List<string> CategoryNames(JsonObject? config)

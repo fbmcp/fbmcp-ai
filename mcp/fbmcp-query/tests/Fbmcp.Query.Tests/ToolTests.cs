@@ -94,6 +94,45 @@ public class ToolTests
     }
 
     [Fact]
+    public async Task Empty_category_answers_name_the_period_the_stored_data_covers()
+    {
+        // Categories find nothing in the range; the all-time summaries per day give the stored period.
+        var links = new PortalLinks(Options.Create(new McpOptions()));
+        var handler = new FakeHandler(r => r.RequestUri!.AbsolutePath.StartsWith("/api/v1/categories", StringComparison.Ordinal)
+            ? (HttpStatusCode.OK, "[]")
+            : (HttpStatusCode.OK, """
+                [{"terminal":null,"day":"2025-05-15","matched":7,"runs":1},{"terminal":null,"day":"2025-04-29","matched":3,"runs":1}]
+                """));
+        var tools = new SummaryTools(new OperatorClient(new HttpClient(handler) { BaseAddress = new Uri("http://fbmcp-c") }), links, Clock);
+
+        TopCategoriesOut top = await tools.TopCategories("always-on-other-exceptions", range: "last_7d", ct: CancellationToken.None);
+        CategoryTrendOut trend = await tools.CategoryTrend("always-on-other-exceptions", range: "last_30d", ct: CancellationToken.None);
+
+        var period = new DataPeriodOut("2025-04-29", "2025-05-15", 10);
+        Assert.Equal(period, top.StoredData);
+        Assert.Equal(period, trend.StoredData);
+        Assert.Contains("covers 2025-04-29 to 2025-05-15", top.Note, StringComparison.Ordinal);
+        Assert.Contains("from=2025-04-29T00:00:00Z", trend.Note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_made_up_workflow_id_is_an_error_that_names_the_real_ones()
+    {
+        (OperatorClient api, PortalLinks links, _) = Create(path => path == "/api/v1/workflows"
+            ? (HttpStatusCode.OK, """
+                {"items":[{"id":"always-on-ueh-exceptions","latestRevision":1,"updatedAt":"2026-11-19T00:00:00Z"},
+                          {"id":"always-on-other-exceptions","latestRevision":1,"updatedAt":"2026-11-19T00:00:00Z"}],
+                 "page":1,"pageSize":500,"total":2}
+                """)
+            : (HttpStatusCode.OK, "[]"));
+        var tools = new SummaryTools(api, links, Clock);
+
+        McpException e = await Assert.ThrowsAsync<McpException>(() => tools.TopCategories("always-on-exceptions", ct: CancellationToken.None));
+
+        Assert.Contains("There is no workflow 'always-on-exceptions'. Use one of: always-on-other-exceptions, always-on-ueh-exceptions.", e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Count_matches_rejects_a_bad_grouping_before_calling_fbmcp_c()
     {
         (OperatorClient api, PortalLinks links, FakeHandler h) = Create(_ => (HttpStatusCode.OK, "[]"));

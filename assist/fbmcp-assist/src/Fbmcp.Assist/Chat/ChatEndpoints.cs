@@ -1,0 +1,228 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
+using System.Text;
+using Fbmcp.Assist.Auth;
+using Fbmcp.Assist.Llm;
+using Fbmcp.Assist.Tools;
+using Microsoft.Extensions.AI;
+using Microsoft.Net.Http.Headers;
+
+namespace Fbmcp.Assist.Chat;
+
+/// <summary>One message of the conversation. daph keeps the conversation and sends it whole each time.</summary>
+internal sealed record ChatTurn(string Role, string Content);
+
+/// <summary>
+/// A tile of the user's current dashboard, so the model knows what is already there. <c>Scope</c> is what it reads,
+/// for example "timeline · atm-errors · last_7d" (missing from older daph versions).
+/// </summary>
+internal sealed record DashboardTileContext(string Title, string Kind, string? Scope = null);
+
+internal sealed record DashboardContext(string Title, IReadOnlyList<DashboardTileContext> Tiles);
+
+/// <summary>A question. <c>ConversationId</c> stays the same for one conversation in daph; the model's server may route and cache by it.</summary>
+internal sealed record ChatRequest(IReadOnlyList<ChatTurn>? Messages, DashboardContext? Dashboard, string? ConversationId = null);
+
+/// <summary>
+/// What daph shows about the model: its name, whether questions leave this installation, and the host they go to
+/// (for example <c>opencode.ai</c>).
+/// </summary>
+internal sealed record InfoDto(string Provider, string Model, bool Cloud, int MaxToolRounds, string Host);
+
+/// <summary>The API daph calls (docs/api.md).</summary>
+internal static partial class ChatEndpoints
+{
+    public const int MaxMessages = 40;
+    public const int MaxMessageChars = 8000;
+
+    public static void Map(WebApplication app)
+    {
+        app.MapGet("/v1/info", (ModelSettings settings) =>
+        {
+            LlmOptions o = settings.Current;
+            return TypedResults.Ok(new InfoDto(o.IsAnthropic ? "anthropic" : "openai", o.ResolvedModel, o.IsCloud, o.MaxToolRounds, o.Host));
+        }).RequireAuthorization().RequireCors(Cors.Portal);
+
+        app.MapPost("/v1/chat", ChatAsync).RequireAuthorization().RequireCors(Cors.Portal);
+    }
+
+    /// <summary>Checks the request; null when it is good.</summary>
+    internal static Dictionary<string, string[]>? Validate(ChatRequest body)
+    {
+        var errors = new Dictionary<string, string[]>();
+        IReadOnlyList<ChatTurn> messages = body.Messages ?? [];
+        if (messages.Count is 0 or > MaxMessages)
+        {
+            errors["messages"] = [$"1-{MaxMessages} messages"];
+        }
+        else if (messages[^1].Role != "user")
+        {
+            errors["messages"] = ["the last message is the user's"];
+        }
+        for (int i = 0; i < messages.Count; i++)
+        {
+            if (messages[i].Role is not ("user" or "assistant")) errors[$"messages[{i}].role"] = ["user or assistant"];
+            if (string.IsNullOrWhiteSpace(messages[i].Content) || messages[i].Content.Length > MaxMessageChars)
+            {
+                errors[$"messages[{i}].content"] = [$"1-{MaxMessageChars} characters"];
+            }
+        }
+        if (body.ConversationId is { } id && (id.Length is 0 or > 64 || !id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')))
+        {
+            errors["conversationId"] = ["1-64 letters, digits, - or _"];
+        }
+        return errors.Count == 0 ? null : errors;
+    }
+
+    private static async Task ChatAsync(
+        ChatRequest body, HttpContext http, IChatClient model, IQueryTools queryTools, TileChecker checker,
+        ModelSettings settings, TimeProvider clock, ILoggerFactory logs)
+    {
+        if (Validate(body) is { } errors)
+        {
+            await TypedResults.ValidationProblem(errors).ExecuteAsync(http).ConfigureAwait(false);
+            return;
+        }
+        string subject = http.Request.Headers[HeaderNames.Authorization].ToString()["Bearer ".Length..].Trim();
+        LlmOptions o = settings.Current;
+        ILogger log = logs.CreateLogger("Fbmcp.Assist.Chat");
+
+        http.Response.ContentType = "text/event-stream";
+        http.Response.Headers.CacheControl = "no-cache";
+        http.Response.Headers["X-Accel-Buffering"] = "no";
+        await http.Response.StartAsync(http.RequestAborted).ConfigureAwait(false);
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted);
+        timeout.CancelAfter(o.Timeout);
+        CancellationToken ct = timeout.Token;
+        using var turn = new AssistTurn(http.Response, subject);
+        using IDisposable session = ModelSession.Use("fbmcp-assist-" + (body.ConversationId ?? Guid.NewGuid().ToString("N")));
+        try
+        {
+            await using ToolSet data = await queryTools.OpenAsync(turn, ct).ConfigureAwait(false);
+            List<AITool> tools = [.. data.Tools, new ProposeTileFunction(checker, turn)];
+
+            List<ChatMessage> messages = [new(ChatRole.System, Prompt.Build(clock.GetUtcNow(), body.Dashboard, o.MaxToolRounds))];
+            messages.AddRange(body.Messages!.Select(m => new ChatMessage(m.Role == "user" ? ChatRole.User : ChatRole.Assistant, m.Content)));
+
+            // Every model call of this answer, the retry's included, counts against one budget: MaxToolRounds.
+            using var counted = new CountingChatClient(model);
+            using var loop = new FunctionInvokingChatClient(counted, logs)
+            {
+                MaximumIterationsPerRequest = o.MaxToolRounds,
+                MaximumConsecutiveErrorsPerRequest = 2,
+                IncludeDetailedErrors = true,
+            };
+            var options = new ChatOptions { Tools = tools, MaxOutputTokens = o.MaxOutputTokens, ToolMode = ChatToolMode.Auto };
+            var answer = new StringBuilder();
+            bool toolSinceText = false;
+
+            // One run of the model loop: tool rounds, then the answer, streamed to daph as it comes.
+            async Task<List<ChatResponseUpdate>> RunAsync()
+            {
+                var updates = new List<ChatResponseUpdate>();
+                await foreach (ChatResponseUpdate update in loop.GetStreamingResponseAsync(messages, options, ct).ConfigureAwait(false))
+                {
+                    updates.Add(update);
+                    if (update.Contents.Any(c => c is FunctionCallContent or FunctionResultContent))
+                    {
+                        toolSinceText = true;
+                    }
+                    if (update.Text is { Length: > 0 } text)
+                    {
+                        // Text of a later model round is a new paragraph, not the end of the last sentence.
+                        if (answer.Length > 0 && toolSinceText)
+                        {
+                            text = "\n\n" + text.TrimStart();
+                        }
+                        toolSinceText = false;
+                        answer.Append(text);
+                        await turn.TextAsync(text, ct).ConfigureAwait(false);
+                    }
+                }
+                return updates;
+            }
+
+            List<ChatResponseUpdate> first = await RunAsync().ConfigureAwait(false);
+            int left = o.MaxToolRounds - counted.Calls;
+            if (turn.Tiles == 0 && !HasAnswer(answer.ToString()) && left > 0)
+            {
+                // Small models sometimes end with nothing, or with only copies of daph's notes, which daph hides: the
+                // user would see no answer. Ask once more, with what the model already read. The retry gets only the
+                // model calls the first run left over, so a question never costs more than MaxToolRounds calls.
+                messages.AddMessages(first);
+                messages.Add(new ChatMessage(ChatRole.User, Nudge));
+                loop.MaximumIterationsPerRequest = left;
+                toolSinceText = true;
+                await RunAsync().ConfigureAwait(false);
+            }
+            await turn.DoneAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested)
+        {
+            // daph closed the stream (the user stopped the answer). Nothing more to send.
+        }
+        catch (Exception e) when (e is OperationCanceledException or TokenExchangeException or HttpRequestException or InvalidOperationException
+                                      or ModelContextProtocol.McpException or System.ClientModel.ClientResultException or Anthropic.Exceptions.AnthropicException)
+        {
+            AnswerFailed(log, e);
+            await turn.ErrorAsync(Explain(e), CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Counts the calls to the model of one answer, so a retry stays within the answer's budget.</summary>
+    private sealed class CountingChatClient(IChatClient inner) : DelegatingChatClient(inner)
+    {
+        public int Calls { get; private set; }
+
+        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return base.GetResponseAsync(messages, options, cancellationToken);
+        }
+
+        public override IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return base.GetStreamingResponseAsync(messages, options, cancellationToken);
+        }
+    }
+
+    /// <summary>Sent to the model, once, when its answer showed the user nothing.</summary>
+    internal const string Nudge =
+        "(From the portal, not the user.) Your last reply showed the user nothing: no tile and no text they can read. " +
+        "Answer my last question now. If it asks for charts, a dashboard or an overview, call propose_tile once per " +
+        "tile, in this turn, then write the answer. Do not write [Data read: ...] or [Tiles shown: ...] notes.";
+
+    /// <summary>
+    /// True when the answer has text the user sees: daph hides the notes it adds to earlier answers
+    /// (<c>[Data read: ...]</c>, <c>[Tiles shown: ...]</c>) and the <c>Follow-up:</c> lines (shown as buttons).
+    /// </summary>
+    internal static bool HasAnswer(string text) =>
+        text.Split('\n').Any(line =>
+        {
+            string l = line.Trim();
+            return l.Length > 0
+                && !l.StartsWith("[Data read:", StringComparison.OrdinalIgnoreCase)
+                && !l.StartsWith("[Tiles shown:", StringComparison.OrdinalIgnoreCase)
+                && !FollowUp().IsMatch(l);
+        });
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(?:[-*>]\s*)?\**follow[- ]up\**:", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex FollowUp();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The answer failed")]
+    private static partial void AnswerFailed(ILogger logger, Exception error);
+
+    /// <summary>A message for the user. It never holds prompts, tokens or tool results.</summary>
+    internal static string Explain(Exception e) => e switch
+    {
+        OperationCanceledException => "The answer took too long and was stopped. Ask a narrower question.",
+        TokenExchangeException t => t.Message,
+        ModelContextProtocol.McpException => "The data tools (fbmcp-query) did not answer.",
+        HttpRequestException { StatusCode: { } s } => $"A service answered with {(int)s}.",
+        HttpRequestException => "A service could not be reached (the model, fbmcp-query or fbmcp-c).",
+        _ => "The model did not answer.",
+    };
+}
