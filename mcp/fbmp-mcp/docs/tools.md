@@ -79,6 +79,22 @@ fbmp builds the parser and the filter, exactly as a run would, and reading no fi
 - With more than 50 files, `perFile` lists the 50 with the most kept records.
 - Every kept record is held in memory while it is counted. fbmp's memory budget limits this; for very large sets, narrow the filter or the files.
 
+## `try_rule`
+
+Tests a business rule's step filters (fbmcp-w `docs/features/rules.md`) before the rule goes into a workflow.
+
+| Argument | Meaning |
+|---|---|
+| `parse` | Required. The workflow's parse section. Its `filter` is not used: rule steps see every line |
+| `rule` | Required. One entry of the workflow config's `rules.entries`, with the same keys |
+| `text` or `file` | The lines to test, as for `try_parser` |
+| `maxBytes` | Of `file`, 1 to 16777216, default 1048576 |
+| `maxLines` | Matched lines to list, 1 to 200, default 30 |
+
+fbmp tests every step's filter on each line as a match tag, like fbmcp-w does, and keeps only lines that match a step. For each step the answer gives the matched lines (`hits`), those without a time, those missing a `by` attribute (`attrs.<name>`), and up to 3 samples. `lines` lists the matched lines in file order with the steps each matched.
+
+Warnings: a step that matches nothing, step lines without a time, a `by` attribute missing from step lines, a line that matches two steps, and a duration rule that does not have exactly two required steps. The tool tests the filters only; pairing steps into instances (per `by` key, in time order, within `within`) is fbmcp-w's job.
+
 ## `server_info`
 
 No arguments. Returns the server and fbmp versions, the license state (`usable`, `inGrace`, `expiringSoon`, customer, expiry date), fbmp's threads and memory budget, the allowed folders, and the plugin parsers.

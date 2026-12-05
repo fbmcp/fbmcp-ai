@@ -83,6 +83,9 @@ internal sealed class StepFunction(AIFunction inner, AssistTurn turn) : Delegati
             "get_row" => "Reading one log line",
             "numeric_attributes" => "Finding numeric attributes",
             "attribute_series" => "Reading an attribute over time",
+            "list_rules" => "Looking up the rules",
+            "rule_totals" => "Counting rule outcomes",
+            "rule_durations" => "Reading rule durations over time",
             "list_runs" or "get_run" => "Checking the runs",
             "list_agents" => "Checking the agents",
             "whoami" => "Checking your access",
@@ -91,6 +94,7 @@ internal sealed class StepFunction(AIFunction inner, AssistTurn turn) : Delegati
         var details = new List<string>();
         if (Text(arguments, "by") is { } by) details.Add("per " + by.Replace(",", " and ", StringComparison.Ordinal));
         if ((Text(arguments, "workflow") ?? Text(arguments, "workflow_id")) is { } wf) details.Add(wf);
+        if (Text(arguments, "rule") is { } rule) details.Add(rule);
         if (Text(arguments, "range") is { } range) details.Add(range);
         return details.Count == 0 ? what : $"{what}, {string.Join(", ", details)}";
     }

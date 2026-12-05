@@ -18,6 +18,7 @@ internal sealed class TestServer : IDisposable
         Engine = new FbmpEngine(Options);
         Parsers = new ParserTools(Engine, Guard);
         Parse = new ParseTools(Engine, Guard);
+        Rules = new RuleTools(Engine, Guard);
     }
 
     public string Root { get; }
@@ -26,6 +27,7 @@ internal sealed class TestServer : IDisposable
     public FbmpEngine Engine { get; }
     public ParserTools Parsers { get; }
     public ParseTools Parse { get; }
+    public RuleTools Rules { get; }
 
     public string Write(string relative, string content)
     {

@@ -28,7 +28,7 @@ public sealed class StdioTests
 
         IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
         Assert.Equal(
-            ["check_parse", "count_matches", "list_parsers", "parse_files", "server_info", "try_parser"],
+            ["check_parse", "count_matches", "list_parsers", "parse_files", "server_info", "try_parser", "try_rule"],
             tools.Select(t => t.Name).Order(StringComparer.Ordinal));
         Assert.All(tools, t => Assert.True(t.ProtocolTool.Annotations?.ReadOnlyHint));
 

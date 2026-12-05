@@ -23,6 +23,7 @@ MCP client ──stdio──▶ fbmp-mcp ──C API (in-process)──▶ libfb
 | `try_parser` | What the parser makes of a few lines (pasted text or the start of a file), and which lines it could not read |
 | `parse_files` | The first kept records of whole files or folders, with counts per file |
 | `count_matches` | How many records are kept, per file, per UTC day, and per value of one attribute |
+| `try_rule` | Which lines a workflow rule's steps match, in order, with warnings, before the rule is saved |
 | `server_info` | The fbmp version, the license state, and the folders the server may read |
 
 Details: [docs/tools.md](docs/tools.md).

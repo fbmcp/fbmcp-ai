@@ -37,6 +37,7 @@ flowchart LR
 | `FbmpEngine.cs` | The shared fbmp context, plugins, reading `parse`, building sessions, turning records into output |
 | `Tools/ParserTools.cs` | `list_parsers`, `check_parse`, `server_info` |
 | `Tools/ParseTools.cs` | `try_parser`, `parse_files`, `count_matches` |
+| `Tools/RuleTools.cs`, `RuleSection.cs` | `try_rule`: a rule's steps as fbmp match tags (`FbmpEngine.TaggedSession`) |
 | `ParseSection.cs` | The `parse` object (same keys as the workflow section) and how it becomes an fbmp session and filter |
 | `LibraryLocation.cs` | `--fbmp-library`, and where libfbmp is found |
 | `Tools/ToolSupport.cs` | Turns errors the model can fix into messages it sees |

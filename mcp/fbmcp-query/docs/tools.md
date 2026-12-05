@@ -50,6 +50,30 @@ One line by id, up to 8,000 characters.
 
 The attributes that hold numbers, then one of them per bucket (count, min, max, average).
 
+## Business rules
+
+A rule measures something in a workflow's lines: how long from a start line to an end line (`duration`), or whether lines came in order for one transaction (`sequence`). Each instance ends `completed`, `failed`, `timeout` or `abandoned`. See fbmcp-c's `docs/features/rules.md`. Code: `src/Fbmcp.Query/Tools/RuleTools.cs`.
+
+### `list_rules`
+
+The rules of one workflow (or all): `workflow`, `name`, `kind`, `description`, `within`, the steps (with their mode when it is not `required`), `inConfig` and `hasResults`. Rule names are unique per workflow only, so the other rule tools always take the workflow too.
+
+### `rule_totals`
+
+| Argument | Meaning |
+|---|---|
+| `workflow` | Required |
+| `rule` | One rule. Empty: one row per rule |
+| `by` | `total` (default), `outcome`, `terminal`, `day`, or two joined by a comma |
+| `terminal`, `outcome` | Only this terminal, only this outcome |
+| `limit` | 1-500, default 50. Highest counts first; with `day`, days in order |
+
+Each row has `instances`, `runs` and `durations` (`timed`, `minMs`, `avgMs`, `maxMs`, `p50Ms`, `p95Ms`, `p99Ms`, whole milliseconds, null without a timed instance). Reads pre-counted rule summaries. The `link` opens the rule in daph's Rules tab.
+
+### `rule_durations`
+
+One rule's p50, p95, p99 and maximum per time bucket. `buckets` 1-500 (default 48); buckets are at least a minute. Only buckets with timed instances are listed, and `slowest` is the bucket with the highest p95.
+
 ## System
 
 | Tool | Returns |

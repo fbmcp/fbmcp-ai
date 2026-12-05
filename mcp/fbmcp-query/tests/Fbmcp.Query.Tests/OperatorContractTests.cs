@@ -49,8 +49,11 @@ public class OperatorContractTests(ITestOutputHelper output)
         await client.RunAsync("run1", ct);
         await client.AgentsAsync(ct);
         await client.MeAsync(ct);
+        await client.RulesAsync("w", ct);
+        await client.RuleTotalsAsync("w", "payment", "T1", "failed", From, To, "terminal,outcome", ct);
+        await client.RuleDurationsAsync("w", "payment", "T1", "completed", From, To, 48, ct);
 
-        Assert.Equal(14, handler.Requests.Count);
+        Assert.Equal(17, handler.Requests.Count);
         foreach (HttpRequestMessage request in handler.Requests)
         {
             Assert.Equal(HttpMethod.Get, request.Method);
@@ -71,6 +74,7 @@ public class OperatorContractTests(ITestOutputHelper output)
         "/api/v1/rows/histogram" => """{"start":"2026-12-01T00:00:00Z","bucketSeconds":60,"buckets":0,"total":0,"series":[]}""",
         "/api/v1/rows/series" => """{"start":"2026-12-01T00:00:00Z","bucketSeconds":60,"buckets":0,"total":0,"counts":[],"min":[],"max":[],"avg":[]}""",
         "/api/v1/rows/attrs" => "[]",
+        "/api/v1/rules/durations" => """{"start":"2026-12-01T00:00:00Z","bucketSeconds":60,"buckets":0,"points":[]}""",
         "/api/v1/me" => """{"id":"u","name":"viewer","roles":["viewer"]}""",
         _ when path.StartsWith("/api/v1/workflows/", StringComparison.Ordinal) => """{"workflowId":"w","revision":1,"updatedAt":"2026-12-01T00:00:00Z","config":{}}""",
         _ when path.StartsWith("/api/v1/rows/", StringComparison.Ordinal) =>

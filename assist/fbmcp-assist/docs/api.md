@@ -84,5 +84,8 @@ run left, and none when it used them all. There is never a second retry.
 2. The model calls fbmcp-query's tools (each one is a `step` event) and `propose_tile` (a `tile` event, after fbmcp-c checks it).
    A question with several parts gets one tile per part. A tile's `kind` is what it reads; its `chart` (line, area,
    bar, pie, donut, histogram, heatmap, table, number) is how daph draws it, from the user's words ("a line graph").
+   Questions about a workflow's business rules ("how long does a card read take", "how many payments failed") use
+   `list_rules`, `rule_totals` and `rule_durations`, and propose `ruleDurations` or `ruleOutcomes` tiles, which name
+   the workflow and the rule.
 3. A refused spec goes back to the model with the wrong fields. After `Llm:MaxToolRounds` model calls, the loop stops.
 4. Text from the model streams as `text` events. The answer ends with "Follow-up: ..." lines, which daph shows as buttons.

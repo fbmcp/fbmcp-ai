@@ -21,6 +21,9 @@ ASP.NET Core on .NET 10 with the official C# MCP SDK. Stateless Streamable HTTP 
 | `count_matches` | Matches per terminal, per day, or both | `/summaries/totals` |
 | `top_categories` | Most frequent symptoms, exceptions, ... | `/categories` |
 | `category_trend` | Category values per day | `/categories/totals` |
+| `list_rules` | A workflow's business rules (durations, sequences) | `/rules` |
+| `rule_totals` | Rule instances per outcome, terminal or day, with p50/p95/p99 | `/rules/totals` |
+| `rule_durations` | A rule's duration percentiles over time | `/rules/durations` |
 | `match_timeline` | Matches per time bucket, with peaks | `/rows/histogram` |
 | `search_rows`, `get_row` | The matched log lines | `/rows`, `/rows/{id}` |
 | `numeric_attributes`, `attribute_series` | Numeric attributes and their trend | `/rows/attrs`, `/rows/series` |

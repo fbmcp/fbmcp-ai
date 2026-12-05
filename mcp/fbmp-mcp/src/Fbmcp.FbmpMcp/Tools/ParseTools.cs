@@ -270,7 +270,7 @@ internal sealed class ParseTools(FbmpEngine engine, PathGuard guard)
         input < files.Count ? guard.Display(files[(int)input]) : $"input {input}";
 
     /// <summary>Results come back on errors too. A license error stops everything; per-file errors show in perFile.</summary>
-    private static void CheckStatus(FbmpStatus status)
+    internal static void CheckStatus(FbmpStatus status)
     {
         if (status is FbmpStatus.LicenseMissing or FbmpStatus.LicenseInvalid or FbmpStatus.LicenseExpired)
         {
@@ -279,7 +279,7 @@ internal sealed class ParseTools(FbmpEngine engine, PathGuard guard)
     }
 
     /// <summary>The first bytes of a file, cut after the last newline when the file is longer.</summary>
-    private static (byte[] Bytes, bool Cut) ReadStart(string path, int maxBytes)
+    internal static (byte[] Bytes, bool Cut) ReadStart(string path, int maxBytes)
     {
         using FileStream fs = File.OpenRead(path);
         var buffer = new byte[(int)Math.Min(maxBytes, fs.Length)];

@@ -67,7 +67,8 @@ builder.Services.AddMcpServer(o =>
     })
     .WithStdioServerTransport()
     .WithTools<ParserTools>()
-    .WithTools<ParseTools>();
+    .WithTools<ParseTools>()
+    .WithTools<RuleTools>();
 
 IHost host = builder.Build();
 try

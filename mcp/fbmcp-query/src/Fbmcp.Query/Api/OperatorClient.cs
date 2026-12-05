@@ -64,6 +64,23 @@ internal sealed class OperatorClient(HttpClient http)
             ("workflow", workflow), ("name", name), ("from", Time(from)), ("to", Time(to)), ("maxSeries", Num(maxSeries)), ("by", "day")),
             Json.ListCategorySeriesDto, ct).ConfigureAwait(false);
 
+    public async Task<IReadOnlyList<RuleDto>> RulesAsync(string? workflow, CancellationToken ct) =>
+        await GetAsync(Url("/api/v1/rules", ("workflow", workflow)), Json.ListRuleDto, ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<RuleTotalDto>> RuleTotalsAsync(
+        string workflow, string? rule, string? terminal, string? outcome, DateTimeOffset from, DateTimeOffset to, string by, CancellationToken ct) =>
+        await GetAsync(Url("/api/v1/rules/totals",
+            ("workflow", workflow), ("rule", rule), ("terminal", terminal), ("outcome", outcome),
+            ("from", Time(from)), ("to", Time(to)), ("by", by)),
+            Json.ListRuleTotalDto, ct).ConfigureAwait(false);
+
+    public Task<RuleDurationSeriesDto> RuleDurationsAsync(
+        string workflow, string rule, string? terminal, string? outcome, DateTimeOffset from, DateTimeOffset to, int buckets, CancellationToken ct) =>
+        GetAsync(Url("/api/v1/rules/durations",
+            ("workflow", workflow), ("rule", rule), ("terminal", terminal), ("outcome", outcome),
+            ("from", Time(from)), ("to", Time(to)), ("buckets", Num(buckets))),
+            Json.RuleDurationSeriesDto, ct);
+
     public Task<PageOf<RowDto>> RowsAsync(RowFilter f, int pageSize, CancellationToken ct) =>
         GetAsync(Url("/api/v1/rows", [.. Filter(f), ("page", "1"), ("pageSize", Num(pageSize))]), Json.PageOfRowDto, ct);
 

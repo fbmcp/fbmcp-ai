@@ -47,6 +47,21 @@ internal sealed record AgentDto(
 
 internal sealed record MeDto(string Id, string Name, IReadOnlyList<string> Roles);
 
+internal sealed record RuleStepDto(string Name, string Mode);
+
+internal sealed record RuleDto(
+    string Workflow, string Name, string? Kind, string? Description, string? Within, IReadOnlyList<RuleStepDto>? Steps,
+    bool InConfig, bool HasResults);
+
+/// <summary>Duration statistics in milliseconds; null without a timed instance.</summary>
+internal sealed record RuleDurationsDto(long Count, double? Min, double? Avg, double? Max, double? P50, double? P95, double? P99);
+
+internal sealed record RuleTotalDto(
+    string Rule, string? Day, string? Terminal, string? Outcome, long Count, int Runs, RuleDurationsDto Durations,
+    DateTimeOffset? FirstTs, DateTimeOffset? LastTs);
+
+internal sealed record RuleDurationSeriesDto(DateTimeOffset Start, long BucketSeconds, int Buckets, IReadOnlyList<RuleDurationsDto> Points);
+
 internal sealed record ProblemDto(string? Title, string? Detail, Dictionary<string, string[]>? Errors);
 
 /// <summary>The filters every row endpoint takes (fbmcp-c docs/features/row-queries.md).</summary>

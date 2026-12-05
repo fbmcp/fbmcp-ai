@@ -44,6 +44,7 @@ flowchart LR
 | `Api/OperatorClient.cs`, `Api/OperatorDtos.cs` | The read-only part of fbmcp-c's operator API |
 | `Tools/SummaryTools.cs` | Pre-counted answers: workflows, counts, categories |
 | `Tools/RowTools.cs` | Answers from the matched rows: timeline, rows, numeric attributes |
+| `Tools/RuleTools.cs` | Business rules: the rules, their outcomes and durations |
 | `Tools/SystemTools.cs` | Runs, agents, the signed-in user |
 | `Tools/ToolSupport.cs` | Error messages for the model, links to daph, shortening |
 

@@ -113,6 +113,18 @@ internal sealed class PortalLinks(IOptions<McpOptions> options)
         return url;
     }
 
+    /// <summary>The Rules tab of the graphs page, with the rule open.</summary>
+    public string? Rule(string workflow, string? rule, TimeRange range, string? terminal = null)
+    {
+        if (_portal is null)
+        {
+            return null;
+        }
+        return OperatorClient.Url(_portal.AbsoluteUri.TrimEnd('/') + "/graphs",
+            ("wf", workflow), ("from", TimeRange.Iso(range.From)), ("to", TimeRange.Iso(range.To)),
+            ("t", terminal), ("tab", "rules"), ("rule", rule is null ? null : workflow + ":" + rule));
+    }
+
     public string? Run(string? workId)
     {
         if (_portal is null || string.IsNullOrEmpty(workId))

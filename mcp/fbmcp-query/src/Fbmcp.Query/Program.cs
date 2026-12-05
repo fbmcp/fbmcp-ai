@@ -82,7 +82,8 @@ builder.Services.AddMcpServer(options =>
     .WithHttpTransport()
     .WithTools<SummaryTools>()
     .WithTools<RowTools>()
-    .WithTools<SystemTools>();
+    .WithTools<SystemTools>()
+    .WithTools<RuleTools>();
 
 WebApplication app = builder.Build();
 

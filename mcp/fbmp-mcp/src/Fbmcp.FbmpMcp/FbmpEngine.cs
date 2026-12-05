@@ -151,6 +151,53 @@ internal sealed class FbmpEngine : IDisposable
         }
     }
 
+    /// <summary>
+    /// A session that keeps only the records one of <paramref name="tags"/> passes (a rule's step filters), each with
+    /// a tag mask saying which: bit k is tag k - 1. The spec's own filter is not used.
+    /// </summary>
+    public FbmpSession TaggedSession(ParseConfig config, IReadOnlyList<FilterNode> tags)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(tags);
+        FbmpSessionOptions options = ParseMapping.ToFbmpSessionOptions(config.Options);
+        var compiled = new List<FbmpFilter>(tags.Count);
+        try
+        {
+            for (int i = 0; i < tags.Count; i++)
+            {
+                try
+                {
+                    compiled.Add(ParseMapping.CompileFilter(tags[i])!);
+                }
+                catch (Exception e) when (e is FbmpException or ArgumentException)
+                {
+                    throw new ArgumentException(
+                        $"fbmp refused the filter of step {i + 1}: {e.Message} Check it has one operator, and that a regex is valid PCRE2.", e);
+                }
+            }
+            using FbmpFilter none = FbmpFilter.None();
+            try
+            {
+                return new FbmpSession(Context, config.Parser, config.Settings, none, options, compiled);
+            }
+            catch (FbmpException e) when (e.Status is FbmpStatus.LicenseMissing or FbmpStatus.LicenseInvalid or FbmpStatus.LicenseExpired)
+            {
+                throw new InvalidOperationException(LicenseMessage(e.Status), e);
+            }
+            catch (FbmpException e)
+            {
+                throw new ArgumentException($"fbmp refused the '{config.Parser}' parser with these settings ({e.Status}).", e);
+            }
+        }
+        finally
+        {
+            foreach (FbmpFilter f in compiled)
+            {
+                f.Dispose();
+            }
+        }
+    }
+
     public static string LicenseMessage(FbmpStatus status) =>
         $"fbmp has no usable license ({status}). Set FBMP_LICENSE or FBMP_LICENSE_FILE in the MCP client's settings for " +
         "this server, or start it with --license-file. Ask the user for the license; do not make one up.";
