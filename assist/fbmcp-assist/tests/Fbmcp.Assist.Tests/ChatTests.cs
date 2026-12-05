@@ -205,11 +205,57 @@ public class ChatTests
         Assert.Empty(f.Model.Script);
     }
 
+    [Fact]
+    public async Task An_answer_that_ends_on_a_plan_is_asked_again_once()
+    {
+        // The model read data, said what it would do next, and stopped: the user saw no finding and no tile.
+        using var f = new AssistFactory();
+        f.Model.Script.Enqueue(_ => [ScriptedModel.Say("I'll check the workflows."), ScriptedModel.Call("c1", "count_matches", new() { ["workflow"] = "errors", ["by"] = "terminal", ["range"] = "last_7d" })]);
+        f.Model.Script.Enqueue(_ => [ScriptedModel.Say("I'll treat \"latest\" as the last 7 days. I'll compare totals with the previous week.")]);
+        IList<ChatMessage>? retried = null;
+        f.Model.Script.Enqueue(seen =>
+        {
+            retried = seen;
+            return [ScriptedModel.Call("c2", "propose_tile", TileArgs())];
+        });
+        f.Model.Script.Enqueue(_ => [ScriptedModel.Say("**Mostly one terminal.**")]);
+
+        List<(string Event, string Data)> events = await Ask(f, Question);
+
+        Assert.Equal(["text", "step", "text", "tile", "text", "done"], events.Select(e => e.Event));
+        Assert.Equal(ChatEndpoints.Nudge, retried![^1].Text);
+        Assert.Empty(f.Model.Script);
+    }
+
+    [Fact]
+    public async Task A_tile_and_a_plan_at_the_end_is_asked_again()
+    {
+        using var f = new AssistFactory();
+        f.Model.Script.Enqueue(_ => [ScriptedModel.Call("c1", "propose_tile", TileArgs())]);
+        f.Model.Script.Enqueue(_ => [ScriptedModel.Say("Next, I'll add the timeline and the categories.")]);
+        f.Model.Script.Enqueue(_ => [ScriptedModel.Say("**Mostly one terminal.**")]);
+
+        List<(string Event, string Data)> events = await Ask(f, Question);
+
+        Assert.Equal(["tile", "text", "text", "done"], events.Select(e => e.Event));
+        Assert.Empty(f.Model.Script);
+    }
+
+    [Theory]
+    [InlineData("I'll compare totals with the previous week.", true)]
+    [InlineData("Let me break it down per terminal.\n\nI will check the categories.", true)]
+    [InlineData("**Errors are up 12%.** I'll keep an eye on T-013.", false)]
+    [InlineData("Errors are up 12% in the last 7 days.", false)]
+    [InlineData("", false)]
+    public void IsPlanOnly_finds_answers_that_only_announce_work(string text, bool expected) =>
+        Assert.Equal(expected, ChatEndpoints.IsPlanOnly(text));
+
     [Theory]
     [InlineData("", false)]
     [InlineData("[Data read: x]\n[Tiles shown: y]", false)]
     [InlineData("Follow-up: Which terminals?", false)]
     [InlineData("**Yes.** 12 more.\nFollow-up: Why?", true)]
+    [InlineData("I'll treat \"latest\" as the last 7 days.", false)]
     public void HasAnswer_ignores_what_daph_hides(string text, bool expected) =>
         Assert.Equal(expected, ChatEndpoints.HasAnswer(text));
 

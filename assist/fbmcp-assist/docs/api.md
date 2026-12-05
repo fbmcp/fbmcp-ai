@@ -70,8 +70,11 @@ The same body as `PUT`, not saved. It reads `GET {baseUrl}/models` and returns `
 The stream ends after `done` or `error`. Closing the stream stops the answer.
 
 If the model's answer shows the user nothing (no tile, and no text beyond `[Data read: ...]`, `[Tiles shown: ...]`
-and `Follow-up:` lines, which daph hides), fbmcp-assist asks the model once more, with what it already read. The
-second run streams on in the same answer (`ChatEndpoints.HasAnswer`, `ChatEndpoints.Nudge`).
+and `Follow-up:` lines, which daph hides), fbmcp-assist asks the model once more, with what it already read. It does
+the same when the model's last text only says what it is about to do ("I'll compare totals with the previous week"),
+with or without tiles: the model stopped before it answered. Such plan lines are English phrases without bold; a
+finding is always bold. The second run streams on in the same answer (`ChatEndpoints.HasAnswer`,
+`ChatEndpoints.IsPlanOnly`, `ChatEndpoints.Nudge`).
 
 The retry shares the answer's budget: one question makes at most `Llm:MaxToolRounds` + 1 model calls (the rounds
 of tool calls, and a last call that must write), with or without a retry. The retry gets only the rounds the first

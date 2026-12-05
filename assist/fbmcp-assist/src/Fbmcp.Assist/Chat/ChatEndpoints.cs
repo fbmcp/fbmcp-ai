@@ -116,6 +116,7 @@ internal static partial class ChatEndpoints
             };
             var options = new ChatOptions { Tools = tools, MaxOutputTokens = o.MaxOutputTokens, ToolMode = ChatToolMode.Auto };
             var answer = new StringBuilder();
+            var lastRound = new StringBuilder(); // the text after the last tool call
             bool toolSinceText = false;
 
             // One run of the model loop: tool rounds, then the answer, streamed to daph as it comes.
@@ -128,6 +129,7 @@ internal static partial class ChatEndpoints
                     if (update.Contents.Any(c => c is FunctionCallContent or FunctionResultContent))
                     {
                         toolSinceText = true;
+                        lastRound.Clear();
                     }
                     if (update.Text is { Length: > 0 } text)
                     {
@@ -138,6 +140,7 @@ internal static partial class ChatEndpoints
                         }
                         toolSinceText = false;
                         answer.Append(text);
+                        lastRound.Append(text);
                         await turn.TextAsync(text, ct).ConfigureAwait(false);
                     }
                 }
@@ -146,11 +149,12 @@ internal static partial class ChatEndpoints
 
             List<ChatResponseUpdate> first = await RunAsync().ConfigureAwait(false);
             int left = o.MaxToolRounds - counted.Calls;
-            if (turn.Tiles == 0 && !HasAnswer(answer.ToString()) && left > 0)
+            if (left > 0 && ((turn.Tiles == 0 && !HasAnswer(answer.ToString())) || IsPlanOnly(lastRound.ToString())))
             {
-                // Small models sometimes end with nothing, or with only copies of daph's notes, which daph hides: the
-                // user would see no answer. Ask once more, with what the model already read. The retry gets only the
-                // model calls the first run left over, so a question never costs more than MaxToolRounds calls.
+                // Models sometimes end with nothing, with only copies of daph's notes (which daph hides), or with only
+                // what they were about to do ("I'll compare totals with the previous week ..."): the user would see no
+                // answer. Ask once more, with what the model already read. The retry gets only the model calls the
+                // first run left over, so a question never costs more than MaxToolRounds calls.
                 messages.AddMessages(first);
                 messages.Add(new ChatMessage(ChatRole.User, Nudge));
                 loop.MaximumIterationsPerRequest = left;
@@ -191,8 +195,8 @@ internal static partial class ChatEndpoints
 
     /// <summary>Sent to the model, once, when its answer showed the user nothing.</summary>
     internal const string Nudge =
-        "(From the portal, not the user.) Your last reply showed the user nothing: no tile and no text they can read. " +
-        "Answer my last question now. If it asks for charts, a dashboard or an overview, call propose_tile once per " +
+        "(From the portal, not the user.) Your last reply showed the user no answer: no tile and no finding, or only " +
+        "what you were about to do. Do it now and answer my last question, with the data you already read. If it asks for charts, a dashboard or an overview, call propose_tile once per " +
         "tile, in this turn, then write the answer. Do not write [Data read: ...] or [Tiles shown: ...] notes.";
 
     /// <summary>
@@ -206,8 +210,24 @@ internal static partial class ChatEndpoints
             return l.Length > 0
                 && !l.StartsWith("[Data read:", StringComparison.OrdinalIgnoreCase)
                 && !l.StartsWith("[Tiles shown:", StringComparison.OrdinalIgnoreCase)
-                && !FollowUp().IsMatch(l);
+                && !FollowUp().IsMatch(l)
+                && !IsPlanLine(l);
         });
+
+    /// <summary>
+    /// True when the text has lines, but every line the user sees only says what the model is about to do
+    /// ("I'll check ...", "Let me ..."). A model that ends its turn on such text stopped before answering.
+    /// </summary>
+    internal static bool IsPlanOnly(string text) =>
+        text.Split('\n').Select(l => l.Trim()).Any(IsPlanLine) && !HasAnswer(text);
+
+    /// <summary>A line that announces work instead of reporting a finding. A finding is in bold, so bold lines never are.</summary>
+    private static bool IsPlanLine(string line) => !line.Contains("**", StringComparison.Ordinal) && Plan().IsMatch(line);
+
+    [System.Text.RegularExpressions.GeneratedRegex(
+        @"^(?:I['’]ll|I will|I['’]m going to|I am going to|I['’]m now|Let me|Let['’]s|Next,? I|Now,? I|First,? I|Then,? I|I need to|I['’]m (?:checking|looking|reading|counting|building|going))\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex Plan();
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^(?:[-*>]\s*)?\**follow[- ]up\**:", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
     private static partial System.Text.RegularExpressions.Regex FollowUp();
