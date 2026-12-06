@@ -1,0 +1,82 @@
+<!-- Copyright (c) 2026 Ioannis Brant-Ioannidis -->
+<!-- SPDX-License-Identifier: MIT -->
+
+# fbmcp-admin
+
+fbmcp-admin is an MCP server that configures the fbmcp portal (daph). An AI assistant can read and change workflow configs and their business rules, agents and their credentials, licenses, and daph's AI mode (on or off, and which model answers).
+
+```
+MCP client ──MCP over HTTP (Keycloak token for fbmcp-admin)──▶ fbmcp-admin ──/api/v1──────▶ fbmcp-c
+                                                                     └────────/v1/settings──▶ fbmcp-assist
+```
+
+ASP.NET Core on .NET 10 with the official C# MCP SDK. Stateless Streamable HTTP at `/mcp`.
+
+## What it does and does not do
+
+- It acts as the signed-in user. It keeps nothing and checks no roles itself: fbmcp-c and fbmcp-assist check the user's roles on every call, exactly as they do for daph.
+- It changes the same things daph's Settings pages change, through the same APIs. So a change made here shows in daph, with the same revisions and audit.
+- It does not change dashboards, start runs, or read matched rows. For questions about the data, use [fbmcp-query](../fbmcp-query).
+- The tools that change something say so in their MCP annotations (`readOnlyHint: false`), and the ones that cannot be undone or that cut something off are marked destructive. The server's instructions ask the assistant to confirm those with the user first.
+
+## Tools
+
+| Tool | Does | Role (checked by) |
+|---|---|---|
+| `list_workflows`, `get_workflow`, `list_revisions`, `diff_revisions`, `list_rules` | Read workflows, their configs (with the rules section), revisions and diffs | viewer (fbmcp-c) |
+| `save_workflow_config` | Saves a whole config as a new revision, only on top of the revision read (`eTag`), or creates a new workflow | operator (fbmcp-c) |
+| `list_agents` | Agents: online, disabled, version, workflows | viewer (fbmcp-c) |
+| `register_agent`, `enable_agent`, `disable_agent` | Register, enable or disable an agent | admin (fbmcp-c) |
+| `list_credentials`, `issue_credential`, `revoke_credential` | An agent's credentials. A new token is shown once | admin (fbmcp-c) |
+| `list_licenses`, `upload_license` | Licenses of fbmcp-c, daph and every agent; install one for fbmcp-c or daph | viewer / admin (fbmcp-c) |
+| `get_ai_mode`, `set_ai_model`, `test_ai_model`, `list_ai_models` | Whether AI mode is on, and its model. Setting a model switches AI mode on | admin (fbmcp-assist) |
+| `switch_ai_off` | Switches AI mode off for everyone: stops running answers, closes the model's connections, wipes the saved address, model and API key | admin (fbmcp-assist) |
+| `whoami` | The signed-in user and roles | any |
+
+Details: [docs/tools.md](docs/tools.md).
+
+## AI mode
+
+AI mode is off until a model is set up: a local server's address and model, or an API key. `switch_ai_off` does what daph's "Switch AI mode off" does ([fbmcp-assist](../../assist/fbmcp-assist/README.md#models)). It stays off after a restart, and the deployment's own model settings are ignored until `set_ai_model` saves a model and key again.
+
+An API key given to `set_ai_model` passes through the MCP client and its model before it reaches fbmcp-assist. To keep a key away from an assistant, enter it in daph (Settings > AI model) instead.
+
+## Sign-in
+
+As [fbmcp-query](../fbmcp-query/docs/auth.md), with its own Keycloak client:
+
+- MCP clients sign in with the public client `fbmcp-mcp-client`; an audience mapper adds `fbmcp-admin`.
+- fbmcp-admin accepts only tokens for audience `fbmcp-admin`, and never forwards them. It exchanges each one at Keycloak (RFC 8693) for one token for audiences `fbmcp-c` and `fbmcp-assist`: the same user with the same fbmcp-c roles.
+- The `fbmcp-admin` client is confidential, with `standard.token.exchange.enabled` and audience mappers for `fbmcp-c` and `fbmcp-assist`. It is in `fbmcp-docker/keycloak/fbmcp-realm.json`.
+
+## Build, test, run
+
+```sh
+dotnet build fbmcp-admin.slnx
+dotnet test fbmcp-admin.slnx
+dotnet run --project src/Fbmcp.Admin     # http://localhost:5110/mcp
+```
+
+- `dotnet run` needs Keycloak, fbmcp-c and (for the AI mode tools) fbmcp-assist, for example from [fbmcp-docker](../../../fbmcp-docker).
+- Put the client secret in `src/Fbmcp.Admin/appsettings.Local.json` (not committed): `{"Keycloak":{"ClientSecret":"..."}}`. The demo realm's secret is `fbmcp-admin-dev-secret-change-me`.
+- The contract test checks every fbmcp-c call against `fbmcp-c/docs/api/operator.openapi.json` in the sibling repository (or in `$FBMCP_SRC`).
+- In Docker, fbmcp-docker runs it as the `fbmcp-admin` service on port 5110.
+
+Add it to an MCP client as a remote (HTTP) server at `http://localhost:5110/mcp`; the client signs in at Keycloak when it first connects. For Claude Code:
+
+```sh
+claude mcp add --transport http fbmcp-admin http://localhost:5110/mcp
+```
+
+## Settings
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `FbmcpC:BaseUrl`, `FbmcpC:Timeout` | fbmcp-c's address; per call | `http://localhost:5080`, 30 s |
+| `Assist:BaseUrl` | fbmcp-assist's address. Empty: the AI mode tools say it is not configured | `http://localhost:5100` |
+| `Assist:Audience`, `Assist:Timeout` | fbmcp-assist's client id; per call | `fbmcp-assist`, 90 s |
+| `Keycloak:Authority` | The realm, as tokens name it (`iss`) | `http://localhost:8080/realms/fbmcp` |
+| `Keycloak:ClientId`, `Keycloak:ClientSecret` | This server's client (`fbmcp-admin`) | secret required |
+| `Keycloak:FbmcpCAudience` | fbmcp-c's client id | `fbmcp-c` |
+| `Keycloak:MetadataAddress`, `Keycloak:TokenEndpoint`, `Keycloak:RequireHttpsMetadata` | As fbmcp-query, for Docker | |
+| `Mcp:PublicUrl` | The MCP endpoint as clients reach it (OAuth metadata) | `http://localhost:5110/mcp` |

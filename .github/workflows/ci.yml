@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 # Tests and packages every program in this repository (uploaded as dist-* artifacts):
-#   services  fbmcp-query and fbmcp-assist, the web services beside fbmcp-c. Pure .NET, so every
+#   services  fbmcp-query, fbmcp-admin and fbmcp-assist, the web services beside fbmcp-c. Pure .NET, so every
 #             platform is published from one Linux runner.
 #   mcp       fbme-mcp, fbmp-mcp, fbmdr-mcp and fbmcp-w-mcp, the local (stdio) MCP servers. They
 #             carry native libraries, so each platform builds on its own runner, against the sibling
@@ -48,6 +48,7 @@ jobs:
       - name: Test
         run: |
           dotnet test mcp/fbmcp-query/fbmcp-query.slnx -c Release
+          dotnet test mcp/fbmcp-admin/fbmcp-admin.slnx -c Release
           dotnet test assist/fbmcp-assist/fbmcp-assist.slnx -c Release
       - name: Publish
         run: |
@@ -67,6 +68,7 @@ jobs:
             done
           }
           publish fbmcp-query mcp/fbmcp-query Fbmcp.Query
+          publish fbmcp-admin mcp/fbmcp-admin Fbmcp.Admin
           publish fbmcp-assist assist/fbmcp-assist Fbmcp.Assist
       - uses: actions/upload-artifact@v5
         with:

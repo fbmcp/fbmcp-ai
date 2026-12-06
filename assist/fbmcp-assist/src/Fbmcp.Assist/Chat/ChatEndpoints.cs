@@ -25,10 +25,10 @@ internal sealed record DashboardContext(string Title, IReadOnlyList<DashboardTil
 internal sealed record ChatRequest(IReadOnlyList<ChatTurn>? Messages, DashboardContext? Dashboard, string? ConversationId = null);
 
 /// <summary>
-/// What daph shows about the model: its name, whether questions leave this installation, and the host they go to
-/// (for example <c>opencode.ai</c>).
+/// What daph shows about the model: whether AI mode is on, its name, whether questions leave this installation, and the
+/// host they go to (for example <c>opencode.ai</c>). While AI mode is off, only <c>Enabled</c> means something.
 /// </summary>
-internal sealed record InfoDto(string Provider, string Model, bool Cloud, int MaxToolRounds, string Host);
+internal sealed record InfoDto(bool Enabled, string Provider, string Model, bool Cloud, int MaxToolRounds, string Host);
 
 /// <summary>The API daph calls (docs/api.md).</summary>
 internal static partial class ChatEndpoints
@@ -41,7 +41,9 @@ internal static partial class ChatEndpoints
         app.MapGet("/v1/info", (ModelSettings settings) =>
         {
             LlmOptions o = settings.Current;
-            return TypedResults.Ok(new InfoDto(o.IsAnthropic ? "anthropic" : "openai", o.ResolvedModel, o.IsCloud, o.MaxToolRounds, o.Host));
+            return settings.Enabled
+                ? TypedResults.Ok(new InfoDto(true, o.IsAnthropic ? "anthropic" : "openai", o.ResolvedModel, o.IsCloud, o.MaxToolRounds, o.Host))
+                : TypedResults.Ok(new InfoDto(false, "", "", false, o.MaxToolRounds, ""));
         }).RequireAuthorization().RequireCors(Cors.Portal);
 
         app.MapPost("/v1/chat", ChatAsync).RequireAuthorization().RequireCors(Cors.Portal);
@@ -84,6 +86,11 @@ internal static partial class ChatEndpoints
             await TypedResults.ValidationProblem(errors).ExecuteAsync(http).ConfigureAwait(false);
             return;
         }
+        if (!settings.Enabled)
+        {
+            await TypedResults.Problem(Off, statusCode: StatusCodes.Status409Conflict).ExecuteAsync(http).ConfigureAwait(false);
+            return;
+        }
         string subject = http.Request.Headers[HeaderNames.Authorization].ToString()["Bearer ".Length..].Trim();
         LlmOptions o = settings.Current;
         ILogger log = logs.CreateLogger("Fbmcp.Assist.Chat");
@@ -93,7 +100,9 @@ internal static partial class ChatEndpoints
         http.Response.Headers["X-Accel-Buffering"] = "no";
         await http.Response.StartAsync(http.RequestAborted).ConfigureAwait(false);
 
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted);
+        // Switching AI mode off stops this answer too.
+        CancellationToken off = settings.AnswersToken;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted, off);
         timeout.CancelAfter(o.Timeout);
         CancellationToken ct = timeout.Token;
         using var turn = new AssistTurn(http.Response, subject);
@@ -167,6 +176,10 @@ internal static partial class ChatEndpoints
         {
             // daph closed the stream (the user stopped the answer). Nothing more to send.
         }
+        catch (Exception) when (off.IsCancellationRequested)
+        {
+            await turn.ErrorAsync(Off, CancellationToken.None).ConfigureAwait(false);
+        }
         catch (Exception e) when (e is OperationCanceledException or TokenExchangeException or HttpRequestException or InvalidOperationException
                                       or ModelContextProtocol.McpException or System.ClientModel.ClientResultException or Anthropic.Exceptions.AnthropicException)
         {
@@ -192,6 +205,9 @@ internal static partial class ChatEndpoints
             return base.GetStreamingResponseAsync(messages, options, cancellationToken);
         }
     }
+
+    /// <summary>What daph shows when AI mode is off.</summary>
+    internal const string Off = "AI mode is off. An admin can switch it on in Settings > AI model.";
 
     /// <summary>Sent to the model, once, when its answer showed the user nothing.</summary>
     internal const string Nudge =

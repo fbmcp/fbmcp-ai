@@ -8,9 +8,12 @@ using Microsoft.Extensions.Options;
 
 namespace Fbmcp.Assist.Llm;
 
-/// <summary>The model settings an admin changes in daph (GET/PUT /v1/settings). The API key is never sent back.</summary>
+/// <summary>
+/// The model settings an admin changes in daph (GET/PUT/DELETE /v1/settings). The API key is never sent back.
+/// <c>Enabled</c> is false while AI mode is off: no model is set up, or an admin switched it off.
+/// </summary>
 internal sealed record ModelSettingsDto(
-    string Provider, string? BaseUrl, string Model, bool Cloud, bool ApiKeySet, string? ApiKeyHint, bool Saved);
+    bool Enabled, string Provider, string? BaseUrl, string Model, bool Cloud, bool ApiKeySet, string? ApiKeyHint, bool Saved);
 
 /// <summary>
 /// A change of the model settings. <see cref="ApiKey"/>: null keeps the saved key, "" removes it, any other value
@@ -18,8 +21,12 @@ internal sealed record ModelSettingsDto(
 /// </summary>
 internal sealed record ModelSettingsRequest(string? Provider, string? BaseUrl, string? Model, bool? Cloud, string? ApiKey);
 
-/// <summary>What is written to the settings file.</summary>
-internal sealed record StoredModel(string Provider, string? BaseUrl, string Model, string ApiKey, bool Cloud);
+/// <summary>
+/// What is written to the settings file. <c>Enabled</c> false: AI mode was switched off; the file then holds no address,
+/// model or key. Files written before the switch existed have no <c>Enabled</c> and mean on.
+/// </summary>
+internal sealed record StoredModel(
+    string Provider, string? BaseUrl, string Model, string ApiKey, bool Cloud, bool Enabled = true, bool IgnoreEnvironmentKey = false);
 
 /// <summary>A change that cannot be used, with the fields to fix.</summary>
 internal sealed class ModelSettingsException(Dictionary<string, string[]> errors) : Exception("The model settings are not valid.")
@@ -28,11 +35,13 @@ internal sealed class ModelSettingsException(Dictionary<string, string[]> errors
 }
 
 /// <summary>
-/// The model in use. It starts from the <c>Llm</c> settings; an admin's change in daph is saved to
+/// The model in use, and whether AI mode is on. It starts from the <c>Llm</c> settings: AI mode is on only when they set
+/// up a model (<see cref="LlmOptions.IsConfigured"/>). An admin's change in daph is saved to
 /// <see cref="LlmOptions.SettingsFile"/> and wins over them, also after a restart. A change takes effect at once:
-/// answers already running finish with the model they started with.
+/// answers already running finish with the model they started with. Switching off (<see cref="Disable"/>) is different:
+/// it stops running answers, closes the model's connections and wipes the saved key.
 /// </summary>
-internal sealed partial class ModelSettings
+internal sealed partial class ModelSettings : IDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
@@ -44,6 +53,8 @@ internal sealed partial class ModelSettings
     private LlmOptions current;
     private IChatClient? client;
     private bool saved;
+    private bool enabled;
+    private CancellationTokenSource answers = new();
 
     public const string HttpClientName = "model-settings";
 
@@ -56,7 +67,31 @@ internal sealed partial class ModelSettings
         this.http = http;
         this.log = log;
         current = configured;
+        enabled = configured.IsConfigured;
         Load();
+    }
+
+    /// <summary>Closes the model's connections when the service stops.</summary>
+    public void Dispose()
+    {
+        lock (gate)
+        {
+            client?.Dispose();
+            client = null;
+            answers.Dispose();
+        }
+    }
+
+    /// <summary>Whether AI mode is on.</summary>
+    public bool Enabled
+    {
+        get { lock (gate) return enabled; }
+    }
+
+    /// <summary>Cancelled when AI mode is switched off, so running answers stop at once.</summary>
+    public CancellationToken AnswersToken
+    {
+        get { lock (gate) return answers.Token; }
     }
 
     /// <summary>The settings in use: the <c>Llm</c> settings with the saved change on top.</summary>
@@ -65,13 +100,17 @@ internal sealed partial class ModelSettings
         get { lock (gate) return current; }
     }
 
-    /// <summary>The model client for <see cref="Current"/>, made on first use.</summary>
+    /// <summary>The model client for <see cref="Current"/>, made on first use. Throws while AI mode is off.</summary>
     public IChatClient Client
     {
         get
         {
             lock (gate)
             {
+                if (!enabled)
+                {
+                    throw new InvalidOperationException("AI mode is off.");
+                }
                 return client ??= ModelClient.Create(current);
             }
         }
@@ -81,17 +120,76 @@ internal sealed partial class ModelSettings
     {
         lock (gate)
         {
-            return ToDto(current, saved);
+            return ToDto(current, saved, enabled);
         }
     }
 
-    /// <summary>Checks a change, saves it and uses it from the next answer on.</summary>
+    /// <summary>Checks a change, saves it and uses it from the next answer on. While AI mode is off, this switches it on.</summary>
     public ModelSettingsDto Save(ModelSettingsRequest change)
     {
         LlmOptions next = Apply(change);
         IChatClient made = Make(next);
-        var stored = new StoredModel(next.Provider, next.BaseUrl?.ToString(), next.Model, next.ApiKey, next.IsCloud);
+        try
+        {
+            Write(new StoredModel(next.Provider, next.BaseUrl?.ToString(), next.Model, next.ApiKey, next.IsCloud,
+                Enabled: true, IgnoreEnvironmentKey: next.IgnoreEnvironmentKey));
+        }
+        catch
+        {
+            made.Dispose();
+            throw;
+        }
+        IChatClient? old;
+        lock (gate)
+        {
+            old = client;
+            current = next;
+            client = made;
+            saved = true;
+            enabled = true;
+        }
+        // Answers still running may use the old client: close its connections once they must have ended.
+        if (old is not null)
+        {
+            _ = Task.Delay(configured.Timeout + TimeSpan.FromSeconds(30)).ContinueWith(_ => old.Dispose(), TaskScheduler.Default);
+        }
+        return Describe();
+    }
+
+    /// <summary>
+    /// Switches AI mode off for everyone: stops running answers, closes the model's connections, wipes the saved address,
+    /// model and API key from memory and disk, and stays off after a restart. The deployment's own <c>Llm</c> settings
+    /// and <c>ANTHROPIC_API_KEY</c> are ignored from now on; an admin switches AI mode on again with a new change.
+    /// </summary>
+    public ModelSettingsDto Disable()
+    {
+        Write(new StoredModel("openai", null, "", "", Cloud: false, Enabled: false, IgnoreEnvironmentKey: true));
+        IChatClient? old;
+        CancellationTokenSource running;
+        lock (gate)
+        {
+            old = client;
+            client = null;
+            running = answers;
+            answers = new CancellationTokenSource();
+            current = Blank();
+            saved = true;
+            enabled = false;
+        }
+        running.Cancel();
+        running.Dispose();
+        old?.Dispose();
+        return Describe();
+    }
+
+    /// <summary>
+    /// Writes the settings file, readable by this service only. The old file's bytes are overwritten first, so a replaced
+    /// API key does not stay on the disk's free blocks of a simple file system.
+    /// </summary>
+    private void Write(StoredModel stored)
+    {
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        Scrub(file);
         string temp = file + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(stored, Json));
         if (!OperatingSystem.IsWindows())
@@ -99,20 +197,35 @@ internal sealed partial class ModelSettings
             File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         }
         File.Move(temp, file, overwrite: true);
-        lock (gate)
-        {
-            current = next;
-            client = made;
-            saved = true;
-            return ToDto(current, saved);
-        }
     }
+
+    private static void Scrub(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return;
+        }
+        using var f = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None);
+        f.Write(new byte[f.Length]);
+        f.Flush(flushToDisk: true);
+    }
+
+    /// <summary>No model: what is used while AI mode is off, and what a change starts from after it was switched off.</summary>
+    private LlmOptions Blank() => new()
+    {
+        Provider = "openai",
+        IgnoreEnvironmentKey = true,
+        MaxToolRounds = configured.MaxToolRounds,
+        MaxOutputTokens = configured.MaxOutputTokens,
+        Timeout = configured.Timeout,
+        SettingsFile = configured.SettingsFile,
+    };
 
     /// <summary>Asks the model of a change (not saved) for a one-word answer, to see that it is reachable.</summary>
     public async Task<string> TestAsync(ModelSettingsRequest change, CancellationToken ct)
     {
         LlmOptions candidate = Apply(change);
-        IChatClient model = Make(candidate);
+        using IChatClient model = Make(candidate);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(60));
         ChatResponse r = await model.GetResponseAsync(
@@ -190,6 +303,17 @@ internal sealed partial class ModelSettings
         }
 
         string apiKey = change.ApiKey is null ? now.ApiKey : change.ApiKey.Trim();
+        if (requireModel && apiKey.Length == 0 && !errors.ContainsKey("provider"))
+        {
+            if (provider == "anthropic" && (now.IgnoreEnvironmentKey || string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY"))))
+            {
+                errors["apiKey"] = ["the Claude API key"];
+            }
+            else if (provider == "openai" && baseUrl is null)
+            {
+                errors["apiKey"] = ["an API key, or the address of a local server"];
+            }
+        }
         // The saved key goes only to the address it was saved for: a new address needs the key again.
         if (change.ApiKey is null && now.ApiKey.Length > 0 && !SameServer(now, provider, baseUrl))
         {
@@ -207,6 +331,7 @@ internal sealed partial class ModelSettings
             Model = model,
             ApiKey = apiKey,
             Cloud = change.Cloud ?? (change.Provider is null && change.BaseUrl is null ? now.Cloud : null),
+            IgnoreEnvironmentKey = now.IgnoreEnvironmentKey,
             MaxToolRounds = configured.MaxToolRounds,
             MaxOutputTokens = configured.MaxOutputTokens,
             Timeout = configured.Timeout,
@@ -230,8 +355,8 @@ internal sealed partial class ModelSettings
         }
     }
 
-    private static ModelSettingsDto ToDto(LlmOptions o, bool saved) => new(
-        o.IsAnthropic ? "anthropic" : "openai", o.BaseUrl?.ToString(), o.ResolvedModel, o.IsCloud,
+    private static ModelSettingsDto ToDto(LlmOptions o, bool saved, bool enabled) => new(
+        enabled, o.IsAnthropic ? "anthropic" : "openai", o.BaseUrl?.ToString(), o.ResolvedModel, o.IsCloud,
         o.ApiKey.Length > 0, o.ApiKey.Length >= 8 ? "…" + o.ApiKey[^4..] : null, saved);
 
     private void Load()
@@ -247,6 +372,13 @@ internal sealed partial class ModelSettings
             {
                 return;
             }
+            saved = true;
+            if (!s.Enabled)
+            {
+                current = Blank();
+                enabled = false;
+                return;
+            }
             current = new LlmOptions
             {
                 Provider = s.Provider,
@@ -254,12 +386,13 @@ internal sealed partial class ModelSettings
                 Model = s.Model,
                 ApiKey = s.ApiKey,
                 Cloud = s.Cloud,
+                IgnoreEnvironmentKey = s.IgnoreEnvironmentKey,
                 MaxToolRounds = configured.MaxToolRounds,
                 MaxOutputTokens = configured.MaxOutputTokens,
                 Timeout = configured.Timeout,
                 SettingsFile = configured.SettingsFile,
             };
-            saved = true;
+            enabled = current.IsConfigured;
         }
         catch (Exception e) when (e is JsonException or IOException or UriFormatException or NotSupportedException)
         {

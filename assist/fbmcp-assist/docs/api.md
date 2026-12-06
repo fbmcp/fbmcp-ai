@@ -7,10 +7,10 @@ Every call needs a daph access token (audience `fbmcp-assist`). `GET /health` ne
 What daph shows about the model.
 
 ```json
-{"provider":"openai","model":"qwen3-8b","cloud":false,"maxToolRounds":6,"host":"localhost"}
+{"enabled":true,"provider":"openai","model":"qwen3-8b","cloud":false,"maxToolRounds":6,"host":"localhost"}
 ```
 
-`cloud` is true when questions and the data that tools read leave this installation. `host` is where they go, for example `opencode.ai`.
+`enabled` is false while AI mode is off (no model set up, or an admin switched it off); then the other fields are empty and daph shows no chat. `cloud` is true when questions and the data that tools read leave this installation. `host` is where they go, for example `opencode.ai`.
 
 ## Model settings (admins only)
 
@@ -19,7 +19,7 @@ These calls need the `admin` role of `fbmcp-c` in daph's token (`Keycloak:RolesC
 ### `GET /v1/settings`
 
 ```json
-{"provider":"openai","baseUrl":"https://opencode.ai/inference/openai/v1","model":"glm-5.3-flash","cloud":true,"apiKeySet":true,"apiKeyHint":"…dB6","saved":true}
+{"enabled":true,"provider":"openai","baseUrl":"https://opencode.ai/inference/openai/v1","model":"glm-5.3-flash","cloud":true,"apiKeySet":true,"apiKeyHint":"…dB6","saved":true}
 ```
 
 The API key is never sent back, only whether one is set and its last 4 characters. `saved` is false while the `Llm` settings are used.
@@ -34,6 +34,11 @@ The API key is never sent back, only whether one is set and its last 4 character
 - `apiKey`: missing keeps the saved key, `""` removes it.
 - A new `provider` or `baseUrl` host needs `apiKey` again, so the saved key never goes to a new address.
 - The answer is the new settings, as in `GET`. The next answer uses them. A wrong change gets 400 with the fields to fix.
+- While AI mode is off, a good change switches it on. It needs a model and a key, or a local server's address: after a switch-off nothing of the old settings is left to fall back on.
+
+### `DELETE /v1/settings`
+
+Switches AI mode off for everyone. Running answers stop with an `error` event, the connections to the model's server close, and the saved address, model and API key are wiped from memory and disk. It stays off after a restart, and the `Llm` settings and `ANTHROPIC_API_KEY` are ignored until a `PUT` switches it on again. The answer is the settings, as in `GET`, with `enabled: false`.
 
 ### `POST /v1/settings/test`
 
@@ -57,7 +62,7 @@ The same body as `PUT`, not saved. It reads `GET {baseUrl}/models` and returns `
 - `messages`: 1-40, each `user` or `assistant` with 1-8000 characters. The last one is the user's. Send the earlier answers as `assistant` text.
 - `dashboard` (optional): the dashboard the user has open, so the model knows what is there. `scope` (optional) says what a tile reads.
 - `conversationId` (optional): 1-64 letters, digits, `-` or `_`, the same for one conversation. It goes to OpenCode as `x-opencode-session`, for routing and caching.
-- A wrong request gets 400 with a validation problem. Otherwise the answer is `text/event-stream`:
+- A wrong request gets 400 with a validation problem. While AI mode is off it gets 409. Otherwise the answer is `text/event-stream`:
 
 | Event | Data | Meaning |
 |---|---|---|

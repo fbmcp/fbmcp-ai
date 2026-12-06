@@ -28,6 +28,9 @@ internal static partial class SettingsEndpoints
             }
         });
 
+        // Switches AI mode off for everyone and wipes the saved key. PUT switches it on again.
+        group.MapDelete("", (ModelSettings settings) => TypedResults.Ok(settings.Disable()));
+
         group.MapPost("/test", async (ModelSettingsRequest body, ModelSettings settings, ILoggerFactory logs, CancellationToken ct) =>
         {
             try

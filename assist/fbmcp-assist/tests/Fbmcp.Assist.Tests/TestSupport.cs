@@ -112,6 +112,9 @@ public sealed class AssistFactory : WebApplicationFactory<Program>
     internal FakeHandler ModelServer { get; } = new((_, _) => (HttpStatusCode.OK,
         """{"data":[{"id":"glm-flash","capabilities":{"tools":{"supported":true}}},{"id":"embed","capabilities":{"tools":{"supported":false}}},{"id":"big"}]}"""));
 
+    /// <summary>False: the deployment sets up no model, so AI mode starts off.</summary>
+    internal bool Configured { get; init; } = true;
+
     /// <summary>Where this instance keeps the model settings; a new file for each test unless set.</summary>
     internal string SettingsFile { get; init; } = Path.Combine(Path.GetTempPath(), $"fbmcp-assist-{Guid.NewGuid():N}.json");
 
@@ -123,8 +126,18 @@ public sealed class AssistFactory : WebApplicationFactory<Program>
         builder.UseSetting("Keycloak:ClientSecret", "test-secret");
         builder.UseSetting("Keycloak:RequireHttpsMetadata", "false");
         builder.UseSetting("Llm:Provider", "openai");
-        builder.UseSetting("Llm:BaseUrl", "http://llm.test/v1");
-        builder.UseSetting("Llm:Model", "test-model");
+        if (Configured)
+        {
+            builder.UseSetting("Llm:BaseUrl", "http://llm.test/v1");
+            builder.UseSetting("Llm:Model", "test-model");
+        }
+        else
+        {
+            // As fbmcp-docker passes them when no model is set up.
+            builder.UseSetting("Llm:BaseUrl", "");
+            builder.UseSetting("Llm:Model", "");
+            builder.UseSetting("Llm:ApiKey", "");
+        }
         builder.UseSetting("Llm:SettingsFile", SettingsFile);
         builder.ConfigureServices(s =>
         {

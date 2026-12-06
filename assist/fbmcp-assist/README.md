@@ -32,6 +32,8 @@ ASP.NET Core on .NET 10 with [Microsoft.Extensions.AI](https://learn.microsoft.c
 - The model needs a context of 16k tokens or more: the tool list alone is longer than 4k. Ollama and LM Studio start with 4k unless told otherwise (see fbmcp-docker's README).
 - `Llm:MaxOutputTokens` (default 4096; 1024 in fbmcp-docker) caps one answer, which also stops a small model that starts repeating itself.
 - `Llm:Cloud` says whether questions leave the installation. daph shows it. When it is empty, it is true for `anthropic` and for `openai` without `BaseUrl`.
+- **AI mode is off until a model is set up**: for `openai`, `Model` and either `BaseUrl` or `ApiKey`; for `anthropic`, `ApiKey` or `ANTHROPIC_API_KEY`. While it is off, `GET /v1/info` says `"enabled": false`, daph shows no chat, and `/v1/chat` answers 409.
+- **Admins can switch AI mode off** in daph (`DELETE /v1/settings`). It stops running answers, closes the connections to the model's server, wipes the saved address, model and API key (the file's old bytes are overwritten), and stays off after a restart. From then on the `Llm` settings and `ANTHROPIC_API_KEY` are ignored: an admin switches AI mode on again by saving a model and key.
 - Admins can change the provider, address, model, API key and cloud flag in daph (Settings > AI model). The change is saved to `Llm:SettingsFile` (default `data/model-settings.json`, readable by this service only) and wins over the `Llm` settings, also after a restart. Delete the file to go back to the `Llm` settings. The file holds the API key: never commit it (it is in `.gitignore`).
 - **OpenCode.** For `opencode.ai` addresses, each model call carries `x-opencode-session` (daph's conversation id) and a user agent that starts with `fbmcp-assist`, as OpenCode asks. OpenCode Go (`https://opencode.ai/inference/go/openai/v1`) refuses chat calls without the session header. OpenCode says Go is designed for coding agents and watches traffic for abuse. `kimi-k3` answered well in a test; `glm-5.3-flash` wrote its reasoning into the answer.
 - `Llm:MaxToolRounds` (default 6) limits the model calls of one answer.
@@ -59,7 +61,7 @@ dotnet run --project src/Fbmcp.Assist     # http://localhost:5100
 | `Keycloak:Authority` | The realm, as tokens name it (`iss`) | `http://localhost:8080/realms/fbmcp` |
 | `Keycloak:ClientId`, `Keycloak:ClientSecret` | This service's client (`fbmcp-assist`) | secret required |
 | `Keycloak:FbmcpCAudience` | fbmcp-c's client id | `fbmcp-c` |
-| `Llm:*` | See [Models](#models) | `openai` at `http://localhost:8081/v1` |
+| `Llm:*` | See [Models](#models) | `openai`, no model: AI mode off |
 | `Llm:SettingsFile` | Where the model settings changed in daph are kept | `data/model-settings.json` |
 | `Keycloak:RolesClient`, `Keycloak:AdminRole` | Who may change the model: this client role in daph's token | `fbmcp-c`, `admin` |
 | `Cors:Origins` | daph's origins | `http://localhost:4200` |

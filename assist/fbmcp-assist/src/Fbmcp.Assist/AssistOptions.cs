@@ -107,7 +107,20 @@ internal sealed class LlmOptions
     /// </summary>
     public string SettingsFile { get; set; } = "data/model-settings.json";
 
+    /// <summary>
+    /// True once AI mode was switched off in daph: from then on the deployment's own key (<c>ANTHROPIC_API_KEY</c>) is
+    /// never used, and an admin must enter a key again to switch AI mode on.
+    /// </summary>
+    public bool IgnoreEnvironmentKey { get; set; }
+
     public bool IsAnthropic => string.Equals(Provider, "anthropic", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// True when a model is set up: a local server's address and model name, or an API key. Without one, AI mode is off.
+    /// </summary>
+    public bool IsConfigured => IsAnthropic
+        ? ApiKey.Length > 0 || (!IgnoreEnvironmentKey && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY")))
+        : string.Equals(Provider, "openai", StringComparison.OrdinalIgnoreCase) && Model.Length > 0 && (BaseUrl is not null || ApiKey.Length > 0);
 
     /// <summary>The host questions go to: the address's host, or the provider's own API when there is no address.</summary>
     public string Host => BaseUrl?.Host ?? (IsAnthropic ? "api.anthropic.com" : "api.openai.com");

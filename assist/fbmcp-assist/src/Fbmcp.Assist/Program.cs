@@ -80,5 +80,5 @@ internal static class Cors
         services.AddCors(o => o.AddPolicy(Portal, p => p
             .WithOrigins(config.GetSection("Cors:Origins").Get<string[]>() ?? [])
             .WithHeaders("Authorization", "Content-Type")
-            .WithMethods("GET", "POST", "PUT")));
+            .WithMethods("GET", "POST", "PUT", "DELETE")));
 }

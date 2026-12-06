@@ -4,6 +4,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Fbmcp.Assist.Tests;
 
@@ -101,6 +102,74 @@ public sealed class SettingsTests : IDisposable
         // An empty key removes it.
         using HttpResponseMessage removed = await admin.PutAsJsonAsync("/v1/settings", new { apiKey = "" });
         Assert.False((await Json(removed))["apiKeySet"]!.GetValue<bool>());
+    }
+
+    private static StringContent Question() => new(
+        """{"messages":[{"role":"user","content":"errors per terminal?"}]}""", System.Text.Encoding.UTF8, "application/json");
+
+    [Fact]
+    public async Task AI_mode_is_off_until_a_model_is_set_up()
+    {
+        using var bare = new AssistFactory { Configured = false };
+        using HttpClient admin = bare.Admin();
+        Assert.False((await Json(await admin.GetAsync("/v1/info")))["enabled"]!.GetValue<bool>());
+        Assert.False((await Json(await admin.GetAsync("/v1/settings")))["enabled"]!.GetValue<bool>());
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync("/v1/chat", Question())).StatusCode);
+
+        // A model and its key switch it on.
+        using HttpResponseMessage on = await admin.PutAsJsonAsync("/v1/settings", OpenCode);
+        Assert.True((await Json(on))["enabled"]!.GetValue<bool>());
+        Assert.True((await Json(await admin.GetAsync("/v1/info")))["enabled"]!.GetValue<bool>());
+        File.Delete(bare.SettingsFile);
+    }
+
+    [Fact]
+    public async Task A_cloud_address_without_a_key_does_not_switch_it_on()
+    {
+        using var bare = new AssistFactory { Configured = false };
+        using HttpClient admin = bare.Admin();
+        using HttpResponseMessage r = await admin.PutAsJsonAsync("/v1/settings", new { provider = "openai", model = "gpt" });
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        Assert.NotNull((await Json(r))["errors"]!["apiKey"]);
+        Assert.False((await Json(await admin.GetAsync("/v1/info")))["enabled"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Only_admins_switch_AI_mode_off()
+    {
+        using HttpClient viewer = f.SignedIn("fbmcp-assist", "viewer");
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.DeleteAsync("/v1/settings")).StatusCode);
+        Assert.True((await Json(await viewer.GetAsync("/v1/info")))["enabled"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Switching_off_wipes_the_key_stops_answers_and_stays_off_after_a_restart()
+    {
+        using HttpClient admin = f.Admin();
+        (await admin.PutAsJsonAsync("/v1/settings", OpenCode)).EnsureSuccessStatusCode();
+        CancellationToken running = f.Services.GetRequiredService<Fbmcp.Assist.Llm.ModelSettings>().AnswersToken;
+
+        using HttpResponseMessage off = await admin.DeleteAsync("/v1/settings");
+        Assert.Equal(HttpStatusCode.OK, off.StatusCode);
+        JsonNode s = await Json(off);
+        Assert.False(s["enabled"]!.GetValue<bool>());
+        Assert.False(s["apiKeySet"]!.GetValue<bool>());
+        Assert.Null(s["baseUrl"]);
+        Assert.True(running.IsCancellationRequested);
+        Assert.DoesNotContain("oc_sk_test", await File.ReadAllTextAsync(f.SettingsFile), StringComparison.Ordinal);
+        Assert.False((await Json(await admin.GetAsync("/v1/info")))["enabled"]!.GetValue<bool>());
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync("/v1/chat", Question())).StatusCode);
+
+        // A restart stays off, although the deployment's own settings name a model.
+        using var again = new AssistFactory { SettingsFile = f.SettingsFile };
+        using HttpClient admin2 = again.Admin();
+        Assert.False((await Json(await admin2.GetAsync("/v1/info")))["enabled"]!.GetValue<bool>());
+
+        // Switching on needs the key again: nothing of the old settings is left to fall back on.
+        using HttpResponseMessage noKey = await admin2.PutAsJsonAsync("/v1/settings", new { provider = "openai", model = "glm-flash" });
+        Assert.Equal(HttpStatusCode.BadRequest, noKey.StatusCode);
+        using HttpResponseMessage on = await admin2.PutAsJsonAsync("/v1/settings", OpenCode);
+        Assert.True((await Json(on))["enabled"]!.GetValue<bool>());
     }
 
     [Fact]
