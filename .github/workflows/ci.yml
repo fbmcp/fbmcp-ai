@@ -51,15 +51,26 @@ jobs:
           dotnet test mcp/fbmcp-admin/fbmcp-admin.slnx -c Release
           dotnet test assist/fbmcp-assist/fbmcp-assist.slnx -c Release
       - name: Publish
+        env:
+          INTEGRITY_SIGNING_KEY: ${{ secrets.INTEGRITY_SIGNING_KEY }}
+          INTEGRITY_KEY_ID: ${{ secrets.INTEGRITY_KEY_ID }}
+          REQUIRE_INTEGRITY_KEY: 'true'
         run: |
           mkdir -p dist out
+          KEY_JSON="$(node scripts/harden.mjs --print-pubkey)"
+          INT_KID="$(node -e "console.log(JSON.parse(process.argv[1]).kid)" "$KEY_JSON")"
+          INT_PUB="$(node -e "console.log(JSON.parse(process.argv[1]).publicKeyHex)" "$KEY_JSON")"
           publish() { # <component> <project folder> <project>
             for platform in linux-x64 linux-arm64 macos-arm64 windows-x64; do
               rid="${platform/macos/osx}"
               rid="${rid/windows/win}"
               name="$1-$VERSION-$platform"
-              dotnet publish "$2/src/$3" -c Release -r "$rid" --self-contained -p:Version="$VERSION" -o "out/$name"
+              dotnet publish "$2/src/$3" -c Release -r "$rid" --self-contained -p:Version="$VERSION" \
+                -p:FbmcpIntegrityEnforce=true -p:FbmcpIntegrityKeyId="$INT_KID" -p:FbmcpIntegrityPublicKeyHex="$INT_PUB" \
+                -o "out/$name"
               cp LICENSE "$2/README.md" "out/$name/"
+              node scripts/harden.mjs --dir "out/$name" --product "$1" --assembly "$3.dll" --version "$VERSION"
+              node scripts/verify-dist.mjs --dir "out/$name" --product "$1"
               if [ "$platform" = windows-x64 ]; then
                 (cd out && zip -qr "../dist/$name.zip" "$name")
               else
@@ -160,6 +171,9 @@ jobs:
         working-directory: fbmcp-ai/mcp
         env:
           Platform: ""
+          INTEGRITY_SIGNING_KEY: ${{ secrets.INTEGRITY_SIGNING_KEY }}
+          INTEGRITY_KEY_ID: ${{ secrets.INTEGRITY_KEY_ID }}
+          REQUIRE_INTEGRITY_KEY: 'true'
         run: |
           rid="${TARGET_PLATFORM/macos/osx}"
           rid="${rid/windows/win}"
@@ -171,6 +185,9 @@ jobs:
             fi
           }
           mkdir -p ../../dist ../../out
+          KEY_JSON="$(node ../scripts/harden.mjs --print-pubkey)"
+          INT_KID="$(node -e "console.log(JSON.parse(process.argv[1]).kid)" "$KEY_JSON")"
+          INT_PUB="$(node -e "console.log(JSON.parse(process.argv[1]).publicKeyHex)" "$KEY_JSON")"
           for spec in fbme-mcp:Fbmcp.FbmeMcp fbmp-mcp:Fbmcp.FbmpMcp fbmdr-mcp:Fbmcp.FbmdrMcp fbmcp-w-mcp:Fbmcp.WorkerMcp; do
             server="${spec%%:*}"
             project="${spec#*:}"
@@ -179,8 +196,11 @@ jobs:
             dotnet test "$server/$server.slnx" -c Release
             name="$server-$VERSION-$TARGET_PLATFORM"
             dotnet publish "$server/src/$project" -c Release -r "$rid" --self-contained \
-              -p:Version="$VERSION" -o "../../out/$name"
+              -p:Version="$VERSION" -p:FbmcpIntegrityEnforce=true \
+              -p:FbmcpIntegrityKeyId="$INT_KID" -p:FbmcpIntegrityPublicKeyHex="$INT_PUB" -o "../../out/$name"
             cp ../LICENSE "$server/README.md" "../../out/$name/"
+            node ../scripts/harden.mjs --dir "../../out/$name" --product "$server" --assembly "$server.dll" --version "$VERSION"
+            node ../scripts/verify-dist.mjs --dir "../../out/$name" --product "$server"
             if [ "$RUNNER_OS" = Windows ]; then
               (cd ../../out && 7z a -tzip "../dist/$name.zip" "$name" > /dev/null)
             else

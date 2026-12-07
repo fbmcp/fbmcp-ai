@@ -10,6 +10,8 @@ using Microsoft.Extensions.Options;
 using ModelContextProtocol.AspNetCore.Authentication;
 using ModelContextProtocol.Authentication;
 
+Fbmcp.Integrity.StartupIntegrity.VerifyOnStartup("fbmcp-admin");
+
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false);
 

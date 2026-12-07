@@ -7,6 +7,16 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+try
+{
+    Fbmcp.Integrity.StartupIntegrity.VerifyOnStartup("fbme-mcp");
+}
+catch (InvalidOperationException e)
+{
+    await Console.Error.WriteLineAsync($"fbme-mcp: {e.Message}").ConfigureAwait(false);
+    return 2;
+}
+
 ServerOptions options;
 ServerOptions.Command command;
 try

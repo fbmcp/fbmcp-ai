@@ -7,7 +7,18 @@
     <AssemblyName>fbmcp-w-mcp</AssemblyName>
     <InvariantGlobalization>true</InvariantGlobalization>
     <Description>MCP server that lets AI agents check, preview and run fbmcp-w workflows on local archives.</Description>
+    <FbmcpIntegrityEnforce Condition="'$(FbmcpIntegrityEnforce)' == ''">false</FbmcpIntegrityEnforce>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' and '$(FbmcpIntegrityEnforce)' == 'true'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="FbmcpIntegrityEnforce" Value="$(FbmcpIntegrityEnforce)" />
+    <AssemblyMetadata Include="FbmcpIntegrityKeyId" Value="$(FbmcpIntegrityKeyId)" />
+    <AssemblyMetadata Include="FbmcpIntegrityPublicKeyHex" Value="$(FbmcpIntegrityPublicKeyHex)" />
+    <Compile Include="../../../../shared/StartupIntegrity.cs" Link="Integrity/StartupIntegrity.cs" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol" Version="$(McpSdkVersion)" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="$(ExtensionsVersion)" />
