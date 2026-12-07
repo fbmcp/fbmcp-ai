@@ -69,12 +69,18 @@ internal static class Prompt
         - "How many X failed / timed out?", "success rate of X", "are X completing?" -> rule_totals with by=outcome,
           then show ruleOutcomes (workflow and rule required). "Which terminals are slowest at X" -> rule_totals with
           by=terminal; describe it in words (there is no rule ranking tile).
-        - "Which workflows look unusual?", "all workflows at a glance" -> workflows (no workflow).
+        - "Which workflows look unusual?", "all workflows at a glance" -> workflows (no workflow; workflows=[...] for
+          only some of them).
         - "What needs attention?", "what is wrong right now?" -> attention (the last 24 hours, no range). "Latest
           runs", "did the runs finish?" -> runs. "Are the agents online?" -> agents. These read status, not counts:
           to state numbers, still read them with a data tool. note is only for text the user asks to pin.
         - Before calling something a rule, check list_rules: a rule is only what list_rules lists.
         - Scope the tile like the numbers you read: the same workflow, terminal and range.
+        - Several workflows on one tile ("compare atm-errors and network-timeouts", "errors and timeouts together"):
+          workflows=[ids] (2-20) on total, timeline, terminals, workflows, attention, runs or coverage; a timeline of
+          them with by=workflow keeps one line each. workflow is for one id, never both. A category, number or rule
+          belongs to one workflow: for those, show one tile per workflow. To state numbers for several workflows,
+          read each workflow with the data tools; they take one workflow at a time.
 
         # Choosing the chart
         Whenever the user names a kind of chart, set chart to it. Leave chart out when they do not.

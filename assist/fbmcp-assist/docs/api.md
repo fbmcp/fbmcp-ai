@@ -95,5 +95,9 @@ run left, and none when it used them all. There is never a second retry.
    Questions about a workflow's business rules ("how long does a card read take", "how many payments failed") use
    `list_rules`, `rule_totals` and `rule_durations`, and propose `ruleDurations` or `ruleOutcomes` tiles, which name
    the workflow and the rule.
+   A tile can compare or add up several workflows with `workflows` (2 to 20 ids; not with `workflow`), on `total`,
+   `timeline`, `terminals`, `workflows`, `attention`, `runs` and `coverage`. A category, number or rule tile names one
+   workflow. A list of one id is sent to fbmcp-c as `workflow` (`ProposeTileFunction.OneWorkflowInSet`). fbmcp-query's
+   tools read one workflow each, so the model reads a set one workflow at a time.
 3. A refused spec goes back to the model with the wrong fields. After `Llm:MaxToolRounds` model calls, the loop stops.
 4. Text from the model streams as `text` events. The answer ends with "Follow-up: ..." lines, which daph shows as buttons.

@@ -88,6 +88,7 @@ internal sealed class ProposeTileFunction(TileChecker checker, AssistTurn turn) 
             }
         }
 
+        OneWorkflowInSet(spec);
         TileCheck check = await checker.CheckAsync(spec, turn.SubjectToken, cancellationToken).ConfigureAwait(false);
         if (check.Spec is null)
         {
@@ -99,5 +100,22 @@ internal sealed class ProposeTileFunction(TileChecker checker, AssistTurn turn) 
             .ConfigureAwait(false);
         return $"Shown: \"{check.Spec["title"]}\". The user sees the chart with its data. Now write the answer: the finding first. " +
             "Use only numbers you read with a data tool.";
+    }
+
+    /// <summary>
+    /// A set of one workflow is the <c>workflow</c> field: fbmcp-c wants 2 or more in <c>workflows</c>, and models
+    /// often send a list of one. Saves a round trip to fix it.
+    /// </summary>
+    internal static void OneWorkflowInSet(JsonObject spec)
+    {
+        if (spec["workflows"] is JsonArray { Count: 1 } one && spec["workflow"] is null && one[0] is JsonValue v && v.TryGetValue(out string? id))
+        {
+            spec.Remove("workflows");
+            spec["workflow"] = id;
+        }
+        else if (spec["workflows"] is JsonArray { Count: 0 })
+        {
+            spec.Remove("workflows");
+        }
     }
 }

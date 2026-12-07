@@ -3,6 +3,7 @@
 
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Fbmcp.Assist.Auth;
 using Fbmcp.Assist.Tools;
 using Microsoft.Extensions.Caching.Memory;
@@ -134,6 +135,51 @@ public class TileContractTests(ITestOutputHelper output)
             }
         }
         return null;
+    }
+}
+
+public class TileWorkflowSetTests
+{
+    [Fact]
+    public void Workflows_is_a_list_of_2_to_20_ids()
+    {
+        JsonElement w = TileSchema.Parameters.GetProperty("properties").GetProperty("workflows");
+        Assert.Equal("array", w.GetProperty("type").GetString());
+        Assert.Equal("string", w.GetProperty("items").GetProperty("type").GetString());
+        Assert.Equal(2, w.GetProperty("minItems").GetInt32());
+        Assert.Equal(20, w.GetProperty("maxItems").GetInt32());
+    }
+
+    [Fact]
+    public void A_set_of_one_becomes_workflow()
+    {
+        var spec = new JsonObject { ["kind"] = "total", ["workflows"] = new JsonArray("atm-errors") };
+        ProposeTileFunction.OneWorkflowInSet(spec);
+        Assert.Equal("atm-errors", spec["workflow"]?.GetValue<string>());
+        Assert.False(spec.ContainsKey("workflows"));
+    }
+
+    [Fact]
+    public void An_empty_set_goes_and_a_real_set_stays()
+    {
+        var empty = new JsonObject { ["kind"] = "total", ["workflows"] = new JsonArray() };
+        ProposeTileFunction.OneWorkflowInSet(empty);
+        Assert.False(empty.ContainsKey("workflows"));
+        Assert.False(empty.ContainsKey("workflow"));
+
+        var two = new JsonObject { ["kind"] = "total", ["workflows"] = new JsonArray("a", "b") };
+        ProposeTileFunction.OneWorkflowInSet(two);
+        Assert.Equal(2, two["workflows"]!.AsArray().Count);
+        Assert.False(two.ContainsKey("workflow"));
+    }
+
+    [Fact]
+    public void A_set_of_one_beside_workflow_is_left_for_fbmcp_c_to_refuse()
+    {
+        var both = new JsonObject { ["kind"] = "total", ["workflow"] = "a", ["workflows"] = new JsonArray("b") };
+        ProposeTileFunction.OneWorkflowInSet(both);
+        Assert.Equal("a", both["workflow"]?.GetValue<string>());
+        Assert.Single(both["workflows"]!.AsArray());
     }
 }
 
