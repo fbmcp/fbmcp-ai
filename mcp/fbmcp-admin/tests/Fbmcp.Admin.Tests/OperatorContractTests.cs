@@ -33,10 +33,15 @@ public class OperatorContractTests(ITestOutputHelper output)
         await client.ListWorkflowsAsync(ct);
         await client.GetWorkflowAsync("w", ct);
         await client.RevisionsAsync("w", ct);
+        await client.RevisionAsync("w", 1, ct);
         await client.DiffAsync("w", 1, 2, ct);
         await client.StoreConfigAsync("w", new JsonObject(), "\"r1\"", ct);
+        await client.StoreThresholdsAsync("w", new JsonObject(), ct);
+        await client.SandboxStatusAsync(ct);
+        await client.SandboxRunAsync("{}", "line", "app.log", "T1", ct);
         await client.RulesAsync("w", ct);
         await client.AgentsAsync(ct);
+        await client.AgentAsync("a", ct);
         await client.CreateAgentAsync("a", null, ct);
         await client.SetAgentEnabledAsync("a", true, ct);
         await client.SetAgentEnabledAsync("a", false, ct);
@@ -47,6 +52,7 @@ public class OperatorContractTests(ITestOutputHelper output)
         await client.PutLicenseAsync("daph", "t", ct);
         await client.MeAsync(ct);
 
+        Assert.Equal(21, h.Requests.Count);
         foreach (HttpRequestMessage r in h.Requests)
         {
             string method = r.Method.Method.ToLowerInvariant();

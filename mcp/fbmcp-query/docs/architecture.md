@@ -42,6 +42,7 @@ flowchart LR
 | `Auth/TokenExchanger.cs` | Keycloak token exchange, cached per caller token until shortly before it expires |
 | `Auth/ExchangedTokenHandler.cs` | Adds the exchanged token to every fbmcp-c call |
 | `Api/OperatorClient.cs`, `Api/OperatorDtos.cs` | The read-only part of fbmcp-c's operator API |
+| `Tools/OverviewTools.cs` | Which workflows look unusual in the last 24 hours, with daph's attention rules |
 | `Tools/SummaryTools.cs` | Pre-counted answers: workflows, counts, categories |
 | `Tools/RowTools.cs` | Answers from the matched rows: timeline, rows, numeric attributes |
 | `Tools/RuleTools.cs` | Business rules: the rules, their outcomes and durations |

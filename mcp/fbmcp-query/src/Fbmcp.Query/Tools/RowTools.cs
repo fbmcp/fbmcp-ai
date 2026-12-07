@@ -43,16 +43,21 @@ internal sealed class RowTools(OperatorClient api, PortalLinks links, TimeProvid
 
     private const string FilterHelpText = "Text the raw log line contains, ignoring case.";
     private const string AttrsHelp = "Exact attribute values as a JSON object, for example {\"level\":\"12\",\"module\":\"CEH\"}.";
+    private const string WorkflowHelp = WorkflowsHelp + " Empty: all workflows.";
+    private const string RuleHelp =
+        "A rule name from list_rules (needs workflow): read that rule's flows instead of matched lines. Each flow row has " +
+        "outcome, duration_ms and the steps' attributes, so attrs={\"outcome\":\"failed\"} finds the failed ones.";
 
     [McpServerTool(Name = "match_timeline", Title = "Matches over time", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(
         "Counts matched log lines per time bucket over a range, optionally split by terminal, workflow, archive or " +
         "file. Use it for 'when did the errors spike' or 'hour by hour on terminal X'. Each series reports its peak bucket.")]
     public Task<TimelineOut> MatchTimeline(
-        [Description("Workflow id from list_workflows. Empty: all workflows.")] string? workflow = null,
+        [Description(WorkflowHelp)] string? workflow = null,
         [Description("Only this terminal id.")] string? terminal = null,
         [Description(FilterHelpText)] string? text = null,
         [Description(AttrsHelp)] string? attrs = null,
+        [Description(RuleHelp)] string? rule = null,
         [Description(TimeRange.RangeHelp)] string? range = null,
         [Description(TimeRange.FromHelp)] string? from = null,
         [Description(TimeRange.ToHelp)] string? to = null,
@@ -69,13 +74,14 @@ internal sealed class RowTools(OperatorClient api, PortalLinks links, TimeProvid
             throw new ArgumentException("'splitBy' must be terminal, workflow, archive, file or empty.");
         }
         TimeRange r = TimeRange.Resolve(range, from, to, clock);
-        RowFilter f = new(Blank(workflow), Blank(terminal), null, null, Blank(text), Attrs(attrs), r.From, r.To);
+        RowFilter f = new(Workflows(workflow), Blank(terminal), null, null, Blank(text), Attrs(attrs), r.From, r.To, Rule: RuleOf(workflow, rule));
         RowHistogramDto h = await api.HistogramAsync(f, b, split, s, ct).ConfigureAwait(false);
 
         List<TimelineSeriesOut> series = [.. h.Series.Select(x => new TimelineSeriesOut(x.Key, x.Total, Peak(h, x.Counts), x.Counts))];
         return new TimelineOut(RangeOut.Of(r), TimeRange.Iso(h.Start), h.BucketSeconds, h.Buckets, h.Total, split, series,
-            links.Graphs(f.Workflow, r, f.Terminal, f.Text),
-            "Bucket i starts at start + i * bucketSeconds. Counts are matched log lines. A series without a key adds up everything outside the top maxSeries.");
+            Link(f, r),
+            (f.Rule is null ? "Bucket i starts at start + i * bucketSeconds. Counts are matched log lines." :
+                "Bucket i starts at start + i * bucketSeconds. Counts are the rule's flows, by the time of their first step.") + " A series without a key adds up everything outside the top maxSeries.");
     });
 
     [McpServerTool(Name = "search_rows", Title = "Search matched log lines", ReadOnly = true, Idempotent = true, OpenWorld = false)]
@@ -83,10 +89,11 @@ internal sealed class RowTools(OperatorClient api, PortalLinks links, TimeProvid
         "Lists matched log lines, newest first, with their terminal, file, line number and parsed attributes. Use it " +
         "to show examples or find the lines behind a count. Raw lines are shortened; get_row returns one in full.")]
     public Task<RowsOut> SearchRows(
-        [Description("Workflow id from list_workflows. Empty: all workflows.")] string? workflow = null,
+        [Description(WorkflowHelp)] string? workflow = null,
         [Description("Only this terminal id.")] string? terminal = null,
         [Description(FilterHelpText)] string? text = null,
         [Description(AttrsHelp)] string? attrs = null,
+        [Description(RuleHelp)] string? rule = null,
         [Description("Only rows from this archive file name.")] string? archive = null,
         [Description("Only rows from this file inside the archive.")] string? file = null,
         [Description(TimeRange.RangeHelp)] string? range = null,
@@ -97,13 +104,13 @@ internal sealed class RowTools(OperatorClient api, PortalLinks links, TimeProvid
     {
         int n = Clamp(limit, 1, 50, "limit");
         TimeRange r = TimeRange.Resolve(range, from, to, clock);
-        RowFilter f = new(Blank(workflow), Blank(terminal), Blank(archive), Blank(file), Blank(text), Attrs(attrs), r.From, r.To);
+        RowFilter f = new(Workflows(workflow), Blank(terminal), Blank(archive), Blank(file), Blank(text), Attrs(attrs), r.From, r.To, Rule: RuleOf(workflow, rule));
         PageOf<RowDto> page = await api.RowsAsync(f, n, ct).ConfigureAwait(false);
         List<RowOut> rows = [.. page.Items.Select(x => Row(x, RawPreview))];
         string note = f.Text is not null || f.Attrs is not null
             ? "total is counted up to 10,000 when text or attrs filters are used."
             : "total is exact.";
-        return new RowsOut(RangeOut.Of(r), page.Total, rows.Count, rows, links.Graphs(f.Workflow, r, f.Terminal, f.Text, rows: true), note);
+        return new RowsOut(RangeOut.Of(r), page.Total, rows.Count, rows, Link(f, r, rows: true), note);
     });
 
     [McpServerTool(Name = "get_row", Title = "Get one log line", ReadOnly = true, Idempotent = true, OpenWorld = false)]
@@ -117,15 +124,16 @@ internal sealed class RowTools(OperatorClient api, PortalLinks links, TimeProvid
         "Lists the attributes of matched rows that hold numbers (for example duration_ms), with how many values and " +
         "their min and max. Use it before attribute_series, so attribute names are not guessed.")]
     public Task<AttrsOut> NumericAttributes(
-        [Description("Workflow id from list_workflows. Empty: all workflows.")] string? workflow = null,
+        [Description(WorkflowHelp)] string? workflow = null,
         [Description("Only this terminal id.")] string? terminal = null,
+        [Description(RuleHelp)] string? rule = null,
         [Description(TimeRange.RangeHelp)] string? range = null,
         [Description(TimeRange.FromHelp)] string? from = null,
         [Description(TimeRange.ToHelp)] string? to = null,
         CancellationToken ct = default) => Run(async () =>
     {
         TimeRange r = TimeRange.Resolve(range, from, to, clock);
-        RowFilter f = new(Blank(workflow), Blank(terminal), null, null, null, null, r.From, r.To);
+        RowFilter f = new(Workflows(workflow), Blank(terminal), null, null, null, null, r.From, r.To, Rule: RuleOf(workflow, rule));
         IReadOnlyList<RowAttrDto> found = await api.AttrsAsync(f, ct).ConfigureAwait(false);
         return new AttrsOut(RangeOut.Of(r), [.. found.Select(a => new AttrOut(a.Attr, a.Count, a.Min, a.Max))],
             found.Count == 0 ? "No numeric attributes in this range." : "Most values first.");
@@ -135,10 +143,11 @@ internal sealed class RowTools(OperatorClient api, PortalLinks links, TimeProvid
     [Description("A numeric attribute per time bucket: count, min, max and average. Find attribute names with numeric_attributes.")]
     public Task<AttrSeriesOut> AttributeSeries(
         [Description("Attribute name from numeric_attributes.")] string attr,
-        [Description("Workflow id from list_workflows. Empty: all workflows.")] string? workflow = null,
+        [Description(WorkflowHelp)] string? workflow = null,
         [Description("Only this terminal id.")] string? terminal = null,
         [Description(FilterHelpText)] string? text = null,
         [Description(AttrsHelp)] string? attrs = null,
+        [Description(RuleHelp)] string? rule = null,
         [Description(TimeRange.RangeHelp)] string? range = null,
         [Description(TimeRange.FromHelp)] string? from = null,
         [Description(TimeRange.ToHelp)] string? to = null,
@@ -148,11 +157,26 @@ internal sealed class RowTools(OperatorClient api, PortalLinks links, TimeProvid
         string a = Blank(attr) ?? throw new ArgumentException("'attr' is required. Call numeric_attributes to find one.");
         int b = Clamp(buckets, 1, 500, "buckets");
         TimeRange r = TimeRange.Resolve(range, from, to, clock);
-        RowFilter f = new(Blank(workflow), Blank(terminal), null, null, Blank(text), Attrs(attrs), r.From, r.To);
+        RowFilter f = new(Workflows(workflow), Blank(terminal), null, null, Blank(text), Attrs(attrs), r.From, r.To, Rule: RuleOf(workflow, rule));
         RowSeriesDto s = await api.SeriesAsync(f, a, b, ct).ConfigureAwait(false);
         return new AttrSeriesOut(RangeOut.Of(r), a, TimeRange.Iso(s.Start), s.BucketSeconds, s.Total, s.Counts, s.Min, s.Max, s.Avg,
             "Bucket i starts at start + i * bucketSeconds. Empty buckets have count 0 and null values.");
     });
+
+    /// <summary>A rule needs one workflow: rule names are unique per workflow only.</summary>
+    private static string? RuleOf(string? workflow, string? rule)
+    {
+        string? name = Blank(rule);
+        if (name is not null && (Workflows(workflow) is not { } wf || wf.Contains(',', StringComparison.Ordinal)))
+        {
+            throw new ArgumentException("'rule' needs exactly one workflow: rule names are unique per workflow only. Call list_rules to find both.");
+        }
+        return name;
+    }
+
+    private string? Link(RowFilter f, TimeRange r, bool rows = false) => f.Rule is { } rule
+        ? links.Rule(f.Workflow!, rule, r, f.Terminal)
+        : links.Graphs(f.Workflow, r, f.Terminal, f.Text, rows);
 
     private static RowOut Row(RowDto x, int rawMax) => new(
         x.Id, x.Ts is { } t ? TimeRange.Iso(t) : null, x.Workflow, x.Terminal,

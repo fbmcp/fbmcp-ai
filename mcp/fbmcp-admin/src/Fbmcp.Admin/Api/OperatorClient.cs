@@ -1,14 +1,17 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
+using System.Globalization;
+using System.Text;
 using System.Text.Json.Nodes;
 
 namespace Fbmcp.Admin.Api;
 
 /// <summary>
-/// The part of fbmcp-c's operator API (<c>/api/v1</c>) that configures the portal: workflows (with their rules), agents
-/// and their credentials, and licenses. fbmcp-c checks the caller's roles: viewer reads, operator saves workflows,
-/// admin changes agents, credentials and licenses.
+/// The part of fbmcp-c's operator API (<c>/api/v1</c>) that configures the portal: workflows (with their rules and
+/// attention thresholds, and the sandbox that tries a config), agents and their credentials, and licenses. fbmcp-c
+/// checks the caller's roles: viewer reads, operator saves workflows and runs the sandbox, admin changes agents,
+/// credentials and licenses.
 /// </summary>
 internal sealed class OperatorClient(HttpClient http) : JsonApi(http, "fbmcp-c")
 {
@@ -44,6 +47,9 @@ internal sealed class OperatorClient(HttpClient http) : JsonApi(http, "fbmcp-c")
     public Task<JsonNode?> RevisionsAsync(string workflowId, CancellationToken ct) =>
         SendAsync(HttpMethod.Get, $"/api/v1/workflows/{Path(workflowId)}/revisions", null, ct);
 
+    public Task<JsonNode?> RevisionAsync(string workflowId, long revision, CancellationToken ct) =>
+        SendAsync(HttpMethod.Get, $"/api/v1/workflows/{Path(workflowId)}/revisions/{revision.ToString(CultureInfo.InvariantCulture)}", null, ct);
+
     public Task<JsonNode?> DiffAsync(string workflowId, long from, long to, CancellationToken ct) =>
         SendAsync(HttpMethod.Get, $"/api/v1/workflows/{Path(workflowId)}/diff?from={from}&to={to}", null, ct);
 
@@ -65,10 +71,38 @@ internal sealed class OperatorClient(HttpClient http) : JsonApi(http, "fbmcp-c")
                 }
             });
 
+    /// <summary>Replaces the attention thresholds a workflow overrides; an empty object clears them.</summary>
+    public Task<JsonNode?> StoreThresholdsAsync(string workflowId, JsonObject thresholds, CancellationToken ct) =>
+        SendAsync(HttpMethod.Put, $"/api/v1/workflows/{Path(workflowId)}/thresholds", new JsonObject { ["thresholds"] = thresholds }, ct);
+
+    public Task<JsonNode?> SandboxStatusAsync(CancellationToken ct) => SendAsync(HttpMethod.Get, "/api/v1/sandbox/status", null, ct);
+
+    /// <summary>Runs a config on pasted log text in fbmcp-c's sandbox (a multipart form). Nothing is stored.</summary>
+    public Task<JsonNode?> SandboxRunAsync(string config, string text, string? fileName, string? machineName, CancellationToken ct)
+    {
+        var form = new MultipartFormDataContent
+        {
+            { new StringContent(config, Encoding.UTF8), "config" },
+            { new StringContent(text, Encoding.UTF8), "text" },
+        };
+        if (fileName is not null)
+        {
+            form.Add(new StringContent(fileName, Encoding.UTF8), "fileName");
+        }
+        if (machineName is not null)
+        {
+            form.Add(new StringContent(machineName, Encoding.UTF8), "machineName");
+        }
+        return SendContentAsync(HttpMethod.Post, "/api/v1/sandbox/run", form, ct);
+    }
+
     public Task<JsonNode?> RulesAsync(string? workflow, CancellationToken ct) =>
         SendAsync(HttpMethod.Get, workflow is null ? "/api/v1/rules" : $"/api/v1/rules?workflow={Path(workflow)}", null, ct);
 
     public Task<JsonNode?> AgentsAsync(CancellationToken ct) => SendAsync(HttpMethod.Get, "/api/v1/agents", null, ct);
+
+    public Task<JsonNode?> AgentAsync(string agentId, CancellationToken ct) =>
+        SendAsync(HttpMethod.Get, $"/api/v1/agents/{Path(agentId)}", null, ct);
 
     public Task<JsonNode?> CreateAgentAsync(string id, string? displayName, CancellationToken ct) =>
         SendAsync(HttpMethod.Post, "/api/v1/agents", new JsonObject { ["id"] = id, ["displayName"] = displayName }, ct);

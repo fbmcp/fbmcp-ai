@@ -81,10 +81,12 @@ builder.Services.AddMcpServer(options =>
         options.ServerInfo = new() { Name = "fbmcp-admin", Title = "fbmcp admin", Version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "3.0.0" };
         options.ServerInstructions =
             "Configures the fbmcp portal (daph) as the signed-in user: workflow configs and their business rules, " +
-            "agents and their credentials, licenses, and daph's AI mode (on or off, and its model). fbmcp-c and " +
-            "fbmcp-assist check the user's roles for every change. Read before you write: get_workflow before " +
-            "save_workflow_config (pass its eTag), get_ai_mode before set_ai_model. Tell the user what will change and " +
-            "get a yes before disable_agent, revoke_credential, switch_ai_off and saving a config.";
+            "the Overview's attention thresholds per workflow, agents and their credentials, licenses, and daph's AI " +
+            "mode (on or off, and its model). fbmcp-c and fbmcp-assist check the user's roles for every change. Read " +
+            "before you write: get_workflow before save_workflow_config (pass its eTag), get_ai_mode before " +
+            "set_ai_model. Try a changed config on sample lines with test_workflow_config before saving it. Tell the " +
+            "user what will change and get a yes before disable_agent, revoke_credential, switch_ai_off, " +
+            "set_attention_thresholds and saving a config.";
     })
     .WithHttpTransport()
     .WithTools<WorkflowTools>()

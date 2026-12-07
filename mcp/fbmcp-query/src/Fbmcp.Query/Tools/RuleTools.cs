@@ -36,6 +36,12 @@ internal sealed record RuleDurationsOut(
     string Workflow, string Rule, RangeOut Range, int BucketSeconds, IReadOnlyList<DurationPointOut> Points,
     DurationPointOut? Slowest, string? Link, string Note);
 
+internal sealed record OutcomeSeriesOut(string? Key, long Total, PeakOut? Peak, IReadOnlyList<long> Counts);
+
+internal sealed record RuleOutcomesOut(
+    string Workflow, string Rule, RangeOut Range, string Start, int BucketSeconds, int Buckets, long Total, string SplitBy,
+    IReadOnlyList<OutcomeSeriesOut> Series, string? Link, string Note);
+
 /// <summary>
 /// Business rules of workflows (fbmcp-c docs/features/rules.md): how long something takes (duration) or whether lines
 /// came in order for one transaction (sequence). Answers come from pre-counted rule summaries and per-minute rollups.
@@ -94,11 +100,7 @@ internal sealed class RuleTools(OperatorClient api, PortalLinks links, TimeProvi
         {
             throw new ArgumentException("'by' must be total, outcome, terminal, day, or two of them joined by a comma.");
         }
-        string? o = Blank(outcome)?.ToLowerInvariant();
-        if (o is not null and not ("completed" or "failed" or "timeout" or "abandoned"))
-        {
-            throw new ArgumentException("'outcome' must be completed, failed, timeout or abandoned.");
-        }
+        string? o = Outcome(outcome);
         TimeRange r = TimeRange.Resolve(range, from, to, clock);
         IReadOnlyList<RuleTotalDto> totals = await api.RuleTotalsAsync(
             wf, Blank(rule), Blank(terminal), o, r.From, r.To, string.Join(',', parts), ct).ConfigureAwait(false);
@@ -115,7 +117,7 @@ internal sealed class RuleTools(OperatorClient api, PortalLinks links, TimeProvi
                 ? $"{OutcomesNote} Showing {rows.Count} of {totals.Count} rows; raise limit to see more."
                 : OutcomesNote;
         return new RuleTotalsOut(wf, Blank(rule), RangeOut.Of(r), label, totals.Sum(t => t.Count), totals.Count, rows.Count, rows,
-            links.Rule(wf, Blank(rule), r, Blank(terminal)), note);
+            links.Rule(wf, Blank(rule), r, Blank(terminal), o), note);
     });
 
     [McpServerTool(Name = "rule_durations", Title = "Rule durations over time", ReadOnly = true, Idempotent = true, OpenWorld = false)]
@@ -155,4 +157,65 @@ internal sealed class RuleTools(OperatorClient api, PortalLinks links, TimeProvi
             : "Only buckets with timed instances are listed. slowest is the bucket with the highest p95. Durations in milliseconds.";
         return new RuleDurationsOut(wf, name, RangeOut.Of(r), (int)d.BucketSeconds, points, slowest, links.Rule(wf, name, r, Blank(terminal)), note);
     });
+
+    [McpServerTool(Name = "rule_outcomes", Title = "Rule outcomes over time", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description(
+        "How many of a rule's instances started per time bucket (at least a minute), split by outcome (completed, " +
+        "failed, timeout, abandoned) or by terminal. Use it for 'when did payments start failing', 'which terminal " +
+        "had the failed card reads this morning'. Each series reports its peak bucket.")]
+    public Task<RuleOutcomesOut> RuleOutcomes(
+        [Description("Workflow id from list_workflows.")] string workflow,
+        [Description("Rule name from list_rules.")] string rule,
+        [Description(TimeRange.RangeHelp)] string? range = null,
+        [Description(TimeRange.FromHelp)] string? from = null,
+        [Description(TimeRange.ToHelp)] string? to = null,
+        [Description("Split into series by outcome (default) or terminal.")] string splitBy = "outcome",
+        [Description("Only this terminal id.")] string? terminal = null,
+        [Description("Only this outcome: completed, failed, timeout or abandoned.")] string? outcome = null,
+        [Description("At most this many buckets, 1-500 (default 48); fbmcp-c picks a round width of at least a minute.")] int buckets = 48,
+        [Description("Most series, 1-20 (default 8). Smaller ones are added up into one series with a null key.")] int maxSeries = 8,
+        CancellationToken ct = default) => Run(async () =>
+    {
+        string wf = Blank(workflow) ?? throw new ArgumentException("'workflow' is required. Call list_workflows to find it.");
+        string name = Blank(rule) ?? throw new ArgumentException("'rule' is required. Call list_rules to find it.");
+        int n = Clamp(buckets, 1, 500, "buckets");
+        int s = Clamp(maxSeries, 1, 20, "maxSeries");
+        string split = Blank(splitBy)?.ToLowerInvariant() ?? "outcome";
+        if (split is not ("outcome" or "terminal"))
+        {
+            throw new ArgumentException("'splitBy' must be outcome or terminal.");
+        }
+        string? o = Outcome(outcome);
+        TimeRange r = TimeRange.Resolve(range, from, to, clock);
+        RowHistogramDto h = await api.RuleHistogramAsync(wf, name, Blank(terminal), o, r.From, r.To, n, split, s, ct).ConfigureAwait(false);
+
+        List<OutcomeSeriesOut> series = [.. h.Series.Select(x => new OutcomeSeriesOut(x.Key, x.Total, Peak(h, x.Counts), x.Counts))];
+        string note = h.Total == 0
+            ? "No rule instances in this range. Check list_rules (hasResults) and try a longer range."
+            : "Bucket i starts at start + i * bucketSeconds. Counts are instances by the time of their first step. " +
+              "A series without a key adds up everything outside the top maxSeries. " + OutcomesNote;
+        return new RuleOutcomesOut(wf, name, RangeOut.Of(r), TimeRange.Iso(h.Start), h.BucketSeconds, h.Buckets, h.Total, split,
+            series, links.Rule(wf, name, r, Blank(terminal), o), note);
+    });
+
+    private static string? Outcome(string? outcome)
+    {
+        string? o = Blank(outcome)?.ToLowerInvariant();
+        return o is null or "completed" or "failed" or "timeout" or "abandoned"
+            ? o
+            : throw new ArgumentException("'outcome' must be completed, failed, timeout or abandoned.");
+    }
+
+    private static PeakOut? Peak(RowHistogramDto h, IReadOnlyList<long> counts)
+    {
+        int best = -1;
+        for (int i = 0; i < counts.Count; i++)
+        {
+            if (counts[i] > 0 && (best < 0 || counts[i] > counts[best]))
+            {
+                best = i;
+            }
+        }
+        return best < 0 ? null : new PeakOut(TimeRange.Iso(h.Start.AddSeconds((double)best * h.BucketSeconds)), counts[best]);
+    }
 }

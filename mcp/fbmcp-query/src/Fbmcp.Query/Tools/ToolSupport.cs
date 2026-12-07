@@ -53,6 +53,18 @@ internal static class ToolSupport
 
     public static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
+    /// <summary>
+    /// One workflow id or several separated by commas, as fbmcp-c takes them ("any of them"): trimmed, without blanks
+    /// or repeats. Null when none is given.
+    /// </summary>
+    public static string? Workflows(string? s)
+    {
+        string[] ids = [.. (s ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.Ordinal)];
+        return ids.Length == 0 ? null : string.Join(',', ids);
+    }
+
+    public const string WorkflowsHelp = "Workflow id from list_workflows, or several separated by commas (any of them).";
+
     public static string Truncate(string? s, int max)
     {
         if (string.IsNullOrEmpty(s) || s.Length <= max)
@@ -101,36 +113,42 @@ internal sealed class PortalLinks(IOptions<McpOptions> options)
 {
     private readonly Uri? _portal = options.Value.PortalUrl;
 
+    /// <summary>daph's Explore page (once /graphs). <paramref name="workflow"/> may list several ids separated by commas.</summary>
     public string? Graphs(string? workflow, TimeRange range, string? terminal = null, string? text = null, bool rows = false)
     {
         if (_portal is null)
         {
             return null;
         }
-        string url = OperatorClient.Url(_portal.AbsoluteUri.TrimEnd('/') + "/graphs",
+        return OperatorClient.Url(Base() + "/explore",
             ("wf", workflow), ("from", TimeRange.Iso(range.From)), ("to", TimeRange.Iso(range.To)),
             ("t", terminal), ("q", text), ("tab", rows ? "rows" : null));
-        return url;
     }
 
-    /// <summary>The Rules tab of the graphs page, with the rule open.</summary>
-    public string? Rule(string workflow, string? rule, TimeRange range, string? terminal = null)
+    /// <summary>Explore's flows view with the rule open.</summary>
+    public string? Rule(string workflow, string? rule, TimeRange range, string? terminal = null, string? outcome = null)
     {
         if (_portal is null)
         {
             return null;
         }
-        return OperatorClient.Url(_portal.AbsoluteUri.TrimEnd('/') + "/graphs",
+        return OperatorClient.Url(Base() + "/explore",
             ("wf", workflow), ("from", TimeRange.Iso(range.From)), ("to", TimeRange.Iso(range.To)),
-            ("t", terminal), ("tab", "rules"), ("rule", rule is null ? null : workflow + ":" + rule));
+            ("t", terminal), ("view", "flows"), ("rule", rule is null ? null : workflow + ":" + rule), ("outcome", outcome));
     }
 
+    /// <summary>daph's Overview page, where the portal shows the same signals.</summary>
+    public string? Overview() => _portal is null ? null : Base() + "/overview";
+
+    /// <summary>A work item under Settings > Runs.</summary>
     public string? Run(string? workId)
     {
         if (_portal is null || string.IsNullOrEmpty(workId))
         {
             return null;
         }
-        return new StringBuilder(_portal.AbsoluteUri.TrimEnd('/')).Append("/runs/").Append(Uri.EscapeDataString(workId)).ToString();
+        return new StringBuilder(Base()).Append("/settings/runs/").Append(Uri.EscapeDataString(workId)).ToString();
     }
+
+    private string Base() => _portal!.AbsoluteUri.TrimEnd('/');
 }

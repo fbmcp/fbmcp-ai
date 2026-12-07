@@ -17,12 +17,14 @@ ASP.NET Core on .NET 10 with the official C# MCP SDK. Stateless Streamable HTTP 
 
 | Tool | Answers | fbmcp-c endpoint |
 |---|---|---|
-| `list_workflows` | Which workflow means "errors", "reboots", ...; category names | `/workflows`, `/workflows/{id}` |
-| `count_matches` | Matches per terminal, per day, or both | `/summaries/totals` |
+| `workflow_overview` | Which workflows look unusual in the last 24 hours, and why | `/overview` |
+| `list_workflows` | Which workflow means "errors", "reboots", ...; category names; attention thresholds | `/workflows`, `/workflows/{id}` |
+| `count_matches` | Matches per terminal, day or workflow, or a mix | `/summaries/totals` |
 | `top_categories` | Most frequent symptoms, exceptions, ... | `/categories` |
 | `category_trend` | Category values per day | `/categories/totals` |
 | `list_rules` | A workflow's business rules (durations, sequences) | `/rules` |
 | `rule_totals` | Rule instances per outcome, terminal or day, with p50/p95/p99 | `/rules/totals` |
+| `rule_outcomes` | A rule's instances over time, per outcome or terminal | `/rules/histogram` |
 | `rule_durations` | A rule's duration percentiles over time | `/rules/durations` |
 | `match_timeline` | Matches per time bucket, with peaks | `/rows/histogram` |
 | `search_rows`, `get_row` | The matched log lines | `/rows`, `/rows/{id}` |
@@ -31,7 +33,7 @@ ASP.NET Core on .NET 10 with the official C# MCP SDK. Stateless Streamable HTTP 
 | `list_agents` | Which agents are online | `/agents` |
 | `whoami` | The signed-in user and roles | `/me` |
 
-Details: [docs/tools.md](docs/tools.md).
+Tools that take `workflow` accept several ids separated by commas (a set of workflows), except the rule tools. The row tools take `rule` to read a business rule's flows instead of matched lines. Details: [docs/tools.md](docs/tools.md).
 
 ## Time ranges
 

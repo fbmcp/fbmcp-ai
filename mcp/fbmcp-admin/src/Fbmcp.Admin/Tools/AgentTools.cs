@@ -21,6 +21,12 @@ internal sealed class AgentTools(OperatorClient api)
     [Description("Lists the fbmcp-w agents: online, disabled, version, host and which workflows each runs.")]
     public Task<JsonNode?> ListAgents(CancellationToken ct = default) => Run(() => api.AgentsAsync(ct));
 
+    [McpServerTool(Name = "get_agent", Title = "Get one agent", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("Returns one agent: online, disabled, version, host, last contact and the workflows it runs.")]
+    public Task<JsonNode?> GetAgent(
+        [Description("Agent id from list_agents.")] string agentId,
+        CancellationToken ct = default) => Run(() => api.AgentAsync(Required(agentId, "agentId", FindAgent), ct));
+
     [McpServerTool(Name = "register_agent", Title = "Register an agent", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
     [Description("Registers a new agent id, so it can be given a credential (issue_credential) and work. Needs the admin role.")]
     public Task<JsonNode?> RegisterAgent(

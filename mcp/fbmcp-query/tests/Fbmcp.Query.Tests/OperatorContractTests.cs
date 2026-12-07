@@ -32,7 +32,7 @@ public class OperatorContractTests(ITestOutputHelper output)
 
         var handler = new FakeHandler(r => (HttpStatusCode.OK, Answer(r.RequestUri!.AbsolutePath)));
         var client = new OperatorClient(new HttpClient(handler) { BaseAddress = new Uri("http://fbmcp-c") });
-        var f = new RowFilter("w", "T1", "a.cab", "f.xml", "text", """{"level":"12"}""", From, To, "run1");
+        var f = new RowFilter("w,v", "T1", "a.cab", "f.xml", "text", """{"level":"12"}""", From, To, "run1", "payment");
         var ct = CancellationToken.None;
 
         await client.ListWorkflowsAsync(ct);
@@ -52,8 +52,10 @@ public class OperatorContractTests(ITestOutputHelper output)
         await client.RulesAsync("w", ct);
         await client.RuleTotalsAsync("w", "payment", "T1", "failed", From, To, "terminal,outcome", ct);
         await client.RuleDurationsAsync("w", "payment", "T1", "completed", From, To, 48, ct);
+        await client.RuleHistogramAsync("w", "payment", "T1", "failed", From, To, 48, "outcome", 8, ct);
+        await client.OverviewAsync(To, "w", ct);
 
-        Assert.Equal(17, handler.Requests.Count);
+        Assert.Equal(19, handler.Requests.Count);
         foreach (HttpRequestMessage request in handler.Requests)
         {
             Assert.Equal(HttpMethod.Get, request.Method);
@@ -71,10 +73,11 @@ public class OperatorContractTests(ITestOutputHelper output)
     {
         "/api/v1/workflows" => """{"items":[{"id":"w","latestRevision":1,"updatedAt":"2026-12-01T00:00:00Z"}],"page":1,"pageSize":500,"total":1}""",
         "/api/v1/rows" or "/api/v1/runs" => """{"items":[],"page":1,"pageSize":20,"total":0}""",
-        "/api/v1/rows/histogram" => """{"start":"2026-12-01T00:00:00Z","bucketSeconds":60,"buckets":0,"total":0,"series":[]}""",
+        "/api/v1/rows/histogram" or "/api/v1/rules/histogram" => """{"start":"2026-12-01T00:00:00Z","bucketSeconds":60,"buckets":0,"total":0,"series":[]}""",
         "/api/v1/rows/series" => """{"start":"2026-12-01T00:00:00Z","bucketSeconds":60,"buckets":0,"total":0,"counts":[],"min":[],"max":[],"avg":[]}""",
         "/api/v1/rows/attrs" => "[]",
         "/api/v1/rules/durations" => """{"start":"2026-12-01T00:00:00Z","bucketSeconds":60,"buckets":0,"points":[]}""",
+        "/api/v1/overview" => """{"at":"2026-12-01T00:00:00Z","baselineDays":14,"workflows":[]}""",
         "/api/v1/me" => """{"id":"u","name":"viewer","roles":["viewer"]}""",
         _ when path.StartsWith("/api/v1/workflows/", StringComparison.Ordinal) => """{"workflowId":"w","revision":1,"updatedAt":"2026-12-01T00:00:00Z","config":{}}""",
         _ when path.StartsWith("/api/v1/rows/", StringComparison.Ordinal) =>

@@ -50,6 +50,14 @@ internal sealed class WorkflowTools(OperatorClient api)
         return list;
     });
 
+    [McpServerTool(Name = "get_revision", Title = "Get one revision of a workflow", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("Returns one saved revision of a workflow with its whole config, for example to restore it or to compare it by hand.")]
+    public Task<JsonNode?> GetRevision(
+        [Description("Workflow id from list_workflows.")] string workflowId,
+        [Description("The revision number, from list_revisions.")] long revision,
+        CancellationToken ct = default) => Run(() =>
+            api.RevisionAsync(Required(workflowId, "workflowId", "Call list_workflows to find one."), revision, ct));
+
     [McpServerTool(Name = "diff_revisions", Title = "Compare two revisions", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("The changes between two revisions of a workflow, as a list of JSON paths with the old and the new value.")]
     public Task<JsonNode?> DiffRevisions(
@@ -91,4 +99,96 @@ internal sealed class WorkflowTools(OperatorClient api)
             [.. (saved?["warnings"]?.AsArray() ?? []).Select(w => w?.ToString() ?? "")],
             tag is null ? "Created. Agents that run it pick it up at their next config sync." : "Saved as a new revision. Agents pick it up at their next config sync.");
     });
+
+    [McpServerTool(Name = "set_attention_thresholds", Title = "Set a workflow's attention thresholds", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description(
+        "Replaces the attention thresholds a workflow overrides on the portal's Overview: when its events, a terminal, " +
+        "its failing flows or its slow flows count as unusual. Keys: eventsRatio, eventsMinExtra, terminalRatio, " +
+        "terminalMinExtra, failRatio, failMin, slowRatio, slowMin; a key left out uses the portal's default. The " +
+        "whole set is replaced: read the current one (thresholds in list_workflows) and keep the keys to keep. {} " +
+        "goes back to the defaults. Needs fbmcp-c's operator role. Tell the user what will change first.")]
+    public Task<JsonNode?> SetAttentionThresholds(
+        [Description("Workflow id from list_workflows.")] string workflowId,
+        [Description(
+            "The thresholds as a JSON object of numbers, for example {\"eventsRatio\":3,\"failMin\":50}. Defaults: " +
+            "eventsRatio 2, eventsMinExtra 100, terminalRatio 4, terminalMinExtra 200, failRatio 2, failMin 20, " +
+            "slowRatio 1.5, slowMin 20.")] JsonElement thresholds,
+        CancellationToken ct = default) => Run(() =>
+    {
+        string id = Required(workflowId, "workflowId", "Call list_workflows to find one.");
+        if (thresholds.ValueKind != JsonValueKind.Object)
+        {
+            throw new ArgumentException("'thresholds' must be a JSON object of numbers, for example {\"eventsRatio\":3}; {} clears them.");
+        }
+        return api.StoreThresholdsAsync(id, JsonNode.Parse(thresholds.GetRawText())!.AsObject(), ct);
+    });
+
+    [McpServerTool(Name = "sandbox_status", Title = "Can the sandbox run", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description(
+        "Whether fbmcp-c's sandbox can try a workflow config now (and why not), the fbmcp-w version it runs, the " +
+        "versions the agents run, and its limits (input size, timeout, lines).")]
+    public Task<JsonNode?> SandboxStatus(CancellationToken ct = default) => Run(() => api.SandboxStatusAsync(ct));
+
+    [McpServerTool(Name = "test_workflow_config", Title = "Try a config on sample log lines", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description(
+        "Runs a workflow config on pasted log text through fbmcp-c's sandbox (fbmcp-w's real pipeline) and returns " +
+        "what it would match, count and categorise, the rule flows it would find, and for each line why it did or did " +
+        "not match. Nothing is stored and agents are not touched. Use it before save_workflow_config. status invalid " +
+        "means the config has errors (issues). Needs fbmcp-c's operator role and the sandbox switched on (sandbox_status).")]
+    public Task<JsonNode?> TestWorkflowConfig(
+        [Description("The whole workflow config, a JSON object (as get_workflow returns it in config).")] JsonElement config,
+        [Description("The log text to run it on, as it is in the log file.")] string text,
+        [Description("The file name the text is read as, for example app.log (some configs pick files by name). Default paste.log.")] string? fileName = null,
+        [Description("The terminal name, for a config whose terminal.source is machineName.")] string? machineName = null,
+        [Description("Most line verdicts, rows and flow rows to return each, 1-200 (default 30). The counts always cover everything.")] int maxDetail = 30,
+        CancellationToken ct = default) => Run(async () =>
+    {
+        if (config.ValueKind != JsonValueKind.Object)
+        {
+            throw new ArgumentException("'config' must be a JSON object: the whole workflow config.");
+        }
+        string input = text is { Length: > 0 } ? text : throw new ArgumentException("'text' is required: the log lines to try the config on.");
+        if (maxDetail is < 1 or > 200)
+        {
+            throw new ArgumentException("'maxDetail' must be from 1 to 200.");
+        }
+        JsonNode? result = await api.SandboxRunAsync(config.GetRawText(), input, Blank(fileName), Blank(machineName), ct).ConfigureAwait(false);
+        return Shorten(result, maxDetail);
+    });
+
+    /// <summary>
+    /// Keeps a sandbox answer small for the model: the first <paramref name="max"/> line verdicts, rows and rule rows,
+    /// without the engine's event log. The totals (lines, rowsTotal, ruleRowsTotal) still count everything.
+    /// </summary>
+    internal static JsonNode? Shorten(JsonNode? result, int max)
+    {
+        if (result is not JsonObject o)
+        {
+            return result;
+        }
+        o.Remove("events");
+        var cut = new List<string>();
+        Cap(o["lines"] as JsonObject, "lines", "lines.lines", max, cut);
+        Cap(o, "rows", "rows", max, cut);
+        Cap(o, "ruleRows", "ruleRows", max, cut);
+        if (cut.Count > 0)
+        {
+            o["note"] = $"Shortened to the first {max} of {string.Join(", ", cut)}; the totals count everything. Raise maxDetail to see more.";
+        }
+        return o;
+    }
+
+    private static void Cap(JsonObject? parent, string key, string label, int max, List<string> cut)
+    {
+        if (parent?[key] is JsonArray a && a.Count > max)
+        {
+            var kept = new JsonArray();
+            for (int i = 0; i < max; i++)
+            {
+                kept.Add(a[i]?.DeepClone());
+            }
+            parent[key] = kept;
+            cut.Add($"{a.Count} {label}");
+        }
+    }
 }

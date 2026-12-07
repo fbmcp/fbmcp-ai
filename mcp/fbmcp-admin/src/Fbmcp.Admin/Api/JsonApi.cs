@@ -27,19 +27,23 @@ internal abstract class JsonApi(HttpClient http, string service)
     /// <summary>The service's name in messages, for example "fbmcp-c".</summary>
     protected string Service { get; } = service;
 
-    protected async Task<JsonNode?> SendAsync(
+    protected Task<JsonNode?> SendAsync(
         HttpMethod method, string relativeUrl, JsonNode? body, CancellationToken ct,
+        Action<HttpRequestHeaders>? headers = null) =>
+        SendContentAsync(method, relativeUrl,
+            body is null ? null : new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"), ct, headers);
+
+    /// <summary>Sends any body (for example a multipart form) and reads the JSON answer. Disposes <paramref name="content"/>.</summary>
+    protected async Task<JsonNode?> SendContentAsync(
+        HttpMethod method, string relativeUrl, HttpContent? content, CancellationToken ct,
         Action<HttpRequestHeaders>? headers = null)
     {
         if (http.BaseAddress is null)
         {
+            content?.Dispose();
             throw new ApiException(HttpStatusCode.ServiceUnavailable, $"{Service} is not configured on this server.");
         }
-        using var request = new HttpRequestMessage(method, new Uri(relativeUrl, UriKind.Relative));
-        if (body is not null)
-        {
-            request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
-        }
+        using var request = new HttpRequestMessage(method, new Uri(relativeUrl, UriKind.Relative)) { Content = content };
         headers?.Invoke(request.Headers);
         using HttpResponseMessage response = await http.SendAsync(request, ct).ConfigureAwait(false);
         string text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
@@ -62,6 +66,8 @@ internal abstract class JsonApi(HttpClient http, string service)
             HttpStatusCode.Conflict => $"{Service} refused the change because it conflicts with what is there",
             HttpStatusCode.PreconditionFailed => "someone saved a newer revision since it was read: read it again, apply the change to it, and save with its eTag",
             HttpStatusCode.PaymentRequired => $"{Service}'s license is not usable",
+            HttpStatusCode.RequestEntityTooLarge => $"{Service} refused the input as too large",
+            HttpStatusCode.TooManyRequests => $"{Service} refused it: too many in the last minute, wait and try again",
             HttpStatusCode.ServiceUnavailable => $"{Service} is not ready",
             _ => $"{Service} answered with an error",
         };

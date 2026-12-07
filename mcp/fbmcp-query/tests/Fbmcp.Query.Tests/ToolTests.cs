@@ -50,7 +50,7 @@ public class ToolTests
         Assert.Equal(43, result.TotalMatched);
         Assert.Equal(["T2", "T1", "T3"], result.Rows.Select(r => r.Terminal));
         Assert.Equal("2026-11-27T00:00:00Z", result.Range.From);
-        Assert.StartsWith("http://portal:4200/graphs?wf=always-on-errors&from=2026-11-27T00%3A00%3A00Z", result.Link, StringComparison.Ordinal);
+        Assert.StartsWith("http://portal:4200/explore?wf=always-on-errors&from=2026-11-27T00%3A00%3A00Z", result.Link, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -174,7 +174,7 @@ public class ToolTests
         {
             "/api/v1/workflows" => (HttpStatusCode.OK, """
                 {"items":[{"id":"b-warnings","latestRevision":2,"description":"All warnings","updatedAt":"2026-12-01T00:00:00Z"},
-                          {"id":"a-errors","latestRevision":5,"description":"All errors","updatedAt":"2026-12-02T00:00:00Z"}],
+                          {"id":"a-errors","latestRevision":5,"description":"All errors","updatedAt":"2026-12-02T00:00:00Z","thresholds":{"eventsRatio":3}}],
                  "page":1,"pageSize":500,"total":2}
                 """),
             "/api/v1/workflows/a-errors" => (HttpStatusCode.OK, """
@@ -191,6 +191,52 @@ public class ToolTests
         Assert.Equal(["symptom", "module"], result.Workflows[0].Categories);
         Assert.Equal(["terminal", "day"], result.Workflows[0].SummaryGroupBy);
         Assert.Empty(result.Workflows[1].Categories);
+        Assert.Equal(3, (int)result.Workflows[0].Thresholds!["eventsRatio"]!);
+        Assert.Null(result.Workflows[1].Thresholds);
+    }
+
+    [Fact]
+    public async Task Count_matches_over_a_set_of_workflows_can_group_per_workflow()
+    {
+        (OperatorClient api, PortalLinks links, FakeHandler h) = Create(_ => (HttpStatusCode.OK, """
+            [{"workflow":"a","matched":3,"runs":1},{"workflow":"b","matched":9,"runs":2}]
+            """));
+        var tools = new SummaryTools(api, links, Clock);
+
+        CountOut result = await tools.CountMatches(" a , b,a ", by: "workflow", ct: CancellationToken.None);
+
+        Dictionary<string, string> q = Query(Assert.Single(h.Requests));
+        Assert.Equal("a,b", q["workflow"]);
+        Assert.Equal("workflow", q["by"]);
+        Assert.Equal(["b", "a"], result.Rows.Select(r => r.Workflow));
+        Assert.Equal(12, result.TotalMatched);
+        Assert.Contains("explore?wf=a%2Cb", result.Link, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Row_tools_read_a_rules_flows_and_link_to_the_flows_view()
+    {
+        (OperatorClient api, PortalLinks links, FakeHandler h) = Create(_ => (HttpStatusCode.OK, """{"items":[],"page":1,"pageSize":20,"total":0}"""));
+        var tools = new RowTools(api, links, Clock);
+
+        RowsOut result = await tools.SearchRows("atm", attrs: """{"outcome":"failed"}""", rule: "payment", ct: CancellationToken.None);
+
+        Dictionary<string, string> q = Query(Assert.Single(h.Requests));
+        Assert.Equal("payment", q["rule"]);
+        Assert.Equal("""{"outcome":"failed"}""", q["attrs"]);
+        Assert.Contains("view=flows&rule=atm%3Apayment", result.Link, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("a,b")]
+    public async Task A_rule_filter_needs_exactly_one_workflow(string? workflow)
+    {
+        (OperatorClient api, PortalLinks links, FakeHandler h) = Create(_ => (HttpStatusCode.OK, "{}"));
+        var tools = new RowTools(api, links, Clock);
+
+        await Assert.ThrowsAsync<McpException>(() => tools.MatchTimeline(workflow, rule: "payment", ct: CancellationToken.None));
+        Assert.Empty(h.Requests);
     }
 
     [Fact]
@@ -280,6 +326,6 @@ public class ToolTests
 
         Assert.Null(result.Result);
         Assert.NotNull(result.Note);
-        Assert.Equal("http://portal:4200/runs/w1", result.Run.Link);
+        Assert.Equal("http://portal:4200/settings/runs/w1", result.Run.Link);
     }
 }

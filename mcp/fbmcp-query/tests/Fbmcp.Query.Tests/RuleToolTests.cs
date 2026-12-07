@@ -60,7 +60,8 @@ public class RuleToolTests
         Assert.Equal(["T2", "T1"], result.Rows.Select(r => r.Terminal));
         Assert.Equal(250, result.Rows[1].Durations.AvgMs);
         Assert.Null(result.Rows[0].Durations.P95Ms);
-        Assert.Contains("tab=rules&rule=atm%3Apayment", result.Link, StringComparison.Ordinal);
+        Assert.StartsWith("http://portal:4200/explore?wf=atm&", result.Link, StringComparison.Ordinal);
+        Assert.Contains("view=flows&rule=atm%3Apayment&outcome=failed", result.Link, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -102,5 +103,37 @@ public class RuleToolTests
         Assert.Equal(["2026-12-03T00:00:00Z", "2026-12-03T02:00:00Z"], result.Points.Select(p => p.Start));
         Assert.Equal("2026-12-03T02:00:00Z", result.Slowest!.Start);
         Assert.Equal(850, result.Slowest.P95Ms);
+    }
+
+    [Fact]
+    public async Task Rule_outcomes_read_the_rule_histogram_split_by_outcome()
+    {
+        (RuleTools tools, FakeHandler h) = Create("""
+            {"start":"2026-12-03T00:00:00Z","bucketSeconds":3600,"buckets":3,"total":9,"series":[
+              {"key":"completed","total":6,"counts":[2,4,0]},
+              {"key":"failed","total":3,"counts":[0,0,3]}]}
+            """);
+
+        RuleOutcomesOut result = await tools.RuleOutcomes("atm", "payment", range: "today", buckets: 24, ct: CancellationToken.None);
+
+        HttpRequestMessage req = Assert.Single(h.Requests);
+        Assert.Equal("/api/v1/rules/histogram", req.RequestUri!.AbsolutePath);
+        Dictionary<string, string> q = Query(req);
+        Assert.Equal("outcome", q["by"]);
+        Assert.Equal("payment", q["rule"]);
+        Assert.Equal("24", q["buckets"]);
+        Assert.Equal(9, result.Total);
+        Assert.Equal("2026-12-03T02:00:00Z", result.Series[1].Peak!.At);
+        Assert.Equal(4, result.Series[0].Peak!.Count);
+    }
+
+    [Theory]
+    [InlineData("workflow", null)]
+    [InlineData("outcome", "lost")]
+    public async Task Rule_outcomes_refuse_bad_arguments_before_calling_fbmcp_c(string splitBy, string? outcome)
+    {
+        (RuleTools tools, FakeHandler h) = Create("{}");
+        await Assert.ThrowsAsync<McpException>(() => tools.RuleOutcomes("atm", "payment", splitBy: splitBy, outcome: outcome, ct: CancellationToken.None));
+        Assert.Empty(h.Requests);
     }
 }

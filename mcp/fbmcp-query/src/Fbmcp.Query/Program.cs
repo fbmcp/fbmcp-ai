@@ -74,8 +74,10 @@ builder.Services.AddMcpServer(options =>
     {
         options.ServerInfo = new() { Name = "fbmcp-query", Title = "fbmcp query", Version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "3.0.0" };
         options.ServerInstructions =
-            "Answers questions about what fbmcp found in terminal log archives, from fbmcp-c's data. Start with " +
-            "list_workflows to map the user's words (errors, warnings, reboots, ...) to a workflow id. Prefer " +
+            "Answers questions about what fbmcp found in terminal log archives, from fbmcp-c's data. For 'is anything " +
+            "wrong' or 'what needs attention', start with workflow_overview. Otherwise start with " +
+            "list_workflows to map the user's words (errors, warnings, reboots, ...) to a workflow id; several ids " +
+            "separated by commas ask about a set of workflows. Prefer " +
             "count_matches, top_categories and category_trend (pre-counted, fast) over row tools. Time ranges are UTC; " +
             "'last week' means last_7d. Every answer repeats the resolved range: tell the user which range you used.";
     })
@@ -83,7 +85,8 @@ builder.Services.AddMcpServer(options =>
     .WithTools<SummaryTools>()
     .WithTools<RowTools>()
     .WithTools<SystemTools>()
-    .WithTools<RuleTools>();
+    .WithTools<RuleTools>()
+    .WithTools<OverviewTools>();
 
 WebApplication app = builder.Build();
 

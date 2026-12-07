@@ -81,6 +81,19 @@ internal sealed class OperatorClient(HttpClient http)
             ("from", Time(from)), ("to", Time(to)), ("buckets", Num(buckets))),
             Json.RuleDurationSeriesDto, ct);
 
+    /// <summary>Instances per time bucket of their first step, split by outcome or terminal (the shape of the row histogram).</summary>
+    public Task<RowHistogramDto> RuleHistogramAsync(
+        string workflow, string rule, string? terminal, string? outcome, DateTimeOffset from, DateTimeOffset to, int buckets,
+        string? by, int maxSeries, CancellationToken ct) =>
+        GetAsync(Url("/api/v1/rules/histogram",
+            ("workflow", workflow), ("rule", rule), ("terminal", terminal), ("outcome", outcome),
+            ("from", Time(from)), ("to", Time(to)), ("buckets", Num(buckets)), ("by", by), ("maxSeries", Num(maxSeries))),
+            Json.RowHistogramDto, ct);
+
+    /// <summary>The numbers behind the portal's Overview, counted back from <paramref name="at"/> (fbmcp-c's clock when null).</summary>
+    public Task<OverviewDto> OverviewAsync(DateTimeOffset? at, string? workflow, CancellationToken ct) =>
+        GetAsync(Url("/api/v1/overview", ("at", at is { } a ? Time(a) : null), ("workflow", workflow)), Json.OverviewDto, ct);
+
     public Task<PageOf<RowDto>> RowsAsync(RowFilter f, int pageSize, CancellationToken ct) =>
         GetAsync(Url("/api/v1/rows", [.. Filter(f), ("page", "1"), ("pageSize", Num(pageSize))]), Json.PageOfRowDto, ct);
 
@@ -171,7 +184,7 @@ internal sealed class OperatorClient(HttpClient http)
     private static (string, string?)[] Filter(RowFilter f) =>
     [
         ("runId", f.RunId), ("workflow", f.Workflow), ("terminal", f.Terminal), ("archive", f.Archive), ("file", f.File),
-        ("from", Time(f.From)), ("to", Time(f.To)), ("text", f.Text), ("attrs", f.Attrs),
+        ("from", Time(f.From)), ("to", Time(f.To)), ("text", f.Text), ("attrs", f.Attrs), ("rule", f.Rule),
     ];
 
     internal static string Url(string path, params (string Name, string? Value)[] query)

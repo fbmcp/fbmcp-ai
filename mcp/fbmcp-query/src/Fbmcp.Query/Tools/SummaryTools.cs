@@ -11,11 +11,11 @@ namespace Fbmcp.Query.Tools;
 
 internal sealed record WorkflowOut(
     string Id, string? Description, long LatestRevision, string UpdatedAt,
-    IReadOnlyList<string> Categories, IReadOnlyList<string> SummaryGroupBy);
+    IReadOnlyList<string> Categories, IReadOnlyList<string> SummaryGroupBy, JsonObject? Thresholds);
 
 internal sealed record WorkflowsOut(IReadOnlyList<WorkflowOut> Workflows, string Note);
 
-internal sealed record GroupOut(string? Terminal, string? Day, long Matched, int Runs, string? FirstTs, string? LastTs);
+internal sealed record GroupOut(string? Workflow, string? Terminal, string? Day, long Matched, int Runs, string? FirstTs, string? LastTs);
 
 internal sealed record DataPeriodOut(string FirstDay, string LastDay, long TotalMatched);
 
@@ -50,7 +50,8 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
     [Description(
         "Lists the workflows fbmcp runs on log archives. Each workflow is one kind of finding (for example all errors, " +
         "warnings, reboots, or cash-dispenser errors). Read the descriptions to pick the workflow id that matches the " +
-        "user's words, then pass it to the other tools. Also lists each workflow's category names (for top_categories).")]
+        "user's words, then pass it to the other tools. Also lists each workflow's category names (for top_categories) " +
+        "and its attention thresholds.")]
     public Task<WorkflowsOut> ListWorkflows(CancellationToken ct) => Run(async () =>
     {
         IReadOnlyList<WorkflowDto> workflows = await api.ListWorkflowsAsync(ct).ConfigureAwait(false);
@@ -65,23 +66,24 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
             WorkflowDto w = workflows[i];
             JsonObject? config = configs[i]?.Config;
             result.Add(new WorkflowOut(w.Id, w.Description, w.LatestRevision, TimeRange.Iso(w.UpdatedAt),
-                CategoryNames(config), GroupBy(config)));
+                CategoryNames(config), GroupBy(config), w.Thresholds));
         }
         result.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
         return new WorkflowsOut(result,
             "Pick the workflow whose description matches the question. 'errors' usually means a workflow whose " +
             "description says errors; ask the user when several fit. updatedAt is when the workflow's config last " +
-            "changed, not when its data was found: it says nothing about which days have data.");
+            "changed, not when its data was found: it says nothing about which days have data. thresholds are the " +
+            "attention thresholds the workflow overrides for workflow_overview (null: the defaults).");
     });
 
     [McpServerTool(Name = "count_matches", Title = "Count matches per terminal or day", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(
-        "Counts how many log lines a workflow matched, per terminal, per UTC day, or both, over a time range. " +
-        "Use it for questions like 'errors per terminal last week' or 'which terminals had the most reboots'. " +
-        "Fast: reads pre-counted summaries, not rows.")]
+        "Counts how many log lines a workflow (or several) matched, per terminal, per UTC day, per workflow, or a mix, " +
+        "over a time range. Use it for questions like 'errors per terminal last week', 'which terminals had the most " +
+        "reboots' or 'which of these workflows found most'. Fast: reads pre-counted summaries, not rows.")]
     public Task<CountOut> CountMatches(
-        [Description("Workflow id from list_workflows, for example always-on-errors.")] string workflow,
-        [Description("How to group: terminal (default), day, terminal_day, or total.")] string by = "terminal",
+        [Description("Workflow id from list_workflows (for example always-on-errors), or several separated by commas: their matches are added up.")] string workflow,
+        [Description("How to group: terminal (default), day, terminal_day, workflow, workflow_day, or total.")] string by = "terminal",
         [Description(TimeRange.RangeHelp)] string? range = null,
         [Description(TimeRange.FromHelp)] string? from = null,
         [Description(TimeRange.ToHelp)] string? to = null,
@@ -89,15 +91,17 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
         [Description("Most groups to return, 1-500 (default 50). With terminal grouping the highest counts come first.")] int limit = 50,
         CancellationToken ct = default) => Run(async () =>
     {
-        string wf = Blank(workflow) ?? throw new ArgumentException("'workflow' is required. Call list_workflows to find it.");
+        string wf = Workflows(workflow) ?? throw new ArgumentException("'workflow' is required. Call list_workflows to find it.");
         int max = Clamp(limit, 1, 500, "limit");
         (string apiBy, string label) = (Blank(by)?.ToLowerInvariant() ?? "terminal") switch
         {
             "terminal" => ("terminal", "terminal"),
             "day" => ("day", "day"),
             "terminal_day" or "terminal,day" or "day,terminal" => ("terminal,day", "terminal_day"),
+            "workflow" => ("workflow", "workflow"),
+            "workflow_day" or "workflow,day" or "day,workflow" => ("workflow,day", "workflow_day"),
             "total" or "none" => ("", "total"),
-            _ => throw new ArgumentException("'by' must be terminal, day, terminal_day or total."),
+            _ => throw new ArgumentException("'by' must be terminal, day, terminal_day, workflow, workflow_day or total."),
         };
         TimeRange r = TimeRange.Resolve(range, from, to, clock);
         IReadOnlyList<SummaryTotalDto> totals = await api.SummaryTotalsAsync(wf, Blank(terminal), r.From, r.To, apiBy, ct).ConfigureAwait(false);
@@ -105,11 +109,11 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
         IEnumerable<SummaryTotalDto> ordered = label switch
         {
             "day" => totals.OrderBy(t => t.Day ?? "", StringComparer.Ordinal),
-            "terminal_day" => totals.OrderBy(t => t.Day ?? "", StringComparer.Ordinal).ThenByDescending(t => t.Matched),
-            _ => totals.OrderByDescending(t => t.Matched).ThenBy(t => t.Terminal ?? "", StringComparer.Ordinal),
+            "terminal_day" or "workflow_day" => totals.OrderBy(t => t.Day ?? "", StringComparer.Ordinal).ThenByDescending(t => t.Matched),
+            _ => totals.OrderByDescending(t => t.Matched).ThenBy(t => t.Workflow ?? "", StringComparer.Ordinal).ThenBy(t => t.Terminal ?? "", StringComparer.Ordinal),
         };
         List<GroupOut> rows = [.. ordered.Take(max).Select(t => new GroupOut(
-            t.Terminal, t.Day, t.Matched, t.Runs, t.FirstTs is { } f ? TimeRange.Iso(f) : null, t.LastTs is { } l ? TimeRange.Iso(l) : null))];
+            t.Workflow, t.Terminal, t.Day, t.Matched, t.Runs, t.FirstTs is { } f ? TimeRange.Iso(f) : null, t.LastTs is { } l ? TimeRange.Iso(l) : null))];
         if (totals.Count == 0)
         {
             // Nothing in range: say which days the stored data covers, so "none last week" is not mistaken for "no data".
@@ -129,7 +133,7 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
         "The most frequent values of a workflow's category over a time range, for example the most common error " +
         "symptoms or exception types. Category names come from list_workflows. Use it for 'what are the top causes'.")]
     public Task<TopCategoriesOut> TopCategories(
-        [Description("Workflow id from list_workflows.")] string workflow,
+        [Description(WorkflowsHelp + " Their counts are added up.")] string workflow,
         [Description("Category name from list_workflows (for example symptom). Empty: all categories of the workflow.")] string? category = null,
         [Description(TimeRange.RangeHelp)] string? range = null,
         [Description(TimeRange.FromHelp)] string? from = null,
@@ -137,7 +141,7 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
         [Description("Most values to return, 1-100 (default 20).")] int max = 20,
         CancellationToken ct = default) => Run(async () =>
     {
-        string wf = Blank(workflow) ?? throw new ArgumentException("'workflow' is required. Call list_workflows to find it.");
+        string wf = Workflows(workflow) ?? throw new ArgumentException("'workflow' is required. Call list_workflows to find it.");
         int n = Clamp(max, 1, 100, "max");
         TimeRange r = TimeRange.Resolve(range, from, to, clock);
         IReadOnlyList<CategoryTotalDto> values = await api.CategoriesAsync(wf, Blank(category), r.From, r.To, n, ct).ConfigureAwait(false);
@@ -159,7 +163,7 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
         "How the top values of a workflow's category changed per UTC day, for example whether one exception type is " +
         "rising. Values outside the top maxSeries are added up as 'other'.")]
     public Task<CategoryTrendOut> CategoryTrend(
-        [Description("Workflow id from list_workflows.")] string workflow,
+        [Description(WorkflowsHelp + " Their counts are added up.")] string workflow,
         [Description("Category name from list_workflows (for example symptom). Empty: all categories.")] string? category = null,
         [Description(TimeRange.RangeHelp)] string? range = null,
         [Description(TimeRange.FromHelp)] string? from = null,
@@ -167,7 +171,7 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
         [Description("Most values that get their own series, 1-20 (default 8).")] int maxSeries = 8,
         CancellationToken ct = default) => Run(async () =>
     {
-        string wf = Blank(workflow) ?? throw new ArgumentException("'workflow' is required. Call list_workflows to find it.");
+        string wf = Workflows(workflow) ?? throw new ArgumentException("'workflow' is required. Call list_workflows to find it.");
         int n = Clamp(maxSeries, 1, 20, "maxSeries");
         TimeRange r = TimeRange.Resolve(range, from, to, clock);
         IReadOnlyList<CategorySeriesDto> rows = await api.CategoryTotalsAsync(wf, Blank(category), r.From, r.To, n, ct).ConfigureAwait(false);
@@ -205,10 +209,11 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
         // No data at all. fbmcp-c answers an unknown workflow id with an empty list too, so a made-up id would read as
         // "no data": name the real ids instead, and the model calls again with one of them.
         IReadOnlyList<WorkflowDto> workflows = await api.ListWorkflowsAsync(ct).ConfigureAwait(false);
-        if (!workflows.Any(w => string.Equals(w.Id, workflow, StringComparison.Ordinal)))
+        string[] unknown = [.. workflow.Split(',').Where(id => !workflows.Any(w => string.Equals(w.Id, id, StringComparison.Ordinal)))];
+        if (unknown.Length > 0)
         {
             throw new ArgumentException(
-                $"There is no workflow '{workflow}'. Use one of: {string.Join(", ", workflows.Select(w => w.Id).Order(StringComparer.Ordinal))}.");
+                $"There is no workflow '{string.Join("', '", unknown)}'. Use one of: {string.Join(", ", workflows.Select(w => w.Id).Order(StringComparer.Ordinal))}.");
         }
         return null;
     }

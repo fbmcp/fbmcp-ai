@@ -3,7 +3,7 @@
 
 # fbmcp-admin
 
-fbmcp-admin is an MCP server that configures the fbmcp portal (daph). An AI assistant can read and change workflow configs and their business rules, agents and their credentials, licenses, and daph's AI mode (on or off, and which model answers).
+fbmcp-admin is an MCP server that configures the fbmcp portal (daph). An AI assistant can read and change workflow configs and their business rules, try a config on sample log lines, set the Overview's attention thresholds per workflow, agents and their credentials, licenses, and daph's AI mode (on or off, and which model answers).
 
 ```
 MCP client ──MCP over HTTP (Keycloak token for fbmcp-admin)──▶ fbmcp-admin ──/api/v1──────▶ fbmcp-c
@@ -23,9 +23,11 @@ ASP.NET Core on .NET 10 with the official C# MCP SDK. Stateless Streamable HTTP 
 
 | Tool | Does | Role (checked by) |
 |---|---|---|
-| `list_workflows`, `get_workflow`, `list_revisions`, `diff_revisions`, `list_rules` | Read workflows, their configs (with the rules section), revisions and diffs | viewer (fbmcp-c) |
+| `list_workflows`, `get_workflow`, `list_revisions`, `get_revision`, `diff_revisions`, `list_rules` | Read workflows, their configs (with the rules section) and attention thresholds, revisions and diffs | viewer (fbmcp-c) |
 | `save_workflow_config` | Saves a whole config as a new revision, only on top of the revision read (`eTag`), or creates a new workflow | operator (fbmcp-c) |
-| `list_agents` | Agents: online, disabled, version, workflows | viewer (fbmcp-c) |
+| `set_attention_thresholds` | Replaces the thresholds that make the Overview call a workflow unusual | operator (fbmcp-c) |
+| `sandbox_status`, `test_workflow_config` | Runs a config on pasted log lines in fbmcp-c's sandbox: what it matches, counts and why; nothing stored | operator (fbmcp-c) |
+| `list_agents`, `get_agent` | Agents: online, disabled, version, workflows | viewer (fbmcp-c) |
 | `register_agent`, `enable_agent`, `disable_agent` | Register, enable or disable an agent | admin (fbmcp-c) |
 | `list_credentials`, `issue_credential`, `revoke_credential` | An agent's credentials. A new token is shown once | admin (fbmcp-c) |
 | `list_licenses`, `upload_license` | Licenses of fbmcp-c, daph and every agent; install one for fbmcp-c or daph | viewer / admin (fbmcp-c) |

@@ -10,11 +10,13 @@ namespace Fbmcp.Query.Api;
 
 internal sealed record PageOf<T>(IReadOnlyList<T> Items, int Page, int PageSize, int Total);
 
-internal sealed record WorkflowDto(string Id, long LatestRevision, string? Description, DateTimeOffset UpdatedAt);
+/// <summary><c>Thresholds</c>: the attention thresholds this workflow overrides (null: the portal's defaults).</summary>
+internal sealed record WorkflowDto(string Id, long LatestRevision, string? Description, DateTimeOffset UpdatedAt, JsonObject? Thresholds = null);
 
 internal sealed record RevisionDto(string WorkflowId, long Revision, JsonObject? Config, DateTimeOffset UpdatedAt);
 
-internal sealed record SummaryTotalDto(string? Terminal, string? Day, long Matched, int Runs, DateTimeOffset? FirstTs, DateTimeOffset? LastTs);
+internal sealed record SummaryTotalDto(
+    string? Terminal, string? Day, long Matched, int Runs, DateTimeOffset? FirstTs, DateTimeOffset? LastTs, string? Workflow = null);
 
 internal sealed record CategoryTotalDto(string Name, string Value, long Matched, int Runs, DateTimeOffset? FirstTs, DateTimeOffset? LastTs);
 
@@ -62,9 +64,29 @@ internal sealed record RuleTotalDto(
 
 internal sealed record RuleDurationSeriesDto(DateTimeOffset Start, long BucketSeconds, int Buckets, IReadOnlyList<RuleDurationsDto> Points);
 
+internal sealed record OverviewDayDto(string Day, long Matched);
+
+internal sealed record OverviewTerminalDto(string Terminal, long Count);
+
+/// <summary>One window of a rule's instances: <c>Failures</c> is failed plus timed out; <c>P95</c> in milliseconds.</summary>
+internal sealed record OverviewRuleWindowDto(long Count, long Completed, long Failures, long Failed, long Timed, long? P95);
+
+internal sealed record OverviewRuleDto(string Rule, string? Kind, OverviewRuleWindowDto Last24h, OverviewRuleWindowDto Baseline);
+
+internal sealed record OverviewWorkflowDto(
+    string Workflow, string? Description, IReadOnlyList<OverviewDayDto> Days, DateTimeOffset? LastTs, long Last24h,
+    IReadOnlyList<OverviewTerminalDto> Terminals24h, IReadOnlyList<OverviewTerminalDto> TerminalBaseline,
+    IReadOnlyList<OverviewRuleDto> Rules, JsonObject? Thresholds);
+
+/// <summary>fbmcp-c's <c>GET /overview</c>: every workflow's baseline days, last 24 hours up to <c>At</c>, terminals and rules.</summary>
+internal sealed record OverviewDto(DateTimeOffset At, int BaselineDays, IReadOnlyList<OverviewWorkflowDto> Workflows);
+
 internal sealed record ProblemDto(string? Title, string? Detail, Dictionary<string, string[]>? Errors);
 
-/// <summary>The filters every row endpoint takes (fbmcp-c docs/features/row-queries.md).</summary>
+/// <summary>
+/// The filters every row endpoint takes (fbmcp-c docs/features/row-queries.md). <c>Workflow</c> may list several ids
+/// separated by commas. <c>Rule</c> names a business rule: the calls then read its rule rows instead of match rows.
+/// </summary>
 internal sealed record RowFilter(
     string? Workflow, string? Terminal, string? Archive, string? File, string? Text, string? Attrs,
-    DateTimeOffset From, DateTimeOffset To, string? RunId = null);
+    DateTimeOffset From, DateTimeOffset To, string? RunId = null, string? Rule = null);
