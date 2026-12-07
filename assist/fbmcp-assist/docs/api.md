@@ -93,11 +93,15 @@ run left, and none when it used them all. There is never a second retry.
    A question with several parts gets one tile per part. A tile's `kind` is what it reads; its `chart` (line, area,
    bar, pie, donut, histogram, heatmap, table, number) is how daph draws it, from the user's words ("a line graph").
    Questions about a workflow's business rules ("how long does a card read take", "how many payments failed") use
-   `list_rules`, `rule_totals` and `rule_durations`, and propose `ruleDurations` or `ruleOutcomes` tiles, which name
+   `list_rules`, `rule_totals`, `rule_outcomes` and `rule_durations` (and the row tools with `rule` for the flows
+   themselves), and propose `ruleDurations` or `ruleOutcomes` tiles, which name
    the workflow and the rule.
    A tile can compare or add up several workflows with `workflows` (2 to 20 ids; not with `workflow`), on `total`,
-   `timeline`, `terminals`, `workflows`, `attention`, `runs` and `coverage`. A category, number or rule tile names one
+   `timeline`, `terminals`, `workflows`, `attention` and `runs`. A category, number or rule tile names one
    workflow. A list of one id is sent to fbmcp-c as `workflow` (`ProposeTileFunction.OneWorkflowInSet`). fbmcp-query's
-   tools read one workflow each, so the model reads a set one workflow at a time.
+   data tools take a set as ids separated by commas (`count_matches` with `by=workflow` gives one row each); its rule
+   tools take one workflow.
+   "What needs attention" questions start with `workflow_overview`, which lists the unusual workflows and why, and
+   propose `attention` or `workflows` tiles.
 3. A refused spec goes back to the model with the wrong fields. After `Llm:MaxToolRounds` model calls, the loop stops.
 4. Text from the model streams as `text` events. The answer ends with "Follow-up: ..." lines, which daph shows as buttons.

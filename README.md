@@ -20,3 +20,8 @@ AI access to the fbmcp system.
 | [fbmcp-assist](assist/fbmcp-assist) | The chat of daph's AI mode. A model (local or cloud) reads data through fbmcp-query and proposes dashboard tiles, which fbmcp-c checks. Keeps no data, changes nothing. | fbmcp-c and fbmcp-query |
 
 fbme-mcp, fbmp-mcp and fbmdr-mcp are standalone: each needs only its own library's repo (`fbme`, `fbmp` or `fbmdr`) next to `fbmcp-ai`, not fbmcp-w. fbmcp-w-mcp runs fbmcp-w's own pipeline, so it needs `fbmcp-w` and all three library repos. Each server has its own install guide for AI agents in `docs/agent-install.md`.
+
+## Documentation
+
+- [docs/architecture.md](docs/architecture.md): the inside of fbmcp-ai, with diagrams.
+- [docs/system.md](docs/system.md): where fbmcp-ai sits in the fbmcp system.

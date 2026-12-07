@@ -48,6 +48,11 @@ public class StepTests
             StepFunction.Describe("count_matches", new Dictionary<string, object?> { ["by"] = "terminal,day", ["workflow"] = "errors", ["range"] = "last_30d" }));
         Assert.Equal("Counting rule outcomes, per outcome, atm, payment, last_7d",
             StepFunction.Describe("rule_totals", new Dictionary<string, object?> { ["by"] = "outcome", ["workflow"] = "atm", ["rule"] = "payment", ["range"] = "last_7d" }));
+        Assert.Equal("Checking which workflows look unusual", StepFunction.Describe("workflow_overview", new Dictionary<string, object?>()));
+        Assert.Equal("Reading rule outcomes over time, per terminal, atm, payment",
+            StepFunction.Describe("rule_outcomes", new Dictionary<string, object?> { ["splitBy"] = "terminal", ["workflow"] = "atm", ["rule"] = "payment" }));
+        Assert.Equal("Counting matches, per workflow day, a, b",
+            StepFunction.Describe("count_matches", new Dictionary<string, object?> { ["by"] = "workflow_day", ["workflow"] = "a,b" }));
         Assert.Equal("Running new_tool", StepFunction.Describe("new_tool", new Dictionary<string, object?>()));
     }
 }

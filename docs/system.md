@@ -1,0 +1,73 @@
+<!-- Copyright (c) 2026 Ioannis Brant-Ioannidis -->
+<!-- SPDX-License-Identifier: MIT -->
+
+# The fbmcp system, seen from fbmcp-ai
+
+fbmcp finds events in log files that sit inside archives on many machines, and shows them to people. The whole
+system, with every repository and every flow, is described in daph's
+[system architecture](../../daph/docs/system.md). This page shows where fbmcp-ai fits in it.
+
+## Where fbmcp-ai sits
+
+```mermaid
+flowchart LR
+  subgraph agents["Agent machines"]
+    w["fbmcp-w + libfbme, libfbmp, libfbmdr"]
+  end
+  subgraph server["Server side"]
+    c["fbmcp-c<br/>operator API /api/v1"]
+    pg[("PostgreSQL")]
+    kc["Keycloak"]
+    assist["fbmcp-assist"]
+    query["fbmcp-query"]
+    admin["fbmcp-admin"]
+  end
+  daph["daph (browser)"]
+  mcpc["MCP clients"]
+  llm["Model"]
+  subgraph dev["An AI agent's machine"]
+    local["fbme-mcp, fbmp-mcp,<br/>fbmdr-mcp, fbmcp-w-mcp"]
+    files[("archives, logs, JSON")]
+  end
+
+  w -- "agent + ingest APIs" --> c
+  c --> pg
+  daph -- "/api/v1" --> c
+  daph -- "AI mode: /v1/chat, /v1/settings" --> assist
+  assist -- MCP --> query
+  assist -- "tiles/check" --> c
+  assist --> llm
+  query -- "GET /api/v1" --> c
+  admin -- "/api/v1" --> c
+  admin -- "/v1/settings" --> assist
+  mcpc -- MCP --> query
+  mcpc -- MCP --> admin
+  mcpc -- "MCP stdio" --> local
+  local --> files
+  assist -. "token exchange" .-> kc
+  query -. "token exchange" .-> kc
+  admin -. "token exchange" .-> kc
+  daph -. "sign-in" .-> kc
+  mcpc -. "sign-in (fbmcp-mcp-client)" .-> kc
+```
+
+## What fbmcp-ai relies on
+
+| Part | What fbmcp-ai uses | Pinned by |
+|---|---|---|
+| fbmcp-c | The operator API `/api/v1/` (reads, configs, agents, licenses, sandbox, `tiles/check`) | Contract tests against `fbmcp-c/docs/api/operator.openapi.json` |
+| Keycloak | Sign-in for MCP clients; RFC 8693 token exchange (Keycloak 26.2+); roles of the `fbmcp-c` client | The realm in `fbmcp-docker/keycloak/fbmcp-realm.json` |
+| daph | Calls fbmcp-assist's `/v1/` API | `assist/fbmcp-assist/docs/api.md` |
+| fbme, fbmp, fbmdr | Their C APIs through their own C# bindings, for the local MCP servers | Each server's `--check` |
+| fbmcp-w | Its pipeline, for fbmcp-w-mcp only | fbmcp-w-mcp's tests |
+| fbmcp-docker | Builds and runs the three services beside fbmcp-c | `docker-compose.yml` |
+
+## Boundaries
+
+- fbmcp-ai never talks to agents and never reads the database.
+- fbmcp-c and fbmcp-assist decide what each user may read or change. The services act as the signed-in user, with the
+  same roles (`viewer`, `operator`, `admin`) as in daph.
+- The model only proposes tile specs. daph reads every number from fbmcp-c with the user's own token.
+- The local MCP servers are not part of an installation. They run where the AI agent runs, on its files.
+
+See [architecture.md](architecture.md) for the inside of fbmcp-ai.

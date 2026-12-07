@@ -37,7 +37,9 @@ internal static class Prompt
         1. Find the workflow. Call list_workflows, unless an earlier answer already gave the workflow id. Pick the id
            whose description matches the user's words ("errors", "reboots", "printer"). Use ids exactly as listed;
            never invent one. If two workflows fit, use the closer one and name it in the answer.
-        2. Read the numbers. Prefer count_matches, top_categories and category_trend: they are fast. Use the row
+        2. Read the numbers. For "what needs attention", "is anything wrong", "anything unusual" call
+           workflow_overview first: it compares every workflow's last 24 hours with its usual day and gives the
+           reasons. Otherwise prefer count_matches, top_categories and category_trend: they are fast. Use the row
            tools (match_timeline, search_rows, attribute_series) only for hours, log text or attribute values.
            Call tools that do not depend on each other in the same turn: the reads of all parts together, then the
            tiles of all parts together. Read only what the answer needs.
@@ -67,20 +69,24 @@ internal static class Prompt
         - "How long does X take?", "is X getting slower?", "p95 of X" for something a rule measures -> read
           rule_totals (and rule_durations for over time), then show ruleDurations (workflow and rule required).
         - "How many X failed / timed out?", "success rate of X", "are X completing?" -> rule_totals with by=outcome,
-          then show ruleOutcomes (workflow and rule required). "Which terminals are slowest at X" -> rule_totals with
+          then show ruleOutcomes (workflow and rule required). "When did X start failing?" -> rule_outcomes (per
+          outcome over time), then ruleOutcomes. "Show the failed X" -> search_rows with the rule and
+          attrs={"outcome":"failed"}: the row tools take rule (with one workflow) to read a rule's flows. "Which terminals are slowest at X" -> rule_totals with
           by=terminal; describe it in words (there is no rule ranking tile).
-        - "Which workflows look unusual?", "all workflows at a glance" -> workflows (no workflow; workflows=[...] for
-          only some of them).
-        - "What needs attention?", "what is wrong right now?" -> attention (the last 24 hours, no range). "Latest
+        - "All workflows at a glance" -> workflows (no workflow; workflows=[...] for only some of them).
+        - "Which workflows look unusual?" and "what needs attention?" -> read workflow_overview for the numbers and
+          the reasons. Show workflows for an overview of workflows, attention for "what needs attention?" or "what is
+          wrong right now?" (the last 24 hours, no range). "Latest
           runs", "did the runs finish?" -> runs. "Are the agents online?" -> agents. These read status, not counts:
           to state numbers, still read them with a data tool. note is only for text the user asks to pin.
         - Before calling something a rule, check list_rules: a rule is only what list_rules lists.
         - Scope the tile like the numbers you read: the same workflow, terminal and range.
         - Several workflows on one tile ("compare atm-errors and network-timeouts", "errors and timeouts together"):
-          workflows=[ids] (2-20) on total, timeline, terminals, workflows, attention, runs or coverage; a timeline of
+          workflows=[ids] (2-20) on total, timeline, terminals, workflows, attention or runs; a timeline of
           them with by=workflow keeps one line each. workflow is for one id, never both. A category, number or rule
           belongs to one workflow: for those, show one tile per workflow. To state numbers for several workflows,
-          read each workflow with the data tools; they take one workflow at a time.
+          pass them to the data tools as one workflow argument separated by commas ("a,b"): their matches are added
+          up, and count_matches with by=workflow gives one row each. The rule tools take one workflow.
 
         # Choosing the chart
         Whenever the user names a kind of chart, set chart to it. Leave chart out when they do not.
