@@ -115,7 +115,7 @@ flowchart TB
 
   subgraph query["fbmcp-query (src/Fbmcp.Query)"]
     qprog["Program.cs<br/>MCP server, stateless HTTP"]
-    qtools["Tools/*<br/>Overview, Summary, Row, Rule, System"]
+    qtools["Tools/*<br/>Overview, Report, Summary, Row, Rule, System"]
     qtr["TimeRange.cs"]
     qop["Api/OperatorClient.cs<br/>GET only"]
     qauth["Auth/TokenExchanger +<br/>ExchangedTokenHandler"]
@@ -151,7 +151,8 @@ flowchart TB
 ### fbmcp-query
 
 Read-only MCP tools over fbmcp-c's operator API. Answers are kept small for the model: counts come from summaries,
-lists are capped and say when they were cut. A contract test checks every call against fbmcp-c's
+lists are capped and say when they were cut. `build_report` passes on fbmcp-c's date-range report (`/api/v1/reports`)
+with portal links, and on request the worst day hour by hour. A contract test checks every call against fbmcp-c's
 `docs/api/operator.openapi.json`. See [its architecture](../mcp/fbmcp-query/docs/architecture.md).
 
 ### fbmcp-admin

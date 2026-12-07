@@ -15,7 +15,7 @@ flowchart LR
 ```
 
 - **No data of its own.** fbmcp-query has no database and caches no answers. Every answer is read from fbmcp-c at the time of the question.
-- **No changes to fbmcp-c.** It uses only endpoints daph already uses. fbmcp-c still decides who may read what.
+- **Nothing fbmcp-c does not serve.** It reads the operator API daph reads, plus `/reports`, which exists for report writers like this server. fbmcp-c still decides who may read what.
 - **Read-only.** Every tool is a GET. No tool starts work, changes configs or manages agents.
 - **Stateless.** No MCP sessions, so it can run as several copies behind a load balancer.
 
@@ -43,6 +43,7 @@ flowchart LR
 | `Auth/ExchangedTokenHandler.cs` | Adds the exchanged token to every fbmcp-c call |
 | `Api/OperatorClient.cs`, `Api/OperatorDtos.cs` | The read-only part of fbmcp-c's operator API |
 | `Tools/OverviewTools.cs` | Which workflows look unusual in the last 24 hours, with daph's attention rules |
+| `Tools/ReportTools.cs` | A date-range report from fbmcp-c's `/reports`, whole UTC days, links, and the worst day hour by hour on request |
 | `Tools/SummaryTools.cs` | Pre-counted answers: workflows, counts, categories |
 | `Tools/RowTools.cs` | Answers from the matched rows: timeline, rows, numeric attributes |
 | `Tools/RuleTools.cs` | Business rules: the rules, their outcomes and durations |

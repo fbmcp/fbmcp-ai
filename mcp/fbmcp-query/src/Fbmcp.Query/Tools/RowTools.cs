@@ -200,7 +200,7 @@ internal sealed class RowTools(OperatorClient api, PortalLinks links, TimeProvid
         return copy;
     }
 
-    private static PeakOut? Peak(RowHistogramDto h, IReadOnlyList<long> counts)
+    internal static PeakOut? Peak(RowHistogramDto h, IReadOnlyList<long> counts)
     {
         int best = -1;
         for (int i = 0; i < counts.Count; i++)

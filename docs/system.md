@@ -55,7 +55,7 @@ flowchart LR
 
 | Part | What fbmcp-ai uses | Pinned by |
 |---|---|---|
-| fbmcp-c | The operator API `/api/v1/` (reads, configs, agents, licenses, sandbox, `tiles/check`) | Contract tests against `fbmcp-c/docs/api/operator.openapi.json` |
+| fbmcp-c | The operator API `/api/v1/` (reads, `reports`, configs, agents, licenses, sandbox, `tiles/check`) | Contract tests against `fbmcp-c/docs/api/operator.openapi.json` |
 | Keycloak | Sign-in for MCP clients; RFC 8693 token exchange (Keycloak 26.2+); roles of the `fbmcp-c` client | The realm in `fbmcp-docker/keycloak/fbmcp-realm.json` |
 | daph | Calls fbmcp-assist's `/v1/` API | `assist/fbmcp-assist/docs/api.md` |
 | fbme, fbmp, fbmdr | Their C APIs through their own C# bindings, for the local MCP servers | Each server's `--check` |

@@ -54,8 +54,9 @@ public class OperatorContractTests(ITestOutputHelper output)
         await client.RuleDurationsAsync("w", "payment", "T1", "completed", From, To, 48, ct);
         await client.RuleHistogramAsync("w", "payment", "T1", "failed", From, To, 48, "outcome", 8, ct);
         await client.OverviewAsync(To, "w", ct);
+        await client.ReportAsync("w,v", new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31), "week", 10, ct);
 
-        Assert.Equal(19, handler.Requests.Count);
+        Assert.Equal(20, handler.Requests.Count);
         foreach (HttpRequestMessage request in handler.Requests)
         {
             Assert.Equal(HttpMethod.Get, request.Method);
@@ -78,6 +79,7 @@ public class OperatorContractTests(ITestOutputHelper output)
         "/api/v1/rows/attrs" => "[]",
         "/api/v1/rules/durations" => """{"start":"2026-12-01T00:00:00Z","bucketSeconds":60,"buckets":0,"points":[]}""",
         "/api/v1/overview" => """{"at":"2026-12-01T00:00:00Z","baselineDays":14,"workflows":[]}""",
+        "/api/v1/reports" => "{}",
         "/api/v1/me" => """{"id":"u","name":"viewer","roles":["viewer"]}""",
         _ when path.StartsWith("/api/v1/workflows/", StringComparison.Ordinal) => """{"workflowId":"w","revision":1,"updatedAt":"2026-12-01T00:00:00Z","config":{}}""",
         _ when path.StartsWith("/api/v1/rows/", StringComparison.Ordinal) =>

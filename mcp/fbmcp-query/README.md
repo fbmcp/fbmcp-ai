@@ -18,6 +18,7 @@ ASP.NET Core on .NET 10 with the official C# MCP SDK. Stateless Streamable HTTP 
 | Tool | Answers | fbmcp-c endpoint |
 |---|---|---|
 | `workflow_overview` | Which workflows look unusual in the last 24 hours, and why | `/overview` |
+| `build_report` | A top-down report of whole days: summary, periods, worst period, issues, worst and best terminals, chart data | `/reports` (plus `/rows/histogram`, `/rules/histogram` with `drill`) |
 | `list_workflows` | Which workflow means "errors", "reboots", ...; category names; attention thresholds | `/workflows`, `/workflows/{id}` |
 | `count_matches` | Matches per terminal, day or workflow, or a mix | `/summaries/totals` |
 | `top_categories` | Most frequent symptoms, exceptions, ... | `/categories` |

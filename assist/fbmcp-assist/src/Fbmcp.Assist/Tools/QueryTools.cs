@@ -75,6 +75,7 @@ internal sealed class StepFunction(AIFunction inner, AssistTurn turn) : Delegati
         string what = tool switch
         {
             "workflow_overview" => "Checking which workflows look unusual",
+            "build_report" => "Building a report",
             "list_workflows" => "Looking up the workflows",
             "count_matches" => "Counting matches",
             "top_categories" => "Ranking category values",

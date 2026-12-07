@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 
 namespace Fbmcp.Query.Api;
@@ -93,6 +94,16 @@ internal sealed class OperatorClient(HttpClient http)
     /// <summary>The numbers behind the portal's Overview, counted back from <paramref name="at"/> (fbmcp-c's clock when null).</summary>
     public Task<OverviewDto> OverviewAsync(DateTimeOffset? at, string? workflow, CancellationToken ct) =>
         GetAsync(Url("/api/v1/overview", ("at", at is { } a ? Time(a) : null), ("workflow", workflow)), Json.OverviewDto, ct);
+
+    /// <summary>
+    /// A date-range report (fbmcp-c docs/features/reports.md). Passed through as JSON: the report's shape belongs to
+    /// fbmcp-c, and this server only adds the range and links around it.
+    /// </summary>
+    public Task<JsonObject> ReportAsync(
+        string workflow, DateOnly from, DateOnly to, DateOnly? compareFrom, DateOnly? compareTo, string? granularity, int top, CancellationToken ct) =>
+        GetAsync(Url("/api/v1/reports",
+            ("workflow", workflow), ("from", Day(from)), ("to", Day(to)), ("compareFrom", compareFrom is { } cf ? Day(cf) : null),
+            ("compareTo", compareTo is { } cto ? Day(cto) : null), ("granularity", granularity), ("top", Num(top))), Json.JsonObject, ct);
 
     public Task<PageOf<RowDto>> RowsAsync(RowFilter f, int pageSize, CancellationToken ct) =>
         GetAsync(Url("/api/v1/rows", [.. Filter(f), ("page", "1"), ("pageSize", Num(pageSize))]), Json.PageOfRowDto, ct);
@@ -204,6 +215,8 @@ internal sealed class OperatorClient(HttpClient http)
     }
 
     private static string Time(DateTimeOffset t) => TimeRange.Iso(t);
+
+    private static string Day(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private static string Num(int n) => n.ToString(CultureInfo.InvariantCulture);
 }

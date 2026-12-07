@@ -26,6 +26,38 @@ The numbers in brackets are the defaults; a workflow's own `thresholds` override
 | `workflow` | Only this workflow. Empty: every workflow |
 | `at` | The end of the 24 hours. Empty: now, or, when the newest data is more than an hour old, the second after it (`countedBackFromNewestData` is then true), like the portal |
 
+## Reports
+
+### `build_report`
+
+A top-down report of whole UTC days, built by fbmcp-c from pre-counted tables (`GET /api/v1/reports`, see fbmcp-c's
+`docs/features/reports.md`). Use it for "a report of last month", "weekly report", "how did November go". Code:
+`src/Fbmcp.Query/Tools/ReportTools.cs`.
+
+| Argument | Meaning |
+|---|---|
+| `workflow` | Required. One id, or several separated by commas |
+| `range`, `from`, `to` | As in the other tools, then widened to whole UTC days. A date alone in `to` includes that day. A relative `range` ends yesterday, because today is not over (unless it is only `today`) |
+| `compareFrom`, `compareTo` | Days to compare with (`yyyy-MM-dd`, both included), both or neither. Default: as many days right before the range |
+| `granularity` | `auto` (default), `day`, `week` or `month` |
+| `top` | Terminals and category values per list, 1-50, default 10 |
+| `drill` | Also chart the worst day hour by hour. Default false |
+
+The answer has these fields:
+
+- `range`: the whole days used.
+- `report`: fbmcp-c's report, passed through unchanged. It holds the summary, coverage, periods, drill-down, issues, top categories, terminals, charts with facts, and notes.
+- `links`: daph's Explore for the range, the worst period and the worst day.
+- `note`: how to write the report top-down without working out numbers of its own. It also says when the range was ended at yesterday, or when its last day is today and not over yet.
+
+With `drill`:
+
+- The tool picks the worst single day. That is the worst period when it is one day, or else the worst day inside it.
+- It reads that day hour by hour from the row store:
+  - matched lines per terminal (`/rows/histogram`, 24 buckets, top 8 terminals);
+  - the outcomes per hour of each rule the report flagged (`/rules/histogram`, at most 5 rules).
+- These calls are slower than the report itself.
+
 ## Pre-counted (summaries and categories)
 
 ### `list_workflows`
