@@ -471,7 +471,7 @@
   {
    "id": "categories-over-time",
    "kind": "stacked",
-   "title": "Top category values per week",
+   "title": "Top symptom values per week",
    "unit": "matches",
    "x": [
     "2026-11-16 to 2026-11-22",
