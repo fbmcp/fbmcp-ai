@@ -15,7 +15,7 @@ namespace Fbmcp.Admin.Tests;
 
 public class WorkflowToolTests
 {
-    private static JsonElement Config(string json) => JsonDocument.Parse(json).RootElement.Clone();
+    private static JsonElement Config(string json) => JsonElement.Parse(json);
 
     [Fact]
     public async Task Saving_a_config_sends_the_etag_so_it_lands_only_on_that_revision()
