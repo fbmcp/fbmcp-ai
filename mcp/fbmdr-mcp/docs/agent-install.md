@@ -81,7 +81,7 @@ FBMDR_LICENSE_FILE=/path/to/fbmdr.lic ~/.local/share/fbmdr-mcp/fbmdr-mcp --check
 Expected, with exit code 0 (the reporters and features depend on the build):
 
 ```text
-fbmdr-mcp 2.0.1, fbmdr <version>
+fbmdr-mcp 3.0.0, fbmdr <version>
 features: neon,curl,sqlite,xlsx
 license: Valid (usable), customer <name>
 reporters: csv, http, json, null, sqlite, xlsx
