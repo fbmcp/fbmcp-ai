@@ -74,7 +74,7 @@ builder.Services.AddAuthorization();
 
 builder.Services.AddMcpServer(options =>
     {
-        options.ServerInfo = new() { Name = "fbmcp-query", Title = "fbmcp query", Version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "3.0.0" };
+        options.ServerInfo = new() { Name = "fbmcp-query", Title = "fbmcp query", Version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "4.0.0" };
         options.ServerInstructions =
             "Answers questions about what fbmcp found in terminal log archives, from fbmcp-c's data. For 'is anything " +
             "wrong' or 'what needs attention', start with workflow_overview. Otherwise start with " +

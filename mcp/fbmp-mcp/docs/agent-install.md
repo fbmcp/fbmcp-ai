@@ -70,7 +70,7 @@ dotnet publish src/Fbmcp.FbmpMcp -c Release -o ~/.local/share/fbmp-mcp
 ~/.local/share/fbmp-mcp/fbmp-mcp --version
 ```
 
-Expected: `fbmp-mcp 3.0.0, fbmp <version>`. On Windows the program is `fbmp-mcp.exe`.
+Expected: `fbmp-mcp 4.0.0, fbmp <version>`. On Windows the program is `fbmp-mcp.exe`.
 
 ## Step 4: Set up the license
 
@@ -89,7 +89,7 @@ FBMP_LICENSE_FILE=/path/to/fbmp.lic ~/.local/share/fbmp-mcp/fbmp-mcp --check --r
 Expected, with exit code 0:
 
 ```text
-fbmp-mcp 3.0.0, fbmp <version>
+fbmp-mcp 4.0.0, fbmp <version>
 license: Valid (usable), customer <name>
 roots: /path/to/logs
 parse: ok

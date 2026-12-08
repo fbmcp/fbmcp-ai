@@ -85,7 +85,7 @@ builder.Services.AddAuthorization(options =>
 
 builder.Services.AddMcpServer(options =>
     {
-        options.ServerInfo = new() { Name = "fbmcp-admin", Title = "fbmcp admin", Version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "3.0.0" };
+        options.ServerInfo = new() { Name = "fbmcp-admin", Title = "fbmcp admin", Version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "4.0.0" };
         options.ServerInstructions =
             "Configures the fbmcp portal (daph) as the signed-in user: workflow configs and their business rules, " +
             "the Overview's attention thresholds per workflow, agents and their credentials, licenses, and daph's AI " +
