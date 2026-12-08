@@ -93,16 +93,18 @@ that turns the caller's token into one for the next service, and typed HTTP clie
 flowchart TB
   subgraph assist["fbmcp-assist (src/Fbmcp.Assist)"]
     aprog["Program.cs<br/>JWT (aud fbmcp-assist), CORS for daph"]
+    arate["ChatRateLimit.cs<br/>turns per user per minute"]
     achat["Chat/ChatEndpoints.cs<br/>GET /v1/info, POST /v1/chat"]
     aturn["Chat/AssistTurn.cs<br/>SSE: step, text, tile, error, done"]
     aprompt["Chat/Prompt.cs<br/>fixed system prompt + per-request part"]
     aset["Llm/SettingsEndpoints.cs<br/>GET/PUT/DELETE /v1/settings,<br/>POST /test, /models"]
-    asettings["Llm/ModelSettings.cs<br/>data/model-settings.json"]
+    asettings["Llm/ModelSettings.cs<br/>data/model-settings.json,<br/>allowed model hosts"]
     aclient["Llm/ModelClient.cs<br/>Microsoft.Extensions.AI;<br/>OpenAI-compatible or Anthropic SDK"]
     aqt["Tools/QueryTools.cs<br/>MCP client to fbmcp-query, one per answer"]
     atile["Tools/TileTool.cs + TileSchema.cs<br/>propose_tile → tiles/check"]
     atok["Auth/TokenExchanger.cs"]
     aprog --> achat --> aturn
+    achat --> arate
     achat --> aprompt
     achat --> aclient
     achat --> aqt
@@ -124,12 +126,13 @@ flowchart TB
   end
 
   subgraph admin["fbmcp-admin (src/Fbmcp.Admin)"]
-    dprog["Program.cs<br/>MCP server, stateless HTTP"]
+    dprog["Program.cs<br/>MCP server, stateless HTTP,<br/>scope fbmcp-admin"]
+    droles["AdminRoles.cs<br/>operators and admins only"]
     dtools["Tools/*<br/>Workflow, Agent, License, AiMode, System"]
     dop["Api/OperatorClient.cs<br/>/api/v1"]
     das["Api/AssistClient.cs<br/>/v1/settings"]
     dauth["Auth/TokenExchanger +<br/>ExchangedTokenHandler"]
-    dprog --> dtools
+    dprog --> droles --> dtools
     dtools --> dop --> dauth
     dtools --> das --> dauth
   end

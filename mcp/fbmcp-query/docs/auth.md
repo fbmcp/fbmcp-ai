@@ -42,6 +42,5 @@ They are defined in `fbmcp-docker/keycloak/fbmcp-realm.json`. Standard token exc
 ## For a real installation
 
 - Replace the `fbmcp-mcp` secret (`fbmcp-mcp-dev-secret-change-me`) in Keycloak and in `Keycloak:ClientSecret`.
-- Turn off `directAccessGrantsEnabled` on `fbmcp-mcp-client`. The demo realm enables it so tests can get a token with a password.
 - Serve fbmcp-query over HTTPS and set `Mcp:PublicUrl` to its public URL.
 - Keep `Keycloak:RequireHttpsMetadata` true (the default outside Development).

@@ -86,6 +86,20 @@ public sealed class SettingsTests : IDisposable
     }
 
     [Fact]
+    public async Task Only_listed_model_hosts_are_accepted()
+    {
+        using HttpClient admin = f.Admin();
+        // An internal service: an admin could otherwise point the assistant (and its key) at it.
+        using HttpResponseMessage r = await admin.PutAsJsonAsync("/v1/settings", new { baseUrl = "http://fbmcp-c:5080/v1" });
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        Assert.Contains("fbmcp-c", (await Json(r))["errors"]!["baseUrl"]![0]!.GetValue<string>());
+        Assert.False(File.Exists(f.SettingsFile));
+
+        using HttpResponseMessage known = await admin.PutAsJsonAsync("/v1/settings", new { baseUrl = "https://api.openai.com/v1" });
+        Assert.Equal(HttpStatusCode.OK, known.StatusCode);
+    }
+
+    [Fact]
     public async Task The_saved_key_is_not_sent_to_a_new_address()
     {
         using HttpClient admin = f.Admin();

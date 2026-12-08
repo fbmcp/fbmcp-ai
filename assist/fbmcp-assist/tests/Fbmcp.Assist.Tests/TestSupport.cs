@@ -126,6 +126,7 @@ public sealed class AssistFactory : WebApplicationFactory<Program>
         builder.UseSetting("Keycloak:ClientSecret", "test-secret");
         builder.UseSetting("Keycloak:RequireHttpsMetadata", "false");
         builder.UseSetting("Llm:Provider", "openai");
+        builder.UseSetting("Llm:AllowedHosts", "llm.test, opencode.ai, elsewhere.example");
         if (Configured)
         {
             builder.UseSetting("Llm:BaseUrl", "http://llm.test/v1");

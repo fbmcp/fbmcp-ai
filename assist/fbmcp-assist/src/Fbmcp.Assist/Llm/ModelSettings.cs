@@ -46,6 +46,18 @@ internal sealed partial class ModelSettings : IDisposable
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
     private readonly LlmOptions configured;
+
+    /// <summary>True when an admin may point the model at <paramref name="url"/> (<see cref="LlmOptions.AllowedHosts"/>).</summary>
+    private bool HostAllowed(Uri url)
+    {
+        IEnumerable<string> allowed = configured.AllowedHosts.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Concat(["api.openai.com", "api.anthropic.com"]);
+        if (configured.BaseUrl is { } startup)
+        {
+            allowed = allowed.Append(startup.Host);
+        }
+        return allowed.Contains(url.Host, StringComparer.OrdinalIgnoreCase);
+    }
     private readonly string file;
     private readonly IHttpClientFactory http;
     private readonly ILogger<ModelSettings> log;
@@ -288,7 +300,14 @@ internal sealed partial class ModelSettings : IDisposable
             }
             else if (Uri.TryCreate(text, UriKind.Absolute, out Uri? u) && u.Scheme is "http" or "https")
             {
-                baseUrl = u;
+                if (HostAllowed(u))
+                {
+                    baseUrl = u;
+                }
+                else
+                {
+                    errors["baseUrl"] = [$"the host {u.Host} is not allowed; the server's operator lists model hosts in LLM_ALLOWED_HOSTS"];
+                }
             }
             else
             {

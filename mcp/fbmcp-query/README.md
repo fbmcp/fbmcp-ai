@@ -52,7 +52,7 @@ dotnet run --project src/Fbmcp.Query     # http://localhost:5090/mcp
 ```
 
 - `dotnet run` needs the fbmcp stack running (fbmcp-c on `:5080`, Keycloak on `:8080`), for example from [fbmcp-docker](../../../fbmcp-docker).
-- Put the client secret in `src/Fbmcp.Query/appsettings.Local.json` (not committed): `{"Keycloak":{"ClientSecret":"..."}}`. The demo realm's secret is `fbmcp-mcp-dev-secret-change-me`.
+- Put the client secret in `src/Fbmcp.Query/appsettings.Local.json` (not committed): `{"Keycloak":{"ClientSecret":"..."}}`. It is `FBMCP_MCP_CLIENT_SECRET` in fbmcp-docker's `.env`.
 - The contract test checks every call against `fbmcp-c/docs/api/operator.openapi.json` in the sibling repository (or in `$FBMCP_SRC`).
 - In Docker, fbmcp-docker runs it as the `fbmcp-query` service on port 5090.
 
@@ -73,7 +73,7 @@ dotnet run --project src/Fbmcp.Query     # http://localhost:5090/mcp
 1. Add the server as a remote (HTTP) MCP server: `http://localhost:5090/mcp`.
 2. The client gets a 401 that points to `/.well-known/oauth-protected-resource/mcp`, which names Keycloak as the authorization server.
 3. Sign in with the public client **`fbmcp-mcp-client`** (authorization code with PKCE, loopback redirect). The realm has no dynamic client registration, so the client must let you set a client id.
-4. Any user with the `viewer` role in fbmcp-c can ask questions. The demo users are `viewer`, `operator` and `admin` (password = user name).
+4. Any user with the `viewer` role in fbmcp-c can ask questions.
 
 ## Documentation
 

@@ -69,6 +69,13 @@ internal sealed class KeycloakOptions
 /// <summary>The model: which API it speaks, where it runs and its name.</summary>
 internal sealed class LlmOptions
 {
+    /// <summary>
+    /// The model server hosts an admin may choose in daph (comma-separated). The host of the configured
+    /// <c>Llm:BaseUrl</c>, api.openai.com and api.anthropic.com are always allowed. Anything else is refused, so the
+    /// setting cannot point fbmcp-assist at the stack's own services or a cloud metadata address.
+    /// </summary>
+    public string AllowedHosts { get; set; } = "";
+
     public const string Section = "Llm";
 
     /// <summary>

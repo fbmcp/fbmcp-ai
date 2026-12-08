@@ -222,3 +222,22 @@ public class TokenExchangerTests
         Assert.DoesNotContain("fbmcp-assist", body, StringComparison.Ordinal);
     }
 }
+
+public class AdminRolesTests
+{
+    private static System.Security.Claims.ClaimsPrincipal User(string resourceAccess) =>
+        new(new System.Security.Claims.ClaimsIdentity([new System.Security.Claims.Claim("resource_access", resourceAccess)], "test"));
+
+    [Theory]
+    [InlineData("""{"fbmcp-c":{"roles":["operator","viewer"]}}""", true)]
+    [InlineData("""{"fbmcp-c":{"roles":["admin"]}}""", true)]
+    [InlineData("""{"fbmcp-c":{"roles":["viewer"]}}""", false)]
+    [InlineData("""{"other":{"roles":["admin"]}}""", false)]
+    [InlineData("not json", false)]
+    public void Only_operators_and_admins_may_use_the_server(string resourceAccess, bool allowed) =>
+        Assert.Equal(allowed, Fbmcp.Admin.AdminRoles.Allowed(User(resourceAccess)));
+
+    [Fact]
+    public void A_token_without_roles_is_refused() =>
+        Assert.False(Fbmcp.Admin.AdminRoles.Allowed(new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity())));
+}

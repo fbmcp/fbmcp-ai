@@ -46,7 +46,7 @@ internal static partial class ChatEndpoints
                 : TypedResults.Ok(new InfoDto(false, "", "", false, o.MaxToolRounds, ""));
         }).RequireAuthorization().RequireCors(Cors.Portal);
 
-        app.MapPost("/v1/chat", ChatAsync).RequireAuthorization().RequireCors(Cors.Portal);
+        app.MapPost("/v1/chat", ChatAsync).RequireAuthorization().RequireCors(Cors.Portal).RequireRateLimiting(ChatRateLimit.Policy);
     }
 
     /// <summary>Checks the request; null when it is good.</summary>

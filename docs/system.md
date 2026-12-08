@@ -66,7 +66,10 @@ flowchart LR
 
 - fbmcp-ai never talks to agents and never reads the database.
 - fbmcp-c and fbmcp-assist decide what each user may read or change. The services act as the signed-in user, with the
-  same roles (`viewer`, `operator`, `admin`) as in daph.
+  same roles (`viewer`, `operator`, `admin`) as in daph. fbmcp-admin also turns viewers away at the door, and takes
+  only tokens of MCP clients that asked for its optional scope `fbmcp-admin`.
+- fbmcp-assist sends questions only to model hosts the operator listed (`Llm:AllowedHosts`, plus OpenAI, Anthropic and
+  the configured `Llm:BaseUrl`), and limits each user to `RateLimit:ChatPerMinute` turns a minute.
 - The model only proposes tile specs. daph reads every number from fbmcp-c with the user's own token.
 - The local MCP servers are not part of an installation. They run where the AI agent runs, on its files.
 

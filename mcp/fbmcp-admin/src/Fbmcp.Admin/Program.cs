@@ -72,11 +72,16 @@ builder.Services.AddAuthentication(options =>
         {
             Resource = mcp.PublicUrl.AbsoluteUri,
             AuthorizationServers = { keycloak.Authority },
-            ScopesSupported = ["openid"],
+            // fbmcp-admin is an optional scope of the MCP client: only a client that asks for it gets a token for
+            // this server, with the user's fbmcp-c roles in it.
+            ScopesSupported = ["openid", "fbmcp-admin"],
             ResourceName = "fbmcp admin",
         };
     });
-builder.Services.AddAuthorization();
+// Only operators and admins configure the portal. fbmcp-c and fbmcp-assist check each change again; this stops a
+// viewer's token at the door (Keycloak puts fbmcp-c's client roles in resource_access.fbmcp-c.roles).
+builder.Services.AddAuthorization(options =>
+    options.AddPolicy(AdminRoles.Policy, policy => policy.RequireAssertion(ctx => AdminRoles.Allowed(ctx.User))));
 
 builder.Services.AddMcpServer(options =>
     {
@@ -103,7 +108,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
-app.MapMcp(mcp.PublicUrl.AbsolutePath).RequireAuthorization();
+app.MapMcp(mcp.PublicUrl.AbsolutePath).RequireAuthorization(AdminRoles.Policy);
 
 await app.RunAsync().ConfigureAwait(false);
 

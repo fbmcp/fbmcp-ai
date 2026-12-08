@@ -14,7 +14,7 @@ ASP.NET Core on .NET 10 with the official C# MCP SDK. Stateless Streamable HTTP 
 
 ## What it does and does not do
 
-- It acts as the signed-in user. It keeps nothing and checks no roles itself: fbmcp-c and fbmcp-assist check the user's roles on every call, exactly as they do for daph.
+- It acts as the signed-in user and keeps nothing. It lets in only users with the fbmcp-c role operator or admin (the token's `resource_access.fbmcp-c.roles`); viewers get 403. fbmcp-c and fbmcp-assist still check the user's roles on every call, exactly as they do for daph.
 - It changes the same things daph's Settings pages change, through the same APIs. So a change made here shows in daph, with the same revisions and audit.
 - It does not change dashboards, start runs, or read matched rows. For questions about the data, use [fbmcp-query](../fbmcp-query).
 - The tools that change something say so in their MCP annotations (`readOnlyHint: false`), and the ones that cannot be undone or that cut something off are marked destructive. The server's instructions ask the assistant to confirm those with the user first.
@@ -47,7 +47,7 @@ An API key given to `set_ai_model` passes through the MCP client and its model b
 
 As [fbmcp-query](../fbmcp-query/docs/auth.md), with its own Keycloak client:
 
-- MCP clients sign in with the public client `fbmcp-mcp-client`; an audience mapper adds `fbmcp-admin`.
+- MCP clients sign in with the public client `fbmcp-mcp-client` and ask for the optional scope `fbmcp-admin` (advertised in the protected resource metadata). Only that scope adds the audience `fbmcp-admin` and the user's fbmcp-c roles; `fbmcp-docker/keycloak/sync-realm.sh` creates it.
 - fbmcp-admin accepts only tokens for audience `fbmcp-admin`, and never forwards them. It exchanges each one at Keycloak (RFC 8693) for one token for audiences `fbmcp-c` and `fbmcp-assist`: the same user with the same fbmcp-c roles.
 - The `fbmcp-admin` client is confidential, with `standard.token.exchange.enabled` and audience mappers for `fbmcp-c` and `fbmcp-assist`. It is in `fbmcp-docker/keycloak/fbmcp-realm.json`.
 

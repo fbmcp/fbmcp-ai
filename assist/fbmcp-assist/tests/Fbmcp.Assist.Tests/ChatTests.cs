@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
+using Microsoft.AspNetCore.Hosting;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
@@ -148,6 +149,21 @@ public class ChatTests
         using HttpResponseMessage r = await c.PostAsJsonAsync("/v1/chat", new { messages = new[] { new { role = "assistant", content = "x" } } });
         Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
         Assert.Contains("the last message is the user's", await r.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Each_user_may_send_only_so_many_turns_a_minute()
+    {
+        using var f = new AssistFactory();
+        using var limited = f.WithWebHostBuilder(b => b.UseSetting("RateLimit:ChatPerMinute", "2"));
+        using HttpClient c = limited.CreateClient();
+        c.DefaultRequestHeaders.Authorization = f.SignedIn().DefaultRequestHeaders.Authorization;
+        var bad = new { messages = new[] { new { role = "assistant", content = "x" } } };
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsJsonAsync("/v1/chat", bad)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsJsonAsync("/v1/chat", bad)).StatusCode);
+        using HttpResponseMessage third = await c.PostAsJsonAsync("/v1/chat", bad);
+        Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
+        Assert.True(third.Headers.Contains("Retry-After"));
     }
 
     [Fact]

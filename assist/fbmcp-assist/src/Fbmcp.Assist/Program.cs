@@ -57,12 +57,14 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 });
 builder.Services.AddAuthorization(o => o.AddPolicy(Admin.Policy, p => p.RequireAssertion(ctx => Admin.Is(ctx.User, keycloak))));
 Cors.Add(builder.Services, builder.Configuration);
+ChatRateLimit.Add(builder.Services, builder.Configuration);
 
 WebApplication app = builder.Build();
 
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 ChatEndpoints.Map(app);

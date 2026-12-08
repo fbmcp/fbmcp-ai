@@ -12,7 +12,7 @@ Follow the steps in order. Each step has a check. Do not go to the next step unt
 
 ## Rules for agents
 
-- **Never type a user's password.** The user signs in themselves in the browser window the MCP client opens. You may use the demo users (step 3) only on the local demo stack, and only to check that the server works.
+- **Never type a user's password.** The user signs in themselves in the browser window the MCP client opens.
 - **Do not change** `fbmcp-docker/keycloak/fbmcp-realm.json`, the client secret, or Keycloak settings unless the user asks. Ask before turning on dynamic client registration; it lets any local program create clients in the realm.
 - **Do not commit** `appsettings.Local.json` or any file with a secret.
 - **Restarting Keycloak signs everyone out** of daph and the MCP server. Tell the user before you restart it.
@@ -56,10 +56,10 @@ cd <parent>/fbmcp-docker && docker compose up -d --build keycloak fbmcp-query
 1. Create `src/Fbmcp.Query/appsettings.Local.json` (it is git-ignored):
 
    ```json
-   { "Keycloak": { "ClientSecret": "fbmcp-mcp-dev-secret-change-me" } }
+   { "Keycloak": { "ClientSecret": "<the fbmcp-mcp client's secret>" } }
    ```
 
-   That secret is the demo realm's. For any other installation, ask the user for the `fbmcp-mcp` client's secret.
+   Ask the user for the `fbmcp-mcp` client's secret (`FBMCP_MCP_CLIENT_SECRET` in fbmcp-docker's `.env`). Never guess it.
 2. Start it from `fbmcp-ai/mcp/fbmcp-query`:
 
    ```bash
@@ -94,14 +94,10 @@ Expected: `{"status":"ok"}`.
 
    Expected: `"authorization_servers":["http://localhost:8080/realms/fbmcp"]`.
 
-3. Local demo stack only: list the tools as the demo user `viewer`. This uses the password grant, which the demo realm allows for `fbmcp-mcp-client`.
+3. Ask the user to connect the MCP client and sign in, in the browser window it opens, then call `whoami`. No client
+   accepts a password grant for fbmcp-query, so there is no curl shortcut.
 
-   ```bash
-   TOKEN=$(curl -s http://localhost:8080/realms/fbmcp/protocol/openid-connect/token -d grant_type=password -d client_id=fbmcp-mcp-client -d username=viewer -d password=viewer | python3 -c "import sys,json;print(json.load(sys.stdin)['access_token'])")
-   curl -s http://localhost:5090/mcp -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -H "MCP-Protocol-Version: 2025-11-25" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
-   ```
-
-   Expected: a `data:` line listing 13 tools, from `list_workflows` to `whoami`.
+   Expected: `whoami` names the user and their roles; the client lists 13 tools, from `list_workflows` to `whoami`.
 
 ## Step 4: Register the server in the MCP client
 
@@ -153,7 +149,7 @@ If the client has no way to set a client id, stop and tell the user. It would ne
 
 ## Step 5: The user signs in
 
-The first time the client uses the server, it opens a Keycloak sign-in page in the browser. **The user signs in, not you.** On the demo stack the users are `viewer`, `operator` and `admin` (password = user name). Any user needs the `viewer` role in fbmcp-c.
+The first time the client uses the server, it opens a Keycloak sign-in page in the browser. **The user signs in, not you.** Any user needs the `viewer` role in fbmcp-c.
 
 In Claude Code, the user can start the sign-in with `/mcp`, then choose `fbmcp-query` and authenticate.
 
@@ -163,7 +159,7 @@ In Claude Code, the user can start the sign-in with `/mcp`, then choose `fbmcp-q
 
 Ask: "Which workflows are there?" (`list_workflows`), then "Errors per terminal last week" (`count_matches`).
 
-On the demo data, last week is empty: the stored events are from 2025-04-29 to 2025-05-15. The answer says so in `storedData`. Ask about that period to see counts.
+If last week has no data, the answer says which dates are stored in `storedData`. Ask about that period to see counts.
 
 ## Troubleshooting
 
