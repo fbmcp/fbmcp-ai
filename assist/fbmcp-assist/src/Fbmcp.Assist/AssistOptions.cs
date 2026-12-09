@@ -103,10 +103,10 @@ internal sealed class LlmOptions
     public int MaxToolRounds { get; set; } = 6;
 
     /// <summary>The most tokens in one model answer.</summary>
-    public int MaxOutputTokens { get; set; } = 4096;
+    public int MaxOutputTokens { get; set; } = 12000;
 
     /// <summary>How long one answer may take, all rounds included.</summary>
-    public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(3);
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(10);
 
     /// <summary>
     /// Where the model settings an admin changes in daph are kept, relative to the content root. They win over

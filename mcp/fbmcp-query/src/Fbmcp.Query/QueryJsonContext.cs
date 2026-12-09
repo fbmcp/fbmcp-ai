@@ -29,6 +29,7 @@ namespace Fbmcp.Query;
 [JsonSerializable(typeof(PageOf<RunDto>))]
 [JsonSerializable(typeof(PageOf<CategoryTotalDto>))]
 [JsonSerializable(typeof(PageOf<MeasureTotalDto>))]
+[JsonSerializable(typeof(JoinDto))]
 [JsonSerializable(typeof(RunDetailDto))]
 [JsonSerializable(typeof(List<AgentDto>))]
 [JsonSerializable(typeof(MeDto))]

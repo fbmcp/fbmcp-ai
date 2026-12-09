@@ -276,6 +276,36 @@ public class ChatTests
         Assert.Equal(expected, ChatEndpoints.HasAnswer(text));
 
     [Fact]
+    public async Task The_call_after_the_last_round_gets_no_tools_so_it_must_write()
+    {
+        using var f = new AssistFactory();
+        for (int i = 0; i < 6; i++)
+        {
+            string id = "c" + i;
+            f.Model.Script.Enqueue(_ => [ScriptedModel.Call(id, "count_matches", new() { ["workflow"] = "errors", ["by"] = "terminal", ["range"] = "last_7d" })]);
+        }
+        f.Model.Script.Enqueue(_ => [ScriptedModel.Say("**Done.** Here is the finding.")]);
+
+        await Ask(f, Question);
+
+        Assert.Equal(7, f.Model.ToolCounts.Count);
+        Assert.All(f.Model.ToolCounts.Take(6), n => Assert.True(n > 0));
+        Assert.Equal(0, f.Model.ToolCounts[6]);
+    }
+
+    [Fact]
+    public async Task An_answer_cut_off_by_the_output_limit_says_so()
+    {
+        using var f = new AssistFactory();
+        f.Model.Script.Enqueue(_ => [new(ChatRole.Assistant, [new TextReasoningContent("thinking")]) { FinishReason = ChatFinishReason.Length }]);
+        f.Model.Script.Enqueue(_ => [new(ChatRole.Assistant, [new TextReasoningContent("thinking")]) { FinishReason = ChatFinishReason.Length }]);
+
+        var events = await Ask(f, Question);
+
+        Assert.Contains(events, e => e.Event == "error" && e.Data.Contains("ran out of output tokens"));
+    }
+
+    [Fact]
     public async Task A_retry_gets_only_the_model_calls_the_first_run_left()
     {
         // MaxToolRounds is 6, so an answer makes at most 7 model calls: 6 rounds of tools and a last one that must

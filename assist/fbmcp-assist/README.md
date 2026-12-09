@@ -30,7 +30,7 @@ ASP.NET Core on .NET 10 with [Microsoft.Extensions.AI](https://learn.microsoft.c
 
 - The model must support tool calls. For `llama-server`, start it with `--jinja`. Small models (under 7B) often fail at multi-step tool use.
 - The model needs a context of 16k tokens or more: the tool list alone is longer than 4k. Ollama and LM Studio start with 4k unless told otherwise (see fbmcp-docker's README).
-- `Llm:MaxOutputTokens` (default 4096; 1024 in fbmcp-docker) caps one answer, which also stops a small model that starts repeating itself.
+- `Llm:MaxOutputTokens` (default 12000) caps one answer, which also stops a small model that starts repeating itself.
 - `Llm:Cloud` says whether questions leave the installation. daph shows it. When it is empty, it is true for `anthropic` and for `openai` without `BaseUrl`.
 - **AI mode is off until a model is set up**: for `openai`, `Model` and either `BaseUrl` or `ApiKey`; for `anthropic`, `ApiKey` or `ANTHROPIC_API_KEY`. While it is off, `GET /v1/info` says `"enabled": false`, daph shows no chat, and `/v1/chat` answers 409.
 - **Admins can switch AI mode off** in daph (`DELETE /v1/settings`). It stops running answers, closes the connections to the model's server, wipes the saved address, model and API key (the file's old bytes are overwritten), and stays off after a restart. From then on the `Llm` settings and `ANTHROPIC_API_KEY` are ignored: an admin switches AI mode on again by saving a model and key.

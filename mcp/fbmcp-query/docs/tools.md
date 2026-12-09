@@ -99,6 +99,15 @@ Each value has `n`, `invalid` (values that are not numbers), `mean`, `min`, `med
 - **Every value.** Every value is kept: page with `page` and `max`, sort with `sort` (`n`, `mean`, `min`, `max`, `sum`, `value`) and `ascending`, or `search`.
 - **Personal fields** are refused.
 
+### `compare_subjects`
+
+Workflows that share a subject field (`dataset.subject.field`, for example `student_id`) side by side, one row per subject (fbmcp-c `POST /api/v1/measures/join`, docs/features/measures.md). `columns` is a JSON array of 1-8 columns, each `{"name","workflow","kind","field"}`: `kind` is `mean`, `sum`, `min` or `max` of a measure, `count` (rows, no `field`) or `dimension` (the value the subject has most often).
+
+- **Compare with a group.** `groupBy` names a dimension column (for example `school`). The answer then has `groups`, one per value, and `overall` for every subject; each holds `subjects` and, per numeric column, `n`, `mean`, `median`, `min` and `max` of the subjects' values. "How does student X compare with their school, their classroom and all schools?" is one call with `subject=X` for X's own row, then `groupBy=school` and again `groupBy=classroom`. Groups always cover every subject. `top` (1-100, with `groupBy` and a numeric `sort`) adds `cohort`: how many of the first `top` subjects of the sort have each `groupBy` value, to set against `groups`. `groupBy2` names a second dimension column: the answer then also has `cells`, one per pair of values (`value`, `value2`), each with `subjects` and the same stats, for "average grade by study time and by mother's education".
+- **One subject.** `subject` keeps the subjects whose id contains the text (case ignored); `total` counts them.
+- **Range, sort, paging.** `range`, `from` and `to` work as in `measure_stats` (none: every row). `sort` is `subject` or a column name; `max` 1-100 (default 10) and `page`.
+- **Personal fields** are refused.
+
 ## From rows
 
 Every row tool takes `rule` (with exactly one `workflow`): it then reads that rule's flows instead of matched lines. A flow row has `outcome`, `duration_ms` and the steps' attributes, so `search_rows` with `rule=payment` and `attrs={"outcome":"failed"}` lists the failed payments, and `attribute_series` with `attr=duration_ms` charts their durations at any bucket width.

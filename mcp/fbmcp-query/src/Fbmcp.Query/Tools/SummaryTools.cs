@@ -40,6 +40,11 @@ internal sealed record MeasureStatsOut(
     string Workflow, string Measure, string Dimension, RangeOut? Range, IReadOnlyList<MeasureOut> Values, int Page, int TotalValues,
     string? Link, string Note);
 
+internal sealed record CompareOut(
+    string SubjectField, IReadOnlyList<JoinColumnDto> Columns, IReadOnlyList<JoinRowDto> Items, int Page, int Total, long Matched,
+    IReadOnlyList<JoinGroupDto>? Groups, JoinGroupDto? Overall, IReadOnlyList<JoinWorkflowDto> Workflows, RangeOut? Range, string Note,
+    IReadOnlyList<JoinCellDto>? Cells = null, JoinCohortDto? Cohort = null);
+
 internal sealed record CategoryTrendOut(
     string Workflow, string? Category, RangeOut Range, IReadOnlyList<string> Days, IReadOnlyList<TrendSeriesOut> Series, string Note,
     DataPeriodOut? StoredData = null);
@@ -62,7 +67,8 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
         "user's words, then pass it to the other tools. Also lists each workflow's category names (for top_categories), " +
         "its attention thresholds and its dataset: shape, field roles, labels (what a row is called) and subject (who the " +
         "rows are about, e.g. {field: student_id, label: Student}). Workflows with the same subject field are linked: " +
-        "to answer about one student, read each linked workflow with search_rows attrs field=value and anyTime=true.")]
+        "to compare one student with a group (their school, classroom, everyone) use compare_subjects; to read one student's rows, " +
+        "read each linked workflow with search_rows attrs field=value and anyTime=true.")]
     public Task<WorkflowsOut> ListWorkflows(CancellationToken ct) => Run(async () =>
     {
         IReadOnlyList<WorkflowDto> workflows = await api.ListWorkflowsAsync(ct).ConfigureAwait(false);
@@ -231,6 +237,72 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
               (r is null ? " Every row counts, with or without a time." : " Whole UTC days that the range touches.");
         return new MeasureStatsOut(wf, Blank(measure) ?? "", Blank(dimension) ?? "", r is { } x ? RangeOut.Of(x) : null, values, p, result.Total,
             r is { } y ? links.Graphs(wf, y) : null, note);
+    });
+
+    [McpServerTool(Name = "compare_subjects", Title = "Compare subjects across workflows", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description(
+        "Puts linked workflows (the same dataset.subject.field, e.g. student_id) side by side: one row per subject, one value " +
+        "per column, and the stats of every numeric column per value of a dimension column. This answers 'how does student X " +
+        "compare to the students of their school / classroom / all schools': give the numeric columns, a dimension column to " +
+        "group by (school, classroom, ...), and subject=X to get X's own values; groups holds each group's mean, median, min " +
+        "and max, and overall holds all subjects. Read X's group from the row's dimension value and compare. A subject's " +
+        "mean/sum/min/max of a column covers all its rows (a student's average grade), so group stats are means of those. " +
+        "Personal fields are refused.")]
+    public Task<CompareOut> CompareSubjects(
+        [Description("A JSON array of 1-8 columns, each {\"name\":\"grade\",\"workflow\":\"school-grades\",\"kind\":\"mean\",\"field\":\"grade\"}. " +
+            "kind: mean, sum, min, max (of a measure field), count (rows; no field) or dimension (the value the subject has most often; field is the dimension, " +
+            "for example {\"name\":\"school\",\"workflow\":\"school-students\",\"kind\":\"dimension\",\"field\":\"school\"}). Names are unique. All workflows share one subject field.")] string columns,
+        [Description("The name of a dimension column to group by. Empty: no groups.")] string? groupBy = null,
+        [Description("A second dimension column (needs groupBy, a different column): the answer then also has cells, the stats per pair of values of groupBy and groupBy2 (average grade by study time and by mother's education).")] string? groupBy2 = null,
+        [Description("1-100, with groupBy and a numeric sort column: the answer then has cohort, how the first this-many subjects of the sort (highest first, or lowest first with ascending) spread over the groupBy values, to compare with groups (everyone). \"What do the top 10 students have in common?\" is sort=grade, top=10, once per factor as groupBy.")] int? top = null,
+        [Description("Only subjects whose id contains this text, case ignored (for example STU-0001). Groups still cover every subject. If nothing matches, try a shorter text or look at the ids with max=5.")] string? subject = null,
+        [Description(TimeRange.RangeHelp + " Empty (with from and to empty): every row, including rows without a time.")] string? range = null,
+        [Description(TimeRange.FromHelp)] string? from = null,
+        [Description(TimeRange.ToHelp)] string? to = null,
+        [Description("subject (default) or a column name.")] string? sort = null,
+        [Description("Smallest first instead of largest first (subject sorts A-Z unless this is false).")] bool? ascending = null,
+        [Description("Most subjects to list, 1-100 (default 10).")] int max = 10,
+        [Description("Page, from 1 (default 1).")] int page = 1,
+        CancellationToken ct = default) => Run(async () =>
+    {
+        JsonNode? parsed;
+        try
+        {
+            parsed = JsonNode.Parse(Blank(columns) ?? throw new ArgumentException("'columns' is required: a JSON array of columns."));
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            throw new ArgumentException("'columns' must be a JSON array of objects with name, workflow, kind and field.");
+        }
+        if (parsed is not JsonArray list || list.Count == 0 || list.Any(x => x is not JsonObject)) throw new ArgumentException("'columns' must be a JSON array of objects with name, workflow, kind and field.");
+        int n = Clamp(max, 1, 100, "max");
+        int p = Clamp(page, 1, 100_000, "page");
+        bool timed = Blank(range) is not null || Blank(from) is not null || Blank(to) is not null;
+        TimeRange? r = timed ? TimeRange.Resolve(range, from, to, clock) : null;
+        var request = new JsonObject
+        {
+            ["columns"] = list.DeepClone(),
+            ["groupBy"] = Blank(groupBy),
+            ["groupBy2"] = Blank(groupBy2),
+            ["top"] = top,
+            ["subject"] = Blank(subject),
+            ["sort"] = Blank(sort),
+            ["page"] = p,
+            ["pageSize"] = n,
+        };
+        if (r is { } x)
+        {
+            request["from"] = DateOnly.FromDateTime(x.From.UtcDateTime).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            request["to"] = DateOnly.FromDateTime(x.To.AddTicks(-1).UtcDateTime).AddDays(1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        }
+        request["desc"] = Blank(sort) is null or "subject" ? ascending is false : ascending is { } asc ? !asc : true;
+        JoinDto result = await api.JoinAsync(request, ct).ConfigureAwait(false);
+        string note = $"Each group's stats cover its subjects' per-subject values (n counts subjects with a number). {result.Total} subjects " +
+            (Blank(subject) is null ? "in all" : $"contain '{subject}'") + $"; {result.Matched} are in every workflow of the columns." +
+            (Blank(subject) is not null && result.Total == 0 ? " No subject matches: try a shorter text." : "") +
+            (r is null ? " Every row counts, with or without a time." : " Whole UTC days that the range touches.");
+        return new CompareOut(result.SubjectField, result.Columns, result.Items, result.Page, result.Total, result.Matched,
+            result.Groups, result.Overall, result.Workflows, r is { } y ? RangeOut.Of(y) : null, note, result.Cells, result.Cohort);
     });
 
     [McpServerTool(Name = "category_trend", Title = "Category values per day", ReadOnly = true, Idempotent = true, OpenWorld = false)]

@@ -11,7 +11,7 @@ namespace Fbmcp.Assist.Tools;
 /// </summary>
 internal static class TileSchema
 {
-    public static readonly string[] Kinds = ["total", "timeline", "terminals", "categories", "categoryTrend", "attribute", "ruleOutcomes", "ruleDurations", "workflows", "attention", "runs", "agents", "note", "measures", "measureSpread"];
+    public static readonly string[] Kinds = ["total", "timeline", "terminals", "categories", "categoryTrend", "attribute", "ruleOutcomes", "ruleDurations", "workflows", "attention", "runs", "agents", "note", "measures", "measureSpread", "query"];
     public static readonly string[] Splits = ["terminal", "workflow", "archive", "file"];
     public static readonly string[] Compares = ["previousPeriod"];
     public static readonly string[] Aggs = ["avg", "min", "max", "last", "n", "sum", "median", "p90"];
@@ -32,34 +32,58 @@ internal static class TileSchema
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["total", "timeline", "terminals", "categories", "categoryTrend", "attribute", "ruleOutcomes", "ruleDurations", "workflows", "attention", "runs", "agents", "note", "measures", "measureSpread"],
-          "description": "total: one number, the matches in the range, with a daily sparkline (how many, more or less than before). timeline: matches over time (trend, when, per day). terminals: the terminals with the most matches (which, worst). categories: the most frequent values of one category (what kind, most common cause). categoryTrend: the values of one category per day. attribute: a numeric attribute of the matched lines over time (latency, temperature). ruleOutcomes: a business rule's instances over time, one color per outcome (completed, failed, timeout, abandoned). ruleDurations: how long a rule's instances took over time (p50, p95, p99). workflows: every workflow (or the set in workflows) as one row of cells over time, each against its own usual, the most unusual first (which workflows look odd). Status tiles, with no range, terminal or chart: attention: what needs attention now, the last 24 hours against the usual day, worst first; runs: the newest runs and their state; agents: every agent, online or not; note: a text note for the team (the note field), reads no data. Dataset tiles, one workflow required, range optional (none: every row, also rows without a time): measures: a dataset value per value of one dimension field, highest first (average grade per subject, students per school); measureSpread: how one measure's values spread (grade bands, ages)."
+          "enum": ["total", "timeline", "terminals", "categories", "categoryTrend", "attribute", "ruleOutcomes", "ruleDurations", "workflows", "attention", "runs", "agents", "note", "measures", "measureSpread", "query"],
+          "description": "total: one number, the matches in the range, with a daily sparkline. timeline: matches over time. terminals: the sources/terminals with the most matches. categories: the most frequent values of one category. categoryTrend: the values of one category per day. attribute: a numeric attribute over time (supports agg avg, sum, min, max, last and optional seriesBy). ruleOutcomes: a business rule's instances per outcome over time. ruleDurations: how long a rule's instances took over time. workflows: every workflow (or workflows set) over time against its usual. Status tiles: attention, runs, agents, note. Dataset tiles: measures (value per dimension), measureSpread (value bands). query: arbitrary multi-dimensional analytical query (count/sum/avg/min/max/median/p90) with filters and 0-2 groupBy dimensions across any timed or dateless workflow."
         },
-        "title": { "type": "string", "description": "1-80 characters, at most 6 words: what is counted and for what, without dates (the tile shows its range). For example 'ATM errors per terminal' or 'Printer faults by kind'." },
-        "note": { "type": "string", "description": "Optional, at most 200 characters: one line on what to look at. No numbers: the tile refreshes and they would go stale. Required for kind note: the text, 1-2000 characters." },
-        "range": { "type": "string", "description": "today, yesterday, last_week, last_Nd (last_7d, last_30d) or last_Nh (last_24h). UTC. Required, except for attention, runs, agents and note, which take no range, and measures and measureSpread, where it is optional: leave it out to count every row (always for records workflows, which have no time)." },
+        "title": { "type": "string", "description": "1-80 characters, at most 6 words: what is counted and for what, without dates." },
+        "note": { "type": "string", "description": "Optional, at most 200 characters: one line on what to look at. No numbers. Required for kind note (1-2000 chars)." },
+        "range": { "type": "string", "description": "today, yesterday, last_week, last_Nd (last_7d, last_30d) or last_Nh (last_24h). UTC. Optional on measures, measureSpread and query (leave out for dateless datasets or all rows)." },
         "from": { "type": "string", "description": "A fixed start, ISO 8601, only with to and without range." },
         "to": { "type": "string", "description": "A fixed end, exclusive, ISO 8601, only with from." },
-        "workflow": { "type": "string", "description": "One workflow id from list_workflows. Leave out for every workflow. Required for ruleOutcomes, ruleDurations, measures and measureSpread. Not for agents or note, and not with workflows." },
-        "workflows": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 20, "description": "Several workflow ids from list_workflows (2-20, no repeats), to compare or add up those workflows on one tile. Only total, timeline, terminals, workflows, attention and runs. Not with workflow: use workflow for one, and leave both out for every workflow." },
-        "rule": { "type": "string", "description": "Required for ruleOutcomes and ruleDurations, and only for them: the rule name from list_rules, with its workflow." },
-        "terminal": { "type": "string", "description": "Only this terminal. Not for categories, categoryTrend, measures, measureSpread, attention, runs, agents or note." },
+        "workflow": { "type": "string", "description": "One workflow id from list_workflows. Leave out for every workflow. Required for ruleOutcomes, ruleDurations, measures and measureSpread. Allowed on query." },
+        "workflows": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 20, "description": "Several workflow ids from list_workflows (2-20, no repeats), on total, timeline, terminals, workflows, attention, runs, or query." },
+        "rule": { "type": "string", "description": "Required for ruleOutcomes and ruleDurations: the rule name from list_rules, with its workflow." },
+        "terminal": { "type": "string", "description": "Only this terminal/source. Not for categories, categoryTrend, measures, measureSpread, query (use filters instead), attention, runs, agents or note." },
         "compare": { "type": "string", "enum": ["previousPeriod"], "description": "Only total and terminals: compare with the period just before." },
         "by": { "type": "string", "enum": ["terminal", "workflow", "archive", "file"], "description": "Only timeline: one series per terminal, workflow, archive or file." },
-        "limit": { "type": "integer", "minimum": 1, "maximum": 20, "description": "Only terminals, categories, workflows, measures (how many, default 10), timeline (most series), attention and runs (how many rows, default 8)." },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 20, "description": "Only terminals, categories, workflows, measures, query (how many, default 10), timeline, attention and runs (default 8)." },
         "category": { "type": "string", "description": "Required for categories and categoryTrend: the category name from the workflow." },
         "attr": { "type": "string", "description": "Required for attribute: the numeric attribute name." },
-        "agg": { "type": "string", "enum": ["avg", "min", "max", "last", "n", "sum", "median", "p90"], "description": "attribute: the value per time bucket, avg (default), min, max or last. measures: the value per dimension value, avg (default), n (rows), sum, min, max, median or p90; without measure leave it out (the row count)." },
-        "measure": { "type": "string", "description": "measures and measureSpread: a field with role measure in the workflow's dataset (list_workflows). Required for measureSpread. Left out of measures: the tile counts rows." },
-        "dimension": { "type": "string", "description": "measures and measureSpread: a field with role dimension in the workflow's dataset, or @source. Left out: every row together. Never a personal field." },
-        "value": { "type": "string", "description": "Only measureSpread, required with dimension: the dimension value whose spread is drawn (for example Math)." },
-        "text": { "type": "string", "description": "Only timeline and attribute: text the log line contains." },
+        "agg": { "type": "string", "enum": ["avg", "min", "max", "last", "n", "sum", "median", "p90"], "description": "attribute: avg (default), sum, min, max or last. measures/query: n (rows), sum, avg (default), min, max, median or p90." },
+        "measure": { "type": "string", "description": "measures, measureSpread and query: a numeric measure field of the workflow's dataset. Empty counts rows." },
+        "dimension": { "type": "string", "description": "measures, measureSpread and query: a dimension field or @source. Never a personal field." },
+        "dimensionWorkflow": { "type": "string", "description": "measures/query: a second workflow sharing dataset.subject.field whose dimension groups workflow's measure." },
+        "dimension2": { "type": "string", "description": "measures/query: a second dimension field (never @source) for a two-factor grid." },
+        "dimension2Workflow": { "type": "string", "description": "Only with dimension2: the workflow that holds it when not workflow." },
+        "top": { "type": "integer", "minimum": 1, "maximum": 100, "description": "measures/query: compare the top N subjects by measure across a dimension against everyone." },
+        "value": { "type": "string", "description": "Only measureSpread, required with dimension: the dimension value whose spread is drawn." },
+        "text": { "type": "string", "description": "Only timeline and attribute: text the raw line contains." },
+        "filters": {
+          "type": "array",
+          "maxItems": 10,
+          "description": "Optional row/dimension filters for timeline, attribute, measures, measureSpread and query. Personal fields are refused.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "field": { "type": "string" },
+              "op": { "type": "string", "enum": ["eq", "neq", "in", "contains", "range", "isNull", "notNull"] },
+              "value": { "type": "string" },
+              "values": { "type": "array", "items": { "type": "string" } },
+              "min": { "type": "number" },
+              "max": { "type": "number" },
+              "workflow": { "type": "string" }
+            },
+            "required": ["field", "op"]
+          }
+        },
+        "seriesBy": { "type": "string", "description": "Only attribute: split the time series by a dimension attribute or @source (top 12 series). Never a personal field." },
+        "groupBy": { "type": "array", "items": { "type": "string" }, "maxItems": 2, "description": "Only query: 0-2 dimensions to group by (field names, @source, or @time). Never a personal field." },
         "chart": {
           "type": "string",
           "enum": ["number", "bar", "line", "area", "pie", "donut", "spread", "histogram", "heatmap", "table"],
-          "description": "How to draw the data. Leave out for the kind's usual chart. total: number. timeline, categoryTrend: bar (stacked columns, usual), line, area, pie, donut, histogram, heatmap, table. attribute: line (usual), area, bar, histogram, heatmap, table. ruleOutcomes: bar (usual), line, area, pie, donut, heatmap, table. ruleDurations: line (usual), area, bar, table. terminals, categories: bar (ranked list, usual), pie, donut, histogram, table. workflows: heatmap only. measures: bar (ranked list, usual), spread (each value's average or agg as a dot on a bar from its p10 to its p90; needs measure, and agg not n or sum), table, and pie or donut only for the row count, n or sum. measureSpread: histogram (usual), table. attention, runs, agents, note: leave chart out. pie/donut: each series' or row's share of the sum. histogram: how many days (or terminals) fall in each band of values. heatmap: series by time as shaded cells (best with by=terminal)."
+          "description": "How to draw the data. Leave out for the kind's usual chart."
         },
-        "width": { "type": "string", "enum": ["third", "half", "twoThirds", "full"], "description": "How much of the dashboard row the tile takes. Default third for total, half for the rest (two half tiles sit side by side); full for a timeline split into many series." }
+        "width": { "type": "string", "enum": ["third", "half", "twoThirds", "full"], "description": "How much of the dashboard row the tile takes." }
       },
       "required": ["kind", "title"],
       "additionalProperties": false

@@ -27,6 +27,27 @@ internal sealed record CategoryTotalDto(string Name, string Value, long Matched,
 internal sealed record MeasureTotalDto(
     string Value, long N, long Invalid, double Sum, double? Mean, double? Min, double? Max, double? P50, double? P90, int Runs);
 
+internal sealed record JoinColumnDto(string Name, string Workflow, string Kind, string Field);
+
+internal sealed record JoinRowDto(string Subject, JsonObject Values);
+
+internal sealed record JoinStatsDto(long N, double Mean, double Median, double Min, double Max);
+
+internal sealed record JoinGroupDto(string? Value, long Subjects, Dictionary<string, JoinStatsDto?> Stats);
+
+internal sealed record JoinCellDto(string? Value, string? Value2, long Subjects, Dictionary<string, JoinStatsDto?> Stats);
+
+internal sealed record JoinCohortGroupDto(string? Value, long Subjects);
+
+internal sealed record JoinCohortDto(long Subjects, IReadOnlyList<JoinCohortGroupDto> Groups);
+
+internal sealed record JoinWorkflowDto(string Workflow, long Subjects, long Missing);
+
+internal sealed record JoinDto(
+    string SubjectField, IReadOnlyList<JoinColumnDto> Columns, IReadOnlyList<JoinRowDto> Items, int Page, int PageSize, int Total,
+    long Matched, IReadOnlyList<JoinWorkflowDto> Workflows, IReadOnlyList<JoinGroupDto>? Groups, JoinGroupDto? Overall,
+    IReadOnlyList<JoinCellDto>? Cells = null, JoinCohortDto? Cohort = null);
+
 internal sealed record CategorySeriesDto(string? Day, string Name, string Value, long Matched, int Runs);
 
 internal sealed record RowDto(

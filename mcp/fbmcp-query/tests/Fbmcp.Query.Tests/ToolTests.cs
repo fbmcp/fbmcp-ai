@@ -285,6 +285,38 @@ public class ToolTests
     }
 
     [Fact]
+    public async Task Compare_subjects_posts_the_columns_and_returns_the_groups()
+    {
+        (OperatorClient api, PortalLinks links, FakeHandler h) = Create(_ => (HttpStatusCode.OK, """
+            {"subjectField":"student_id","columns":[{"name":"grade","workflow":"school-grades","kind":"mean","field":"grade"},
+              {"name":"school","workflow":"school-students","kind":"dimension","field":"school"}],
+             "items":[{"subject":"STU-0001","values":{"grade":6.5,"school":"GP"}}],"page":1,"pageSize":10,"total":1,"matched":1,
+             "workflows":[{"workflow":"school-grades","subjects":686,"missing":0}],
+             "groups":[{"value":"GP","subjects":452,"stats":{"grade":{"n":452,"mean":11.1,"median":11.4,"min":2,"max":18}}}],
+             "overall":{"value":null,"subjects":686,"stats":{"grade":{"n":686,"mean":11.3,"median":11.5,"min":2,"max":18}}}}
+            """));
+        var tools = new SummaryTools(api, links, Clock);
+        const string columns = """[{"name":"grade","workflow":"school-grades","kind":"mean","field":"grade"},{"name":"school","workflow":"school-students","kind":"dimension","field":"school"}]""";
+
+        CompareOut result = await tools.CompareSubjects(columns, groupBy: "school", subject: "STU-0001", ct: CancellationToken.None);
+
+        Assert.Equal(HttpMethod.Post, h.Requests[0].Method);
+        Assert.Equal("/api/v1/measures/join", h.Requests[0].RequestUri!.AbsolutePath);
+        System.Text.Json.Nodes.JsonObject sent = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(h.Bodies[0])!;
+        Assert.Equal(("school", "STU-0001", 10), (sent["groupBy"]!.GetValue<string>(), sent["subject"]!.GetValue<string>(), sent["pageSize"]!.GetValue<int>()));
+        Assert.Equal(2, sent["columns"]!.AsArray().Count);
+        Assert.False(sent["desc"]!.GetValue<bool>());
+        Assert.False(sent.ContainsKey("from"));
+        Assert.Equal(6.5, result.Items[0].Values["grade"]!.GetValue<double>());
+        Assert.Equal(11.1, result.Groups![0].Stats["grade"]!.Mean);
+        Assert.Equal(686, result.Overall!.Subjects);
+        Assert.Null(result.Range);
+
+        await Assert.ThrowsAsync<McpException>(() => tools.CompareSubjects("not json", ct: CancellationToken.None));
+        await Assert.ThrowsAsync<McpException>(() => tools.CompareSubjects("[]", ct: CancellationToken.None));
+    }
+
+    [Fact]
     public async Task Category_trend_turns_rows_into_one_series_per_value()
     {
         (OperatorClient api, PortalLinks links, FakeHandler h) = Create(_ => (HttpStatusCode.OK, """

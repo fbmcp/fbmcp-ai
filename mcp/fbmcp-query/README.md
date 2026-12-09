@@ -24,6 +24,7 @@ ASP.NET Core on .NET 10 with the official C# MCP SDK. Stateless Streamable HTTP 
 | `top_categories` | Most frequent symptoms, exceptions, ... | `/categories` |
 | `category_trend` | Category values per day | `/categories/totals` |
 | `measure_stats` | A dataset measure per value of a field (average grade per subject, students per school) | `/measures` |
+| `compare_subjects` | Linked workflows side by side per subject, with stats per group (one student against their school, classroom, everyone) | `/measures/join` |
 | `list_rules` | A workflow's business rules (durations, sequences) | `/rules` |
 | `rule_totals` | Rule instances per outcome, terminal or day, with p50/p95/p99 | `/rules/totals` |
 | `rule_outcomes` | A rule's instances over time, per outcome or terminal | `/rules/histogram` |

@@ -127,14 +127,17 @@ internal static partial class ChatEndpoints
             var answer = new StringBuilder();
             var lastRound = new StringBuilder(); // the text after the last tool call
             bool toolSinceText = false;
+            var finishes = new List<string>(); // how each model call ended: stop, length, tool_calls, ...
 
             // One run of the model loop: tool rounds, then the answer, streamed to daph as it comes.
             async Task<List<ChatResponseUpdate>> RunAsync()
             {
                 var updates = new List<ChatResponseUpdate>();
+                counted.StartRun(loop.MaximumIterationsPerRequest);
                 await foreach (ChatResponseUpdate update in loop.GetStreamingResponseAsync(messages, options, ct).ConfigureAwait(false))
                 {
                     updates.Add(update);
+                    if (update.FinishReason is { } finish) finishes.Add(finish.Value);
                     if (update.Contents.Any(c => c is FunctionCallContent or FunctionResultContent))
                     {
                         toolSinceText = true;
@@ -170,6 +173,17 @@ internal static partial class ChatEndpoints
                 toolSinceText = true;
                 await RunAsync().ConfigureAwait(false);
             }
+            if (turn.Tiles == 0 && !HasAnswer(answer.ToString()))
+            {
+                // No prompts or tool results here: only how the calls went, to tell why the user saw no answer.
+                NoAnswer(log, counted.Calls, o.MaxToolRounds, o.MaxOutputTokens, answer.Length, string.Join(',', finishes));
+                if (finishes.Contains("length"))
+                {
+                    // Say why, instead of daph's "ended without an answer": the model used its whole output limit, which a
+                    // model that thinks first (a reasoning model) spends before it writes.
+                    await turn.ErrorAsync(OutOfTokens(o.MaxOutputTokens), ct).ConfigureAwait(false);
+                }
+            }
             await turn.DoneAsync(ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested)
@@ -191,23 +205,53 @@ internal static partial class ChatEndpoints
     /// <summary>Counts the calls to the model of one answer, so a retry stays within the answer's budget.</summary>
     private sealed class CountingChatClient(IChatClient inner) : DelegatingChatClient(inner)
     {
+        private int runCalls;
+        private int runRounds;
+
         public int Calls { get; private set; }
+
+        /// <summary>
+        /// Starts a run of the loop that may make <paramref name="rounds"/> rounds of tool calls. Its call after the last
+        /// round is the one that must write the answer, so it gets no tools: a model that keeps calling tools there would
+        /// end the answer with nothing.
+        /// </summary>
+        public void StartRun(int rounds)
+        {
+            runCalls = 0;
+            runRounds = rounds;
+        }
+
+        private ChatOptions? Next(ChatOptions? options)
+        {
+            Calls++;
+            if (++runCalls <= runRounds || options is null)
+            {
+                return options;
+            }
+            ChatOptions last = options.Clone();
+            last.Tools = null;
+            last.ToolMode = ChatToolMode.None;
+            return last;
+        }
 
         public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
-            Calls++;
-            return base.GetResponseAsync(messages, options, cancellationToken);
+            return base.GetResponseAsync(messages, Next(options), cancellationToken);
         }
 
         public override IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
-            Calls++;
-            return base.GetStreamingResponseAsync(messages, options, cancellationToken);
+            return base.GetStreamingResponseAsync(messages, Next(options), cancellationToken);
         }
     }
 
     /// <summary>What daph shows when AI mode is off.</summary>
     internal const string Off = "AI mode is off. An admin can switch it on in Settings > AI model.";
+
+    /// <summary>What daph shows when the model used all its output tokens before it wrote an answer.</summary>
+    internal static string OutOfTokens(int limit) =>
+        $"The model ran out of output tokens ({limit}) before it wrote an answer, most likely while thinking. " +
+        "Ask a narrower question, or an admin can raise Llm:MaxOutputTokens (LLM_MAX_OUTPUT_TOKENS) or choose another model.";
 
     /// <summary>Sent to the model, once, when its answer showed the user nothing.</summary>
     internal const string Nudge =
@@ -247,6 +291,9 @@ internal static partial class ChatEndpoints
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^(?:[-*>]\s*)?\**follow[- ]up\**:", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
     private static partial System.Text.RegularExpressions.Regex FollowUp();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The answer had no text: {Calls} model calls (budget {Rounds}), max output {MaxOutput} tokens, {Chars} characters of text, calls ended: {Finishes}")]
+    private static partial void NoAnswer(ILogger logger, int calls, int rounds, int maxOutput, int chars, string finishes);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The answer failed")]
     private static partial void AnswerFailed(ILogger logger, Exception error);

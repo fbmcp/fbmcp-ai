@@ -71,6 +71,43 @@ internal sealed class OperatorClient(HttpClient http)
             ("sort", sort), ("desc", desc ? "true" : "false"), ("page", Num(page)), ("pageSize", Num(pageSize))),
             Json.PageOfMeasureTotalDto, ct);
 
+    /// <summary>Workflows side by side by subject, with the stats per value of a dimension column (docs/features/measures.md); a read, sent as a POST.</summary>
+    public async Task<JoinDto> JoinAsync(JsonObject request, CancellationToken ct)
+    {
+        using var content = new StringContent(request.ToJsonString(), Encoding.UTF8, "application/json");
+        using HttpResponseMessage response = await http.PostAsync(new Uri("/api/v1/measures/join", UriKind.Relative), content, ct).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            string body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            throw new OperatorApiException(response.StatusCode, Describe(response.StatusCode, body));
+        }
+        Stream stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        await using (stream.ConfigureAwait(false))
+        {
+            return await JsonSerializer.DeserializeAsync(stream, Json.JoinDto, ct).ConfigureAwait(false)
+                ?? throw new OperatorApiException(response.StatusCode, "fbmcp-c answered with an empty body.");
+        }
+    }
+
+    /// <summary>Executes a unified multi-dimensional query against a workflow's segments and rollups.</summary>
+    public async Task<JsonObject> QueryAnalyticsAsync(JsonObject request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using var content = new StringContent(request.ToJsonString(), Encoding.UTF8, "application/json");
+        using HttpResponseMessage response = await http.PostAsync(new Uri("/api/v1/query", UriKind.Relative), content, ct).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            string body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            throw new OperatorApiException(response.StatusCode, Describe(response.StatusCode, body));
+        }
+        Stream stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        await using (stream.ConfigureAwait(false))
+        {
+            return await JsonSerializer.DeserializeAsync(stream, Json.JsonObject, ct).ConfigureAwait(false)
+                ?? throw new OperatorApiException(response.StatusCode, "fbmcp-c answered with an empty body.");
+        }
+    }
+
     public async Task<IReadOnlyList<CategorySeriesDto>> CategoryTotalsAsync(
         string workflow, string? name, DateTimeOffset from, DateTimeOffset to, int maxSeries, CancellationToken ct) =>
         await GetAsync(Url("/api/v1/categories/totals",

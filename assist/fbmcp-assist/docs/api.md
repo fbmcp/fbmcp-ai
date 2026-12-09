@@ -85,6 +85,13 @@ The retry shares the answer's budget: one question makes at most `Llm:MaxToolRou
 of tool calls, and a last call that must write), with or without a retry. The retry gets only the rounds the first
 run left, and none when it used them all. There is never a second retry.
 
+The last call of each run is offered no tools (`CountingChatClient`), so a model that keeps reading data still has to
+write its answer from what it read. Without this, a question that used every round ended with nothing.
+
+If the answer still has no text and a model call ended on its output limit (`length`), the stream ends with an `error`
+event that says so and names `Llm:MaxOutputTokens` (default 12000). A model that thinks first spends that limit
+before it writes. The warning log "The answer had no text" gives the calls and how each ended.
+
 ## How one answer runs
 
 1. The system prompt goes first (`Chat/Prompt.cs`): fixed rules, then the dates that "today", "this week" and "last
@@ -96,8 +103,9 @@ run left, and none when it used them all. There is never a second retry.
    `list_rules`, `rule_totals`, `rule_outcomes` and `rule_durations` (and the row tools with `rule` for the flows
    themselves), and propose `ruleDurations` or `ruleOutcomes` tiles, which name
    the workflow and the rule.
-   Questions about a dataset's numbers ("average grade per subject", "students per school") use `measure_stats` and
-   propose `measures` tiles (a measure, or the row count, per value of a dimension field) or `measureSpread` tiles
+   Questions about a dataset's numbers ("average grade per subject", "students per school") use `measure_stats`; comparing one subject with a group ("how does student X compare with their school") uses
+   `compare_subjects`; a `measures` tile for a dimension that only a linked workflow has (average grade per school) names
+   that workflow in `dimensionWorkflow`; two factors at once (study time by mother's education) are one `measures` tile with `dimension` and `dimension2` (and `dimension2Workflow`), drawn as a heatmap; "who are the best" is a `measures` tile with `top` (the N best by a measure, spread over a dimension, against everyone). The model proposes `measures` tiles (a measure, or the row count, per value of a dimension field) or `measureSpread` tiles
    (how one measure spreads). Both name one workflow and take no range when every row should count, which is always
    the case for records workflows. A workflow's `dataset.views`, from `list_workflows`, are the charts its owners
    chose; the model prefers them when the user asks what to look at.

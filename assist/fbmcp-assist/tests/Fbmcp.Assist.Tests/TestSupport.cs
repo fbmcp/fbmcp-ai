@@ -65,6 +65,7 @@ internal sealed class ScriptedModel : IChatClient
 {
     public Queue<Func<IList<ChatMessage>, ChatResponseUpdate[]>> Script { get; } = new();
     public List<List<ChatMessage>> Seen { get; } = [];
+    public List<int> ToolCounts { get; } = []; // how many tools each call was offered
 
     public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("fbmcp-assist streams.");
@@ -74,6 +75,7 @@ internal sealed class ScriptedModel : IChatClient
     {
         List<ChatMessage> seen = [.. messages];
         Seen.Add(seen);
+        ToolCounts.Add(options?.Tools?.Count ?? 0);
         ChatResponseUpdate[] updates = Script.Count > 0 ? Script.Dequeue()(seen) : [new(ChatRole.Assistant, "(script ended)")];
         foreach (ChatResponseUpdate u in updates)
         {
