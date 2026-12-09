@@ -98,7 +98,9 @@ public class ToolTests
     {
         // Categories find nothing in the range; the all-time summaries per day give the stored period.
         var links = new PortalLinks(Options.Create(new McpOptions()));
-        var handler = new FakeHandler(r => r.RequestUri!.AbsolutePath.StartsWith("/api/v1/categories", StringComparison.Ordinal)
+        var handler = new FakeHandler(r => r.RequestUri!.AbsolutePath == "/api/v1/categories"
+            ? (HttpStatusCode.OK, """{"items":[],"page":1,"pageSize":20,"total":0}""")
+            : r.RequestUri!.AbsolutePath == "/api/v1/categories/totals"
             ? (HttpStatusCode.OK, "[]")
             : (HttpStatusCode.OK, """
                 [{"terminal":null,"day":"2025-05-15","matched":7,"runs":1},{"terminal":null,"day":"2025-04-29","matched":3,"runs":1}]
@@ -124,6 +126,7 @@ public class ToolTests
                           {"id":"always-on-other-exceptions","latestRevision":1,"updatedAt":"2026-11-19T00:00:00Z"}],
                  "page":1,"pageSize":500,"total":2}
                 """)
+            : path == "/api/v1/categories" ? (HttpStatusCode.OK, """{"items":[],"page":1,"pageSize":20,"total":0}""")
             : (HttpStatusCode.OK, "[]"));
         var tools = new SummaryTools(api, links, Clock);
 
@@ -240,12 +243,54 @@ public class ToolTests
     }
 
     [Fact]
+    public async Task Top_categories_pages_and_searches_every_value()
+    {
+        (OperatorClient api, PortalLinks links, FakeHandler h) = Create(_ => (HttpStatusCode.OK, """
+            {"items":[{"name":"student","value":"STU-0003","matched":4,"runs":1,"firstTs":null,"lastTs":null}],
+             "page":3,"pageSize":1,"total":686}
+            """));
+        var tools = new SummaryTools(api, links, Clock);
+
+        TopCategoriesOut result = await tools.TopCategories("w", "student", max: 1, page: 3, search: "stu", ct: CancellationToken.None);
+
+        Dictionary<string, string> q = Query(h.Requests[0]);
+        Assert.Equal(("3", "1", "stu"), (q["page"], q["pageSize"], q["search"]));
+        Assert.Equal(686, result.TotalValues);
+        Assert.Contains("Values 3-3 of 686; ask page=4", result.Note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Measure_stats_asks_for_one_dimension_and_every_row_without_a_range()
+    {
+        (OperatorClient api, PortalLinks links, FakeHandler h) = Create(_ => (HttpStatusCode.OK, """
+            {"items":[{"value":"Math","n":4,"invalid":1,"sum":28,"mean":7,"min":4,"max":10,"p50":6,"p90":10,"runs":1}],
+             "page":1,"pageSize":20,"total":3}
+            """));
+        var tools = new SummaryTools(api, links, Clock);
+
+        MeasureStatsOut result = await tools.MeasureStats("school-grades", "grade", "subject", sort: "mean", ct: CancellationToken.None);
+
+        Dictionary<string, string> q = Query(h.Requests[0]);
+        Assert.Equal(("school-grades", "subject", "grade", "mean", "true"), (q["workflow"], q["dimension"], q["measure"], q["sort"], q["desc"]));
+        Assert.False(q.ContainsKey("from"));
+        Assert.Null(result.Range);
+        Assert.Equal((7.0, 6.0, 1L), (result.Values[0].Mean!.Value, result.Values[0].Median!.Value, result.Values[0].Invalid));
+        Assert.Contains("Every row counts", result.Note, StringComparison.Ordinal);
+
+        await tools.MeasureStats("school-grades", range: "last_7d", ct: CancellationToken.None);
+        Dictionary<string, string> days = Query(h.Requests[1]);
+        Assert.Matches(@"^\d{4}-\d{2}-\d{2}$", days["from"]);
+        Assert.Equal("", days.GetValueOrDefault("measure", ""));
+        await Assert.ThrowsAsync<McpException>(() => tools.MeasureStats("a,b", ct: CancellationToken.None));
+    }
+
+    [Fact]
     public async Task Category_trend_turns_rows_into_one_series_per_value()
     {
         (OperatorClient api, PortalLinks links, FakeHandler h) = Create(_ => (HttpStatusCode.OK, """
             [{"day":"2026-12-01","name":"symptom","value":"Timeout","matched":4,"runs":1},
              {"day":"2026-12-02","name":"symptom","value":"Timeout","matched":6,"runs":1},
-             {"day":"2026-12-02","name":null,"value":null,"matched":2,"runs":1}]
+             {"day":"2026-12-02","name":"symptom","value":"Jam","matched":2,"runs":1}]
             """));
         var tools = new SummaryTools(api, links, Clock);
 
@@ -257,7 +302,8 @@ public class ToolTests
         Assert.Equal("Timeout", timeout.Value);
         Assert.Equal(10, timeout.Total);
         Assert.Equal(6, timeout.PerDay["2026-12-02"]);
-        Assert.Equal("other", result.Series[1].Value);
+        Assert.Equal("Jam", result.Series[1].Value);
+        Assert.DoesNotContain(result.Series, s => s.Value == "other");
     }
 
     [Fact]

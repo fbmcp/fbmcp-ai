@@ -80,7 +80,7 @@ builder.Services.AddMcpServer(options =>
             "wrong' or 'what needs attention', start with workflow_overview. Otherwise start with " +
             "list_workflows to map the user's words (errors, warnings, reboots, ...) to a workflow id; several ids " +
             "separated by commas ask about a set of workflows. Prefer " +
-            "count_matches, top_categories and category_trend (pre-counted, fast) over row tools. Time ranges are UTC; " +
+            "count_matches, top_categories, category_trend and measure_stats (pre-counted, fast) over row tools. Time ranges are UTC; " +
             "'last week' means last_7d. Every answer repeats the resolved range: tell the user which range you used.";
     })
     .WithHttpTransport()

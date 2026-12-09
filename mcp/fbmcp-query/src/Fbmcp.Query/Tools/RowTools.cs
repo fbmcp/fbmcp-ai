@@ -19,7 +19,7 @@ internal sealed record TimelineOut(
 
 internal sealed record RowOut(
     long Id, string? Ts, string Workflow, string Terminal, string Archive, string File, long Line,
-    JsonObject? Attrs, string Raw, string RunId);
+    JsonObject? Attrs, string Raw, string RunId, IReadOnlyList<string>? Masked);
 
 internal sealed record RowsOut(RangeOut Range, int Total, int Shown, IReadOnlyList<RowOut> Rows, string? Link, string Note);
 
@@ -100,16 +100,20 @@ internal sealed class RowTools(OperatorClient api, PortalLinks links, TimeProvid
         [Description(TimeRange.FromHelp)] string? from = null,
         [Description(TimeRange.ToHelp)] string? to = null,
         [Description("Most rows to return, 1-50 (default 20).")] int limit = 20,
+        [Description("true: every row, with or without a time; range, from and to are ignored. Use it for a " +
+            "workflow whose dataset shape is 'records' (one row per thing, no time).")] bool anyTime = false,
         CancellationToken ct = default) => Run(async () =>
     {
         int n = Clamp(limit, 1, 50, "limit");
         TimeRange r = TimeRange.Resolve(range, from, to, clock);
-        RowFilter f = new(Workflows(workflow), Blank(terminal), Blank(archive), Blank(file), Blank(text), Attrs(attrs), r.From, r.To, Rule: RuleOf(workflow, rule));
+        RowFilter f = new(Workflows(workflow), Blank(terminal), Blank(archive), Blank(file), Blank(text), Attrs(attrs), r.From, r.To, Rule: RuleOf(workflow, rule), AnyTime: anyTime);
         PageOf<RowDto> page = await api.RowsAsync(f, n, ct).ConfigureAwait(false);
         List<RowOut> rows = [.. page.Items.Select(x => Row(x, RawPreview))];
         string note = f.Text is not null || f.Attrs is not null
             ? "total is counted up to 10,000 when text or attrs filters are used."
             : "total is exact.";
+        if (anyTime) note += " anyTime: rows of every time, and rows with none; range is not applied.";
+        if (rows.Any(x => x.Masked is not null)) note += " ••• is a personal value hidden from this user; masked names the fields.";
         return new RowsOut(RangeOut.Of(r), page.Total, rows.Count, rows, Link(f, r, rows: true), note);
     });
 
@@ -181,7 +185,7 @@ internal sealed class RowTools(OperatorClient api, PortalLinks links, TimeProvid
     private static RowOut Row(RowDto x, int rawMax) => new(
         x.Id, x.Ts is { } t ? TimeRange.Iso(t) : null, x.Workflow, x.Terminal,
         string.IsNullOrEmpty(x.InnerArchive) ? x.Archive : $"{x.Archive} > {x.InnerArchive}", x.File, x.Line,
-        Shorten(x.Attrs, rawMax), Truncate(x.Raw, rawMax), x.RunId);
+        Shorten(x.Attrs, rawMax), Truncate(x.Raw, rawMax), x.RunId, x.Masked is { Count: > 0 } m ? m : null);
 
     /// <summary>Copies the attributes with long text values shortened (a parsed attribute can hold most of the line).</summary>
     private static JsonObject? Shorten(JsonObject? attrs, int max)

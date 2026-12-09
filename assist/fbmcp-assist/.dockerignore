@@ -1,0 +1,6 @@
+**/bin/
+**/obj/
+**/TestResults/
+**/appsettings.Local.json
+# Model settings saved from daph during local runs: they hold the API key, and the image must start with none.
+**/data/

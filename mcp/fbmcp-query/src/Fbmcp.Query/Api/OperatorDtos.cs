@@ -11,7 +11,11 @@ namespace Fbmcp.Query.Api;
 internal sealed record PageOf<T>(IReadOnlyList<T> Items, int Page, int PageSize, int Total);
 
 /// <summary><c>Thresholds</c>: the attention thresholds this workflow overrides (null: the portal's defaults).</summary>
-internal sealed record WorkflowDto(string Id, long LatestRevision, string? Description, DateTimeOffset UpdatedAt, JsonObject? Thresholds = null);
+/// <summary><c>Dataset</c>: the config's <c>dataset</c> section (shape, key, field roles, source label); null when it has none.</summary>
+internal sealed record WorkflowDto(string Id, long LatestRevision, string? Description, DateTimeOffset UpdatedAt, JsonObject? Thresholds = null, JsonObject? Dataset = null, SnapshotDto? Snapshot = null);
+
+/// <summary>A snapshot workflow's current data: the committed run, when it committed, and its rows.</summary>
+internal sealed record SnapshotDto(string RunId, DateTimeOffset At, long Rows);
 
 internal sealed record RevisionDto(string WorkflowId, long Revision, JsonObject? Config, DateTimeOffset UpdatedAt);
 
@@ -20,11 +24,14 @@ internal sealed record SummaryTotalDto(
 
 internal sealed record CategoryTotalDto(string Name, string Value, long Matched, int Runs, DateTimeOffset? FirstTs, DateTimeOffset? LastTs);
 
-internal sealed record CategorySeriesDto(string? Day, string? Name, string? Value, long Matched, int Runs);
+internal sealed record MeasureTotalDto(
+    string Value, long N, long Invalid, double Sum, double? Mean, double? Min, double? Max, double? P50, double? P90, int Runs);
+
+internal sealed record CategorySeriesDto(string? Day, string Name, string Value, long Matched, int Runs);
 
 internal sealed record RowDto(
     long Id, string RunId, string Workflow, string Terminal, string Archive, string? InnerArchive, string File, long Line,
-    string Raw, DateTimeOffset? Ts, JsonObject? Attrs);
+    string Raw, DateTimeOffset? Ts, JsonObject? Attrs, IReadOnlyList<string>? Masked = null);
 
 internal sealed record HistogramSeriesDto(string? Key, long Total, IReadOnlyList<long> Counts);
 
@@ -89,4 +96,4 @@ internal sealed record ProblemDto(string? Title, string? Detail, Dictionary<stri
 /// </summary>
 internal sealed record RowFilter(
     string? Workflow, string? Terminal, string? Archive, string? File, string? Text, string? Attrs,
-    DateTimeOffset From, DateTimeOffset To, string? RunId = null, string? Rule = null);
+    DateTimeOffset From, DateTimeOffset To, string? RunId = null, string? Rule = null, bool AnyTime = false);

@@ -53,11 +53,23 @@ internal sealed class OperatorClient(HttpClient http)
             ("workflow", workflow), ("terminal", terminal), ("from", from is { } f ? Time(f) : null), ("to", to is { } t ? Time(t) : null), ("by", by)),
             Json.ListSummaryTotalDto, ct).ConfigureAwait(false);
 
-    public async Task<IReadOnlyList<CategoryTotalDto>> CategoriesAsync(
-        string workflow, string? name, DateTimeOffset from, DateTimeOffset to, int max, CancellationToken ct) =>
-        await GetAsync(Url("/api/v1/categories",
-            ("workflow", workflow), ("name", name), ("from", Time(from)), ("to", Time(to)), ("max", Num(max))),
-            Json.ListCategoryTotalDto, ct).ConfigureAwait(false);
+    /// <summary>One page of a range's category values, most matches first; a category keeps every value.</summary>
+    public Task<PageOf<CategoryTotalDto>> CategoriesAsync(
+        string workflow, string? name, string? search, DateTimeOffset from, DateTimeOffset to, int page, int pageSize, CancellationToken ct) =>
+        GetAsync(Url("/api/v1/categories",
+            ("workflow", workflow), ("name", name), ("search", search), ("from", Time(from)), ("to", Time(to)),
+            ("page", Num(page)), ("pageSize", Num(pageSize))),
+            Json.PageOfCategoryTotalDto, ct);
+
+    /// <summary>A dataset measure per value of one dimension (fbmcp-c docs/features/measures.md); days null for every row.</summary>
+    public Task<PageOf<MeasureTotalDto>> MeasuresAsync(
+        string workflow, string dimension, string measure, DateOnly? from, DateOnly? to, string? search, string sort, bool desc,
+        int page, int pageSize, CancellationToken ct) =>
+        GetAsync(Url("/api/v1/measures",
+            ("workflow", workflow), ("dimension", dimension), ("measure", measure),
+            ("from", from is { } f ? Day(f) : null), ("to", to is { } t ? Day(t) : null), ("search", search),
+            ("sort", sort), ("desc", desc ? "true" : "false"), ("page", Num(page)), ("pageSize", Num(pageSize))),
+            Json.PageOfMeasureTotalDto, ct);
 
     public async Task<IReadOnlyList<CategorySeriesDto>> CategoryTotalsAsync(
         string workflow, string? name, DateTimeOffset from, DateTimeOffset to, int maxSeries, CancellationToken ct) =>
@@ -195,7 +207,7 @@ internal sealed class OperatorClient(HttpClient http)
     private static (string, string?)[] Filter(RowFilter f) =>
     [
         ("runId", f.RunId), ("workflow", f.Workflow), ("terminal", f.Terminal), ("archive", f.Archive), ("file", f.File),
-        ("from", Time(f.From)), ("to", Time(f.To)), ("text", f.Text), ("attrs", f.Attrs), ("rule", f.Rule),
+        ("from", f.AnyTime ? null : Time(f.From)), ("to", f.AnyTime ? null : Time(f.To)), ("text", f.Text), ("attrs", f.Attrs), ("rule", f.Rule),
     ];
 
     internal static string Url(string path, params (string Name, string? Value)[] query)

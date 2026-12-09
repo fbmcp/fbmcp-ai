@@ -2,7 +2,7 @@
 
 All tools are read-only and idempotent. Every tool that takes a time range accepts `range`, `from` and `to` (see the README) and repeats the resolved range in its answer.
 
-For "is anything wrong" or "what needs attention", start with `workflow_overview`. Otherwise start with `list_workflows`, then prefer the pre-counted tools (`count_matches`, `top_categories`, `category_trend`). They read small tables. The row tools read the segment store and are slower.
+For "is anything wrong" or "what needs attention", start with `workflow_overview`. Otherwise start with `list_workflows`, then prefer the pre-counted tools (`count_matches`, `top_categories`, `category_trend`, `measure_stats`). They read small tables. The row tools read the segment store and are slower.
 
 **Sets of workflows.** `workflow` may list several ids separated by commas (`xfs-dispense,xfs-deposit`): fbmcp-c counts rows of any of them. This works in `count_matches`, `top_categories`, `category_trend` and the row tools. The rule tools take one workflow, because rule names are unique per workflow only.
 
@@ -62,7 +62,7 @@ With `drill`:
 
 ### `list_workflows`
 
-All workflows with `id`, `description`, `latestRevision`, `categories` (category names, for `top_categories`), `summaryGroupBy` and `thresholds` (the attention thresholds the workflow overrides; null: the defaults). The model maps the user's words ("errors", "reboots") to a workflow id from the descriptions.
+All workflows with `id`, `description`, `latestRevision`, `categories` (category names, for `top_categories`), `summaryGroupBy`, `thresholds` (the attention thresholds the workflow overrides; null: the defaults) and `dataset` (the config's `dataset` section: `shape` `events`, `records` or `measurements`, the `key`, each field's role, `source.label` and `views`, the charts the workflow's owners chose as tile specs without workflow and range; null when the config has none). The model prefers the views when the user asks what to look at, and proposes them as tiles with this workflow. A `records` workflow has no time: list it with `search_rows` and `anyTime`. With `dataset.mode` `snapshot`, every successful run replaced the earlier data; `snapshot` gives the committed run, when it committed (`at`) and its `rows`, and counts describe the data as of then, not a history. The model maps the user's words ("errors", "reboots") to a workflow id from the descriptions.
 
 ### `count_matches`
 
@@ -80,11 +80,24 @@ All workflows with `id`, `description`, `latestRevision`, `categories` (category
 
 ### `top_categories`
 
-The most frequent values of a category (`symptom`, `exception`, ...) over a range. `max` 1-100, default 20. Values past the workflow's `maxValues` are counted as one `other` value. When nothing is in range, `storedData` gives the days the workflow has data for, like `count_matches`.
+The most frequent values of a category (`symptom`, `exception`, ...) over a range, one page at a time. `max` 1-100, default 20, is the page size; `page` picks the page and `search` keeps the values that contain a text, case ignored. A category keeps every value, so there is no `other` value; `totalValues` says how many there are in all. When nothing is in range, `storedData` gives the days the workflow has data for, like `count_matches`.
 
 ### `category_trend`
 
-The top `maxSeries` (1-20, default 8) values per UTC day. Everything else is one `other` series. `perDay` lists only days with counts. When nothing is in range, `storedData` gives the days the workflow has data for.
+The top `maxSeries` (1-20, default 8) values per UTC day. The other values are left out, not added up into an `other` series. `perDay` lists only days with counts. When nothing is in range, `storedData` gives the days the workflow has data for.
+
+### `measure_stats`
+
+A dataset's numbers per value of one field, as fbmcp-w added them up: for example the average grade per subject, or how many students each school has (fbmcp-c `GET /api/v1/measures`, docs/features/measures.md). It takes one `workflow`, plus these parameters:
+
+- `measure`: a field with role `measure`. Empty counts rows instead, and `n` is the number of rows.
+- `dimension`: a field with role `dimension`, `@source` for each row's source, or empty for every row together.
+
+Each value has `n`, `invalid` (values that are not numbers), `mean`, `min`, `median`, `p90`, `max` and `sum`. Medians are exact up to 64 distinct values, else within 1%.
+
+- **Range.** Without `range`, `from` or `to`, every row counts, including rows without a time, which is what `records` need. With a range, the whole UTC days it touches count.
+- **Every value.** Every value is kept: page with `page` and `max`, sort with `sort` (`n`, `mean`, `min`, `max`, `sum`, `value`) and `ascending`, or `search`.
+- **Personal fields** are refused.
 
 ## From rows
 
@@ -96,7 +109,7 @@ Matched lines per bucket. `buckets` 1-500 (default 48); fbmcp-c picks the width 
 
 ### `search_rows`
 
-Matched lines, newest first. Filters: `workflow`, `terminal`, `archive`, `file`, `text` (contains, any case), `attrs` (exact values as a JSON object, for example `{"level":"12"}`). `limit` 1-50, default 20. Raw lines and long attribute values are shortened to 400 characters. With `text` or `attrs`, `total` is counted up to 10,000.
+Matched lines, newest first. Filters: `workflow`, `terminal`, `archive`, `file`, `text` (contains, any case), `attrs` (exact values as a JSON object, for example `{"level":"12"}`). `limit` 1-50, default 20. Raw lines and long attribute values are shortened to 400 characters. With `text` or `attrs`, `total` is counted up to 10,000. `anyTime: true` lists every row, with or without a time, and ignores the range. Personal fields come back as `•••` for users who are not admins, and `masked` names them; an `attrs` filter on a personal field is refused (fbmcp-c `docs/features/datasets.md`).
 
 ### `get_row`
 

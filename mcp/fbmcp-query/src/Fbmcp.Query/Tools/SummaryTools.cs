@@ -11,7 +11,9 @@ namespace Fbmcp.Query.Tools;
 
 internal sealed record WorkflowOut(
     string Id, string? Description, long LatestRevision, string UpdatedAt,
-    IReadOnlyList<string> Categories, IReadOnlyList<string> SummaryGroupBy, JsonObject? Thresholds);
+    IReadOnlyList<string> Categories, IReadOnlyList<string> SummaryGroupBy, JsonObject? Thresholds, JsonObject? Dataset, SnapshotOut? Snapshot);
+
+internal sealed record SnapshotOut(string RunId, string At, long Rows);
 
 internal sealed record WorkflowsOut(IReadOnlyList<WorkflowOut> Workflows, string Note);
 
@@ -27,9 +29,16 @@ internal sealed record CategoryOut(string Value, long Matched, int Runs, string?
 
 internal sealed record TopCategoriesOut(
     string Workflow, string? Category, RangeOut Range, IReadOnlyList<CategoryOut> Values, string? Link, string Note,
-    DataPeriodOut? StoredData = null);
+    DataPeriodOut? StoredData = null, int Page = 1, int TotalValues = 0);
 
 internal sealed record TrendSeriesOut(string Value, long Total, IReadOnlyDictionary<string, long> PerDay);
+
+internal sealed record MeasureOut(
+    string Value, long N, long Invalid, double? Mean, double? Min, double? Median, double? P90, double? Max, double Sum);
+
+internal sealed record MeasureStatsOut(
+    string Workflow, string Measure, string Dimension, RangeOut? Range, IReadOnlyList<MeasureOut> Values, int Page, int TotalValues,
+    string? Link, string Note);
 
 internal sealed record CategoryTrendOut(
     string Workflow, string? Category, RangeOut Range, IReadOnlyList<string> Days, IReadOnlyList<TrendSeriesOut> Series, string Note,
@@ -66,14 +75,23 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
             WorkflowDto w = workflows[i];
             JsonObject? config = configs[i]?.Config;
             result.Add(new WorkflowOut(w.Id, w.Description, w.LatestRevision, TimeRange.Iso(w.UpdatedAt),
-                CategoryNames(config), GroupBy(config), w.Thresholds));
+                CategoryNames(config), GroupBy(config), w.Thresholds, w.Dataset,
+                w.Snapshot is { } s ? new SnapshotOut(s.RunId, TimeRange.Iso(s.At), s.Rows) : null));
         }
         result.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
         return new WorkflowsOut(result,
             "Pick the workflow whose description matches the question. 'errors' usually means a workflow whose " +
             "description says errors; ask the user when several fit. updatedAt is when the workflow's config last " +
             "changed, not when its data was found: it says nothing about which days have data. thresholds are the " +
-            "attention thresholds the workflow overrides for workflow_overview (null: the defaults).");
+            "attention thresholds the workflow overrides for workflow_overview (null: the defaults). dataset says " +
+            "what the rows are: shape 'events' (things that happen), 'records' (one row per thing, no time: use " +
+            "search_rows without a range, not counts over time) or 'measurements' (values read at a time); fields " +
+            "give each attribute's role, and 'personal' fields are shown as ••• and cannot be filtered on; " +
+            "source.label is what a terminal is called in this workflow (null dataset: ATM-style events). " +
+            "dataset.mode 'snapshot' means each successful run replaced all earlier data: counts describe the data as " +
+            "of snapshot.at, not a history, and there is no data from before it. dataset.views are the charts the " +
+            "workflow's owners chose (tile specs without workflow and range): prefer them when the user asks what to " +
+            "look at, and propose them as tiles with this workflow.");
     });
 
     [McpServerTool(Name = "count_matches", Title = "Count matches per terminal or day", ReadOnly = true, Idempotent = true, OpenWorld = false)]
@@ -131,7 +149,8 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
     [McpServerTool(Name = "top_categories", Title = "Top category values", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(
         "The most frequent values of a workflow's category over a time range, for example the most common error " +
-        "symptoms or exception types. Category names come from list_workflows. Use it for 'what are the top causes'.")]
+        "symptoms or exception types. Category names come from list_workflows. Use it for 'what are the top causes'. " +
+        "A category keeps every value: page through them, or search for one.")]
     public Task<TopCategoriesOut> TopCategories(
         [Description(WorkflowsHelp + " Their counts are added up.")] string workflow,
         [Description("Category name from list_workflows (for example symptom). Empty: all categories of the workflow.")] string? category = null,
@@ -139,36 +158,89 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
         [Description(TimeRange.FromHelp)] string? from = null,
         [Description(TimeRange.ToHelp)] string? to = null,
         [Description("Most values to return, 1-100 (default 20).")] int max = 20,
+        [Description("Page of the ranking, from 1 (default 1).")] int page = 1,
+        [Description("Only values that contain this text, case ignored. Empty: every value.")] string? search = null,
         CancellationToken ct = default) => Run(async () =>
     {
         string wf = Workflows(workflow) ?? throw new ArgumentException("'workflow' is required. Call list_workflows to find it.");
         int n = Clamp(max, 1, 100, "max");
+        int p = Clamp(page, 1, 100_000, "page");
         TimeRange r = TimeRange.Resolve(range, from, to, clock);
-        IReadOnlyList<CategoryTotalDto> values = await api.CategoriesAsync(wf, Blank(category), r.From, r.To, n, ct).ConfigureAwait(false);
+        PageOf<CategoryTotalDto> result = await api.CategoriesAsync(wf, Blank(category), Blank(search), r.From, r.To, p, n, ct).ConfigureAwait(false);
+        IReadOnlyList<CategoryTotalDto> values = result.Items;
         List<CategoryOut> outValues = [.. values.Select(v => new CategoryOut(
             Truncate(v.Value, 300), v.Matched, v.Runs, v.FirstTs is { } f ? TimeRange.Iso(f) : null, v.LastTs is { } l ? TimeRange.Iso(l) : null))];
-        if (values.Count == 0)
+        if (values.Count == 0 && p == 1 && Blank(search) is null)
         {
             // Nothing in range: name the days that have data, so the model asks about them instead of guessing.
             DataPeriodOut? period = await StoredPeriodAsync(wf, null, ct).ConfigureAwait(false);
             return new TopCategoriesOut(wf, Blank(category), RangeOut.Of(r), [], links.Graphs(wf, r),
                 EmptyNote("No category counts in this range (the workflow may also define no categories; see list_workflows).", period), period);
         }
-        return new TopCategoriesOut(wf, Blank(category), RangeOut.Of(r), outValues, links.Graphs(wf, r),
-            "Values past the workflow's maxValues are counted in one 'other' value. Most matches first.");
+        int shownTo = (p - 1) * n + values.Count;
+        string note = values.Count == 0
+            ? $"No values on page {p}{(Blank(search) is { } s ? $" containing '{s}'" : "")}; there are {result.Total} in all."
+            : $"Most matches first. Every value is counted on its own (no 'other'). Values {(p - 1) * n + 1}-{shownTo} of {result.Total}" +
+              (shownTo < result.Total ? $"; ask page={p + 1} for more." : ".");
+        return new TopCategoriesOut(wf, Blank(category), RangeOut.Of(r), outValues, links.Graphs(wf, r), note, null, p, result.Total);
+    });
+
+    [McpServerTool(Name = "measure_stats", Title = "Measure per value", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description(
+        "A dataset's numbers per value of one field, pre-counted by fbmcp-w: for example the average grade per subject, " +
+        "or how many students each school has. Measures and dimensions are the dataset fields list_workflows shows " +
+        "(role measure or dimension). Every value is kept: page through them, sort, or search for one. Personal fields are refused.")]
+    public Task<MeasureStatsOut> MeasureStats(
+        [Description("One workflow id from list_workflows.")] string workflow,
+        [Description("A field with role measure. Empty: count rows instead (n is the number of rows).")] string? measure = null,
+        [Description("A field with role dimension, @source for each row's source (terminal), or empty for every row together.")] string? dimension = null,
+        [Description(TimeRange.RangeHelp + " Empty (with from and to empty): every row, including rows without a time.")] string? range = null,
+        [Description(TimeRange.FromHelp)] string? from = null,
+        [Description(TimeRange.ToHelp)] string? to = null,
+        [Description("n (default), mean, min, max, sum or value.")] string? sort = null,
+        [Description("Smallest first instead of largest first (value sorts A-Z unless this is false).")] bool? ascending = null,
+        [Description("Most values to return, 1-100 (default 20).")] int max = 20,
+        [Description("Page, from 1 (default 1).")] int page = 1,
+        [Description("Only values that contain this text, case ignored.")] string? search = null,
+        CancellationToken ct = default) => Run(async () =>
+    {
+        string wf = Blank(workflow) ?? throw new ArgumentException("'workflow' is required. Call list_workflows to find it.");
+        if (wf.Contains(',', StringComparison.Ordinal)) throw new ArgumentException("measure_stats takes one workflow id.");
+        string s = Blank(sort) ?? "n";
+        if (s is not ("n" or "mean" or "min" or "max" or "sum" or "value")) throw new ArgumentException("'sort' must be n, mean, min, max, sum or value.");
+        int n = Clamp(max, 1, 100, "max");
+        int p = Clamp(page, 1, 100_000, "page");
+        bool timed = Blank(range) is not null || Blank(from) is not null || Blank(to) is not null;
+        TimeRange? r = timed ? TimeRange.Resolve(range, from, to, clock) : null;
+        DateOnly? fromDay = r is { } a ? DateOnly.FromDateTime(a.From.UtcDateTime) : null;
+        DateOnly? toDay = r is { } b ? DateOnly.FromDateTime(b.To.AddTicks(-1).UtcDateTime).AddDays(1) : null;
+        bool desc = ascending is { } asc ? !asc : s != "value";
+        PageOf<MeasureTotalDto> result = await api.MeasuresAsync(wf, Blank(dimension) ?? "", Blank(measure) ?? "", fromDay, toDay,
+            Blank(search), s, desc, p, n, ct).ConfigureAwait(false);
+        List<MeasureOut> values = [.. result.Items.Select(v => new MeasureOut(
+            Truncate(v.Value, 300), v.N, v.Invalid, v.Mean, v.Min, v.P50, v.P90, v.Max, v.Sum))];
+        int shownTo = (p - 1) * n + values.Count;
+        string what = Blank(measure) is null ? "n is the number of rows." : "n counts the numbers; invalid counts rows whose value is not a number. " +
+            "median and p90 are exact up to 64 distinct values, else within 1%.";
+        string note = values.Count == 0
+            ? $"No values{(p > 1 ? $" on page {p}" : "")}{(Blank(search) is { } q ? $" containing '{q}'" : "")}; there are {result.Total} in all."
+            : $"{what} Values {(p - 1) * n + 1}-{shownTo} of {result.Total}" + (shownTo < result.Total ? $"; ask page={p + 1} for more." : ".") +
+              (r is null ? " Every row counts, with or without a time." : " Whole UTC days that the range touches.");
+        return new MeasureStatsOut(wf, Blank(measure) ?? "", Blank(dimension) ?? "", r is { } x ? RangeOut.Of(x) : null, values, p, result.Total,
+            r is { } y ? links.Graphs(wf, y) : null, note);
     });
 
     [McpServerTool(Name = "category_trend", Title = "Category values per day", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(
         "How the top values of a workflow's category changed per UTC day, for example whether one exception type is " +
-        "rising. Values outside the top maxSeries are added up as 'other'.")]
+        "rising. Only the top maxSeries values are listed; the others are left out, not added up.")]
     public Task<CategoryTrendOut> CategoryTrend(
         [Description(WorkflowsHelp + " Their counts are added up.")] string workflow,
         [Description("Category name from list_workflows (for example symptom). Empty: all categories.")] string? category = null,
         [Description(TimeRange.RangeHelp)] string? range = null,
         [Description(TimeRange.FromHelp)] string? from = null,
         [Description(TimeRange.ToHelp)] string? to = null,
-        [Description("Most values that get their own series, 1-20 (default 8).")] int maxSeries = 8,
+        [Description("Most values to list, 1-20 (default 8).")] int maxSeries = 8,
         CancellationToken ct = default) => Run(async () =>
     {
         string wf = Workflows(workflow) ?? throw new ArgumentException("'workflow' is required. Call list_workflows to find it.");
@@ -178,7 +250,7 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
 
         List<string> days = [.. rows.Select(x => x.Day ?? "(no day)").Distinct().Order(StringComparer.Ordinal)];
         List<TrendSeriesOut> series = [.. rows
-            .GroupBy(x => x.Value is null ? "other" : Truncate(x.Value, 300))
+            .GroupBy(x => Truncate(x.Value, 300))
             .Select(g => new TrendSeriesOut(g.Key, g.Sum(x => x.Matched),
                 g.GroupBy(x => x.Day ?? "(no day)").ToDictionary(d => d.Key, d => d.Sum(x => x.Matched), StringComparer.Ordinal)))
             .OrderByDescending(s => s.Total)];

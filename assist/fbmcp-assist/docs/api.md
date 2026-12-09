@@ -96,6 +96,11 @@ run left, and none when it used them all. There is never a second retry.
    `list_rules`, `rule_totals`, `rule_outcomes` and `rule_durations` (and the row tools with `rule` for the flows
    themselves), and propose `ruleDurations` or `ruleOutcomes` tiles, which name
    the workflow and the rule.
+   Questions about a dataset's numbers ("average grade per subject", "students per school") use `measure_stats` and
+   propose `measures` tiles (a measure, or the row count, per value of a dimension field) or `measureSpread` tiles
+   (how one measure spreads). Both name one workflow and take no range when every row should count, which is always
+   the case for records workflows. A workflow's `dataset.views`, from `list_workflows`, are the charts its owners
+   chose; the model prefers them when the user asks what to look at.
    A tile can compare or add up several workflows with `workflows` (2 to 20 ids; not with `workflow`), on `total`,
    `timeline`, `terminals`, `workflows`, `attention` and `runs`. A category, number or rule tile names one
    workflow. A list of one id is sent to fbmcp-c as `workflow` (`ProposeTileFunction.OneWorkflowInSet`). fbmcp-query's

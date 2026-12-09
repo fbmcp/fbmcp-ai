@@ -38,7 +38,7 @@ public class OperatorContractTests(ITestOutputHelper output)
         await client.ListWorkflowsAsync(ct);
         await client.GetWorkflowAsync("w", ct);
         await client.SummaryTotalsAsync("w", "T1", From, To, "terminal,day", ct);
-        await client.CategoriesAsync("w", "symptom", From, To, 20, ct);
+        await client.CategoriesAsync("w", "symptom", "time", From, To, 2, 20, ct);
         await client.CategoryTotalsAsync("w", "symptom", From, To, 8, ct);
         await client.RowsAsync(f, 20, ct);
         await client.RowAsync(7, ct);
@@ -73,7 +73,7 @@ public class OperatorContractTests(ITestOutputHelper output)
     private static string Answer(string path) => path switch
     {
         "/api/v1/workflows" => """{"items":[{"id":"w","latestRevision":1,"updatedAt":"2026-12-01T00:00:00Z"}],"page":1,"pageSize":500,"total":1}""",
-        "/api/v1/rows" or "/api/v1/runs" => """{"items":[],"page":1,"pageSize":20,"total":0}""",
+        "/api/v1/rows" or "/api/v1/runs" or "/api/v1/categories" => """{"items":[],"page":1,"pageSize":20,"total":0}""",
         "/api/v1/rows/histogram" or "/api/v1/rules/histogram" => """{"start":"2026-12-01T00:00:00Z","bucketSeconds":60,"buckets":0,"total":0,"series":[]}""",
         "/api/v1/rows/series" => """{"start":"2026-12-01T00:00:00Z","bucketSeconds":60,"buckets":0,"total":0,"counts":[],"min":[],"max":[],"avg":[]}""",
         "/api/v1/rows/attrs" => "[]",

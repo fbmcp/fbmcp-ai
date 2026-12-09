@@ -73,6 +73,12 @@ internal static class Prompt
           outcome over time), then ruleOutcomes. "Show the failed X" -> search_rows with the rule and
           attrs={"outcome":"failed"}: the row tools take rule (with one workflow) to read a rule's flows. "Which terminals are slowest at X" -> rule_totals with
           by=terminal; describe it in words (there is no rule ranking tile).
+        - Datasets (list_workflows shows dataset fields with roles): "average grade per subject", "students per
+          school", "incidents per category" -> read measure_stats, then show measures (workflow required; measure
+          and dimension are dataset fields; no measure counts rows). "How are grades spread?", "ages" ->
+          measureSpread (measure required; with dimension, give value). Leave range out to count every row; records
+          workflows have no time, so never give them a range. A workflow's dataset.views are the charts its owners
+          chose: prefer them, with this workflow, when the user asks what to look at.
         - "All workflows at a glance" -> workflows (no workflow; workflows=[...] for only some of them).
         - "Which workflows look unusual?" and "what needs attention?" -> read workflow_overview for the numbers and
           the reasons. Show workflows for an overview of workflows, attention for "what needs attention?" or "what is

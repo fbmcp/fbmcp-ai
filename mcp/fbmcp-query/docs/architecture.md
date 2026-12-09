@@ -44,7 +44,7 @@ flowchart LR
 | `Api/OperatorClient.cs`, `Api/OperatorDtos.cs` | The read-only part of fbmcp-c's operator API |
 | `Tools/OverviewTools.cs` | Which workflows look unusual in the last 24 hours, with daph's attention rules |
 | `Tools/ReportTools.cs` | A date-range report from fbmcp-c's `/reports`, whole UTC days, links, and the worst day hour by hour on request |
-| `Tools/SummaryTools.cs` | Pre-counted answers: workflows, counts, categories |
+| `Tools/SummaryTools.cs` | Pre-counted answers: workflows, counts, categories, dataset measures |
 | `Tools/RowTools.cs` | Answers from the matched rows: timeline, rows, numeric attributes |
 | `Tools/RuleTools.cs` | Business rules: the rules, their outcomes and durations |
 | `Tools/SystemTools.cs` | Runs, agents, the signed-in user |
@@ -54,7 +54,7 @@ flowchart LR
 
 A model reads every answer, so the tools return summaries, not data dumps:
 
-- Counts come from summaries and category tables, which fbmcp-c has already added up.
+- Counts come from summaries, category and measure tables, which fbmcp-w and fbmcp-c have already added up.
 - Lists are capped (`limit`, `max`, `buckets`) and say when they were cut.
 - Raw log lines and long attribute values are shortened in lists. `get_row` returns one line in full.
 - A run result larger than 20,000 characters is left out.
