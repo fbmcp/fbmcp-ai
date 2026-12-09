@@ -59,8 +59,10 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
     [Description(
         "Lists the workflows fbmcp runs on log archives. Each workflow is one kind of finding (for example all errors, " +
         "warnings, reboots, or cash-dispenser errors). Read the descriptions to pick the workflow id that matches the " +
-        "user's words, then pass it to the other tools. Also lists each workflow's category names (for top_categories) " +
-        "and its attention thresholds.")]
+        "user's words, then pass it to the other tools. Also lists each workflow's category names (for top_categories), " +
+        "its attention thresholds and its dataset: shape, field roles, labels (what a row is called) and subject (who the " +
+        "rows are about, e.g. {field: student_id, label: Student}). Workflows with the same subject field are linked: " +
+        "to answer about one student, read each linked workflow with search_rows attrs field=value and anyTime=true.")]
     public Task<WorkflowsOut> ListWorkflows(CancellationToken ct) => Run(async () =>
     {
         IReadOnlyList<WorkflowDto> workflows = await api.ListWorkflowsAsync(ct).ConfigureAwait(false);
@@ -189,11 +191,12 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
     [Description(
         "A dataset's numbers per value of one field, pre-counted by fbmcp-w: for example the average grade per subject, " +
         "or how many students each school has. Measures and dimensions are the dataset fields list_workflows shows " +
-        "(role measure or dimension). Every value is kept: page through them, sort, or search for one. Personal fields are refused.")]
+        "(role measure or dimension); the dataset's subject field counts as a dimension, to rank subjects (students by " +
+        "average grade, sort=mean). Every value is kept: page through them, sort, or search for one. Personal fields are refused.")]
     public Task<MeasureStatsOut> MeasureStats(
         [Description("One workflow id from list_workflows.")] string workflow,
         [Description("A field with role measure. Empty: count rows instead (n is the number of rows).")] string? measure = null,
-        [Description("A field with role dimension, @source for each row's source (terminal), or empty for every row together.")] string? dimension = null,
+        [Description("A field with role dimension, the dataset's subject field, @source for each row's source (terminal), or empty for every row together.")] string? dimension = null,
         [Description(TimeRange.RangeHelp + " Empty (with from and to empty): every row, including rows without a time.")] string? range = null,
         [Description(TimeRange.FromHelp)] string? from = null,
         [Description(TimeRange.ToHelp)] string? to = null,

@@ -15,7 +15,7 @@ internal static class TileSchema
     public static readonly string[] Splits = ["terminal", "workflow", "archive", "file"];
     public static readonly string[] Compares = ["previousPeriod"];
     public static readonly string[] Aggs = ["avg", "min", "max", "last", "n", "sum", "median", "p90"];
-    public static readonly string[] Charts = ["number", "bar", "line", "area", "pie", "donut", "histogram", "heatmap", "table"];
+    public static readonly string[] Charts = ["number", "bar", "line", "area", "pie", "donut", "spread", "histogram", "heatmap", "table"];
 
     /// <summary>The model's widths, in columns of fbmcp-c's 12-column dashboard grid.</summary>
     public static readonly IReadOnlyDictionary<string, int> Widths = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
@@ -56,8 +56,8 @@ internal static class TileSchema
         "text": { "type": "string", "description": "Only timeline and attribute: text the log line contains." },
         "chart": {
           "type": "string",
-          "enum": ["number", "bar", "line", "area", "pie", "donut", "histogram", "heatmap", "table"],
-          "description": "How to draw the data. Leave out for the kind's usual chart. total: number. timeline, categoryTrend: bar (stacked columns, usual), line, area, pie, donut, histogram, heatmap, table. attribute: line (usual), area, bar, histogram, heatmap, table. ruleOutcomes: bar (usual), line, area, pie, donut, heatmap, table. ruleDurations: line (usual), area, bar, table. terminals, categories: bar (ranked list, usual), pie, donut, histogram, table. workflows: heatmap only. measures: bar (ranked list, usual), table, and pie or donut only for the row count, n or sum. measureSpread: histogram (usual), table. attention, runs, agents, note: leave chart out. pie/donut: each series' or row's share of the sum. histogram: how many days (or terminals) fall in each band of values. heatmap: series by time as shaded cells (best with by=terminal)."
+          "enum": ["number", "bar", "line", "area", "pie", "donut", "spread", "histogram", "heatmap", "table"],
+          "description": "How to draw the data. Leave out for the kind's usual chart. total: number. timeline, categoryTrend: bar (stacked columns, usual), line, area, pie, donut, histogram, heatmap, table. attribute: line (usual), area, bar, histogram, heatmap, table. ruleOutcomes: bar (usual), line, area, pie, donut, heatmap, table. ruleDurations: line (usual), area, bar, table. terminals, categories: bar (ranked list, usual), pie, donut, histogram, table. workflows: heatmap only. measures: bar (ranked list, usual), spread (each value's average or agg as a dot on a bar from its p10 to its p90; needs measure, and agg not n or sum), table, and pie or donut only for the row count, n or sum. measureSpread: histogram (usual), table. attention, runs, agents, note: leave chart out. pie/donut: each series' or row's share of the sum. histogram: how many days (or terminals) fall in each band of values. heatmap: series by time as shaded cells (best with by=terminal)."
         },
         "width": { "type": "string", "enum": ["third", "half", "twoThirds", "full"], "description": "How much of the dashboard row the tile takes. Default third for total, half for the rest (two half tiles sit side by side); full for a timeline split into many series." }
       },

@@ -105,9 +105,11 @@ internal static class Prompt
           is terminals with chart=histogram and a high limit (20).
         - "heatmap", "heat map", "calendar", "grid of days" -> chart=heatmap, on a timeline with by=terminal or
           workflow, or a categoryTrend.
+        - "average with its range", "how spread out per X", "box plot", grades or scores per group -> measures with
+          a measure and chart=spread: each value's average as a dot on its p10-p90 bar. Prefer it to bar for averages.
         - "table", "list the numbers", "spreadsheet" -> chart=table, on any kind but total.
         - "number", "KPI", "big number", "single value" -> kind=total.
-        - A chart the portal cannot draw (scatter, radar, sankey, gauge, map, box plot, 3D): use the closest one that
+        - A chart the portal cannot draw (scatter, radar, sankey, gauge, map, 3D): use the closest one that
           answers the question, and say in one short sentence which chart you used instead and why.
         - Pick a kind that the chart fits: a "line graph per terminal" is timeline with by=terminal and chart=line,
           not terminals. A "pie of faults" is categories with chart=pie.

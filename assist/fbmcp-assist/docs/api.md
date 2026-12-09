@@ -91,7 +91,7 @@ run left, and none when it used them all. There is never a second retry.
    month" mean, the tool budget, and the open dashboard. Then the conversation.
 2. The model calls fbmcp-query's tools (each one is a `step` event) and `propose_tile` (a `tile` event, after fbmcp-c checks it).
    A question with several parts gets one tile per part. A tile's `kind` is what it reads; its `chart` (line, area,
-   bar, pie, donut, histogram, heatmap, table, number) is how daph draws it, from the user's words ("a line graph").
+   bar, spread, pie, donut, histogram, heatmap, table, number) is how daph draws it, from the user's words ("a line graph").
    Questions about a workflow's business rules ("how long does a card read take", "how many payments failed") use
    `list_rules`, `rule_totals`, `rule_outcomes` and `rule_durations` (and the row tools with `rule` for the flows
    themselves), and propose `ruleDurations` or `ruleOutcomes` tiles, which name
