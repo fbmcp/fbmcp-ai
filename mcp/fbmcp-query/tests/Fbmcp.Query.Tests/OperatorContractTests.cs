@@ -48,7 +48,6 @@ public class OperatorContractTests(ITestOutputHelper output)
         await client.RunsAsync("w", "agent", 20, ct);
         await client.RunAsync("run1", ct);
         await client.AgentsAsync(ct);
-        await client.MeAsync(ct);
         await client.RulesAsync("w", ct);
         await client.RuleTotalsAsync("w", "payment", "T1", "failed", From, To, "terminal,outcome", ct);
         await client.RuleDurationsAsync("w", "payment", "T1", "completed", From, To, 48, ct);
@@ -56,7 +55,7 @@ public class OperatorContractTests(ITestOutputHelper output)
         await client.OverviewAsync(To, "w", ct);
         await client.ReportAsync("w,v", new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31), "week", 10, ct);
 
-        Assert.Equal(20, handler.Requests.Count);
+        Assert.Equal(19, handler.Requests.Count);
         foreach (HttpRequestMessage request in handler.Requests)
         {
             Assert.Equal(HttpMethod.Get, request.Method);

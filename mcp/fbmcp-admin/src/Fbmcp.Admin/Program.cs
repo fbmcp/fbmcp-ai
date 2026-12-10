@@ -3,9 +3,8 @@
 
 using Fbmcp.Admin;
 using Fbmcp.Admin.Api;
-using Fbmcp.Admin.Auth;
 using Fbmcp.Admin.Tools;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Fbmcp.Auth;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.AspNetCore.Authentication;
 using ModelContextProtocol.Authentication;
@@ -17,56 +16,37 @@ builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, relo
 
 builder.Services.AddOptions<FbmcpCOptions>().Bind(builder.Configuration.GetSection(FbmcpCOptions.Section));
 builder.Services.AddOptions<AssistOptions>().Bind(builder.Configuration.GetSection(AssistOptions.Section));
-builder.Services.AddOptions<KeycloakOptions>().Bind(builder.Configuration.GetSection(KeycloakOptions.Section))
-    .Validate(o => o.ClientSecret.Length > 0, "Keycloak:ClientSecret is required (the fbmcp-admin client's secret).")
-    .ValidateOnStart();
+builder.Services.AddOptions<KeycloakOptions>().Bind(builder.Configuration.GetSection(KeycloakOptions.Section));
 builder.Services.AddOptions<McpOptions>().Bind(builder.Configuration.GetSection(McpOptions.Section));
 
 KeycloakOptions keycloak = builder.Configuration.GetSection(KeycloakOptions.Section).Get<KeycloakOptions>() ?? new();
 McpOptions mcp = builder.Configuration.GetSection(McpOptions.Section).Get<McpOptions>() ?? new();
+AssistOptions assist = builder.Configuration.GetSection(AssistOptions.Section).Get<AssistOptions>() ?? new();
 
-builder.Services.AddMemoryCache();
-builder.Services.AddHttpContextAccessor();
-
-// Keycloak: token exchange only. fbmcp-c and fbmcp-assist: every call carries the caller's exchanged token.
-builder.Services.AddHttpClient<TokenExchanger>(TokenExchanger.HttpClientName);
-builder.Services.AddTransient<ExchangedTokenHandler>();
+// fbmcp-a checks the caller's token, exchanges it for fbmcp-c and fbmcp-assist, and knows the user's roles.
+builder.Services.AddFbmcpAuth(builder.Configuration, o =>
+{
+    o.Audience = "fbmcp-admin";
+    o.ChallengeScheme = McpAuthenticationDefaults.AuthenticationScheme;
+});
 builder.Services.AddHttpClient<OperatorClient>(OperatorClient.HttpClientName, (sp, http) =>
     {
         FbmcpCOptions o = sp.GetRequiredService<IOptions<FbmcpCOptions>>().Value;
         http.BaseAddress = o.BaseUrl;
         http.Timeout = o.Timeout;
     })
-    .AddHttpMessageHandler<ExchangedTokenHandler>();
+    .AddFbmcpAuthTokenHandler("fbmcp-c");
 builder.Services.AddHttpClient<AssistClient>(AssistClient.HttpClientName, (sp, http) =>
     {
         AssistOptions o = sp.GetRequiredService<IOptions<AssistOptions>>().Value;
         http.BaseAddress = o.BaseUrl;
         http.Timeout = o.Timeout;
     })
-    .AddHttpMessageHandler<ExchangedTokenHandler>();
+    .AddFbmcpAuthTokenHandler(assist.Audience);
 
 // Incoming tokens: issued by the fbmcp realm for this server (audience fbmcp-admin). Unauthenticated callers get a 401
 // with the protected resource metadata (RFC 9728), which tells MCP clients to sign in at Keycloak.
-builder.Services.AddAuthentication(options =>
-    {
-        options.DefaultChallengeScheme = McpAuthenticationDefaults.AuthenticationScheme;
-        options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
-    })
-    .AddJwtBearer(options =>
-    {
-        options.Authority = keycloak.Authority;
-        if (!string.IsNullOrEmpty(keycloak.MetadataAddress))
-        {
-            options.MetadataAddress = keycloak.MetadataAddress;
-        }
-        options.RequireHttpsMetadata = keycloak.RequireHttpsMetadata;
-        options.MapInboundClaims = false;
-        options.TokenValidationParameters.ValidIssuer = keycloak.Authority;
-        options.TokenValidationParameters.ValidAudience = keycloak.ClientId;
-        options.TokenValidationParameters.NameClaimType = "preferred_username";
-    })
-    .AddMcp(options =>
+builder.Services.AddAuthentication().AddMcp(options =>
     {
         options.ResourceMetadata = new ProtectedResourceMetadata
         {
@@ -79,9 +59,7 @@ builder.Services.AddAuthentication(options =>
         };
     });
 // Only operators and admins configure the portal. fbmcp-c and fbmcp-assist check each change again; this stops a
-// viewer's token at the door (Keycloak puts fbmcp-c's client roles in resource_access.fbmcp-c.roles).
-builder.Services.AddAuthorization(options =>
-    options.AddPolicy(AdminRoles.Policy, policy => policy.RequireAssertion(ctx => AdminRoles.Allowed(ctx.User))));
+// viewer's token at the door.
 
 builder.Services.AddMcpServer(options =>
     {
@@ -108,7 +86,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
-app.MapMcp(mcp.PublicUrl.AbsolutePath).RequireAuthorization(AdminRoles.Policy);
+app.MapMcp(mcp.PublicUrl.AbsolutePath).RequireAuthorization(AuthPolicies.Operator);
 
 await app.RunAsync().ConfigureAwait(false);
 

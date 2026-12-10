@@ -50,9 +50,8 @@ public class OperatorContractTests(ITestOutputHelper output)
         await client.RevokeCredentialAsync("c", ct);
         await client.LicensesAsync(ct);
         await client.PutLicenseAsync("daph", "t", ct);
-        await client.MeAsync(ct);
 
-        Assert.Equal(21, h.Requests.Count);
+        Assert.Equal(20, h.Requests.Count);
         foreach (HttpRequestMessage r in h.Requests)
         {
             string method = r.Method.Method.ToLowerInvariant();

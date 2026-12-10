@@ -34,7 +34,7 @@ ASP.NET Core on .NET 10 with the official C# MCP SDK. Stateless Streamable HTTP 
 | `numeric_attributes`, `attribute_series` | Numeric attributes and their trend | `/rows/attrs`, `/rows/series` |
 | `list_runs`, `get_run` | Whether the agents ran | `/runs`, `/runs/{id}` |
 | `list_agents` | Which agents are online | `/agents` |
-| `whoami` | The signed-in user and roles | `/me` |
+| `whoami` | The signed-in user and roles | fbmcp-a `/v1/me` |
 
 Tools that take `workflow` accept several ids separated by commas (a set of workflows), except the rule tools. The row tools take `rule` to read a business rule's flows instead of matched lines. Details: [docs/tools.md](docs/tools.md).
 
@@ -53,8 +53,8 @@ dotnet test fbmcp-query.slnx
 dotnet run --project src/Fbmcp.Query     # http://localhost:5090/mcp
 ```
 
-- `dotnet run` needs the fbmcp stack running (fbmcp-c on `:5080`, Keycloak on `:8080`), for example from [fbmcp-docker](../../../fbmcp-docker).
-- Put the client secret in `src/Fbmcp.Query/appsettings.Local.json` (not committed): `{"Keycloak":{"ClientSecret":"..."}}`. It is `FBMCP_MCP_CLIENT_SECRET` in fbmcp-docker's `.env`.
+- `dotnet run` needs the fbmcp stack running (fbmcp-c on `:5080`, fbmcp-a on `:5120`, Keycloak on `:8080`), for example from [fbmcp-docker](../../../fbmcp-docker).
+- Put the shared secret in `src/Fbmcp.Query/appsettings.Local.json` (not committed): `{"Auth":{"ServiceSecret":"..."}}`. It is `FBMCP_AUTH_SERVICE_SECRET` in fbmcp-docker's `.env`.
 - The contract test checks every call against `fbmcp-c/docs/api/operator.openapi.json` in the sibling repository (or in `$FBMCP_SRC`).
 - In Docker, fbmcp-docker runs it as the `fbmcp-query` service on port 5090.
 
@@ -63,10 +63,10 @@ dotnet run --project src/Fbmcp.Query     # http://localhost:5090/mcp
 | Setting | Meaning | Default |
 |---|---|---|
 | `FbmcpC:BaseUrl` | fbmcp-c's address | `http://localhost:5080` |
-| `Keycloak:Authority` | The realm, as tokens name it (`iss`) | `http://localhost:8080/realms/fbmcp` |
-| `Keycloak:MetadataAddress`, `Keycloak:TokenEndpoint` | Where to reach Keycloak when it differs from `Authority` (Docker) | from `Authority` |
-| `Keycloak:ClientId`, `Keycloak:ClientSecret` | This server's client (`fbmcp-mcp`) | secret required |
-| `Keycloak:TargetAudience` | The audience to exchange tokens for | `fbmcp-c` |
+| `Auth:ServiceUrl`, `Auth:ServiceSecret` | fbmcp-a's address and the shared secret (`FBMCP_AUTH_SERVICE_SECRET`) | required |
+| `Auth:Audience` | The audience of this server's tokens | `fbmcp-mcp` |
+| `Keycloak:Authority` | The realm, as MCP clients see it (the sign-in address in the metadata) | `http://localhost:8080/realms/fbmcp` |
+| `Keycloak:ClientId` | This server's client id: the audience it accepts | `fbmcp-mcp` |
 | `Mcp:PublicUrl` | The MCP endpoint's public URL (the OAuth resource) | `http://localhost:5090/mcp` |
 | `Mcp:PortalUrl` | daph's URL, for links in answers. Empty: no links | `http://localhost:4200` |
 
@@ -75,7 +75,7 @@ dotnet run --project src/Fbmcp.Query     # http://localhost:5090/mcp
 1. Add the server as a remote (HTTP) MCP server: `http://localhost:5090/mcp`.
 2. The client gets a 401 that points to `/.well-known/oauth-protected-resource/mcp`, which names Keycloak as the authorization server.
 3. Sign in with the public client **`fbmcp-mcp-client`** (authorization code with PKCE, loopback redirect). The realm has no dynamic client registration, so the client must let you set a client id.
-4. Any user with the `viewer` role in fbmcp-c can ask questions.
+4. Any user with the `viewer` role can ask questions.
 
 ## Documentation
 

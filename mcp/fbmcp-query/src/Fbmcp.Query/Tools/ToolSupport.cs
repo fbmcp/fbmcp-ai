@@ -3,8 +3,8 @@
 
 using System.Text;
 using System.Text.Json;
+using Fbmcp.Auth;
 using Fbmcp.Query.Api;
-using Fbmcp.Query.Auth;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol;
 
@@ -37,13 +37,13 @@ internal static class ToolSupport
         {
             throw new McpException(e.Message, e);
         }
-        catch (TokenExchangeException e)
+        catch (AuthServiceException e)
         {
             throw new McpException(e.Message, e);
         }
         catch (HttpRequestException e)
         {
-            throw new McpException("fbmcp-c or Keycloak could not be reached.", e);
+            throw new McpException("fbmcp-c or fbmcp-a could not be reached.", e);
         }
         catch (TaskCanceledException e) when (e.InnerException is TimeoutException)
         {

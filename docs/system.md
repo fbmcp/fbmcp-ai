@@ -18,6 +18,7 @@ flowchart LR
     c["fbmcp-c<br/>operator API /api/v1"]
     pg[("PostgreSQL")]
     kc["Keycloak"]
+    a["fbmcp-a"]
     assist["fbmcp-assist"]
     query["fbmcp-query"]
     admin["fbmcp-admin"]
@@ -44,9 +45,10 @@ flowchart LR
   mcpc -- MCP --> admin
   mcpc -- "MCP stdio" --> local
   local --> files
-  assist -. "token exchange" .-> kc
-  query -. "token exchange" .-> kc
-  admin -. "token exchange" .-> kc
+  assist -. "token check, exchange" .-> a
+  query -. "token check, exchange" .-> a
+  admin -. "token check, exchange" .-> a
+  a -. "JWKS, exchange, users" .-> kc
   daph -. "sign-in" .-> kc
   mcpc -. "sign-in (fbmcp-mcp-client)" .-> kc
 ```
@@ -56,7 +58,8 @@ flowchart LR
 | Part | What fbmcp-ai uses | Pinned by |
 |---|---|---|
 | fbmcp-c | The operator API `/api/v1/` (reads, `reports`, configs, agents, licenses, sandbox, `tiles/check`) | Contract tests against `fbmcp-c/docs/api/operator.openapi.json` |
-| Keycloak | Sign-in for MCP clients; RFC 8693 token exchange (Keycloak 26.2+); roles of the `fbmcp-c` client | The realm in `fbmcp-docker/keycloak/fbmcp-realm.json` |
+| fbmcp-a | Token checks, token exchange for fbmcp-c and fbmcp-assist, and the signed-in user's roles | fbmcp-a's `/internal/v1` (pinned by each service's settings) |
+| Keycloak | Sign-in for daph and MCP clients; it owns users and the `fbmcp-a` client's roles | The realm in `fbmcp-docker/keycloak/fbmcp-realm.json` |
 | daph | Calls fbmcp-assist's `/v1/` API | `assist/fbmcp-assist/docs/api.md` |
 | fbme, fbmp, fbmdr | Their C APIs through their own C# bindings, for the local MCP servers | Each server's `--check` |
 | fbmcp-w | Its pipeline, for fbmcp-w-mcp only | fbmcp-w-mcp's tests |

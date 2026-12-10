@@ -180,7 +180,6 @@ internal sealed class OperatorClient(HttpClient http)
     public async Task<IReadOnlyList<AgentDto>> AgentsAsync(CancellationToken ct) =>
         await GetAsync("/api/v1/agents", Json.ListAgentDto, ct).ConfigureAwait(false);
 
-    public Task<MeDto> MeAsync(CancellationToken ct) => GetAsync("/api/v1/me", Json.MeDto, ct);
 
     private async Task<T> GetAsync<T>(string relativeUrl, JsonTypeInfo<T> type, CancellationToken ct)
     {

@@ -4,7 +4,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Fbmcp.Query.Api;
-using Fbmcp.Query.Auth;
 
 namespace Fbmcp.Query;
 
@@ -13,8 +12,6 @@ namespace Fbmcp.Query;
 /// may come as strings, as fbmcp-c's OpenAPI document allows.
 /// </summary>
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, NumberHandling = JsonNumberHandling.AllowReadingFromString)]
-[JsonSerializable(typeof(TokenResponse))]
-[JsonSerializable(typeof(TokenError))]
 [JsonSerializable(typeof(ProblemDto))]
 [JsonSerializable(typeof(PageOf<WorkflowDto>))]
 [JsonSerializable(typeof(RevisionDto))]
@@ -32,7 +29,6 @@ namespace Fbmcp.Query;
 [JsonSerializable(typeof(JoinDto))]
 [JsonSerializable(typeof(RunDetailDto))]
 [JsonSerializable(typeof(List<AgentDto>))]
-[JsonSerializable(typeof(MeDto))]
 [JsonSerializable(typeof(List<RuleDto>))]
 [JsonSerializable(typeof(List<RuleTotalDto>))]
 [JsonSerializable(typeof(RuleDurationSeriesDto))]

@@ -17,10 +17,12 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Anthropic" Version="$(AnthropicSdkVersion)" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="$(AspNetPatch)" />
     <PackageReference Include="Microsoft.Extensions.AI" Version="$(ExtensionsAiVersion)" />
     <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="$(ExtensionsAiVersion)" />
     <PackageReference Include="ModelContextProtocol" Version="$(McpSdkVersion)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(FbmcpARoot)/src/Fbmcp.Auth.Client/Fbmcp.Auth.Client.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Fbmcp.Assist.Tests" />

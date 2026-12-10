@@ -59,7 +59,7 @@ cd <parent>/fbmcp-docker && docker compose up -d --build keycloak fbmcp-query
    { "Keycloak": { "ClientSecret": "<the fbmcp-mcp client's secret>" } }
    ```
 
-   Ask the user for the `fbmcp-mcp` client's secret (`FBMCP_MCP_CLIENT_SECRET` in fbmcp-docker's `.env`). Never guess it.
+   Ask the user for the shared secret fbmcp-a's clients use (`FBMCP_AUTH_SERVICE_SECRET` in fbmcp-docker's `.env`). Never guess it.
 2. Start it from `fbmcp-ai/mcp/fbmcp-query`:
 
    ```bash
@@ -166,13 +166,13 @@ If last week has no data, the answer says which dates are stored in `storedData`
 | Symptom | Cause and fix |
 |---|---|
 | `curl: (7) Failed to connect` on port 5090 | fbmcp-query is not running. Check `docker compose ps fbmcp-query` or the `dotnet run` output. |
-| Container exits at start with `Keycloak:ClientSecret is required` | Set `FBMCP_MCP_CLIENT_SECRET` (Docker) or `appsettings.Local.json` (source). |
+| Container exits at start with `Auth:ServiceSecret is required` | Set `FBMCP_AUTH_SERVICE_SECRET` (Docker) or `appsettings.Local.json` (source). |
 | Sign-in page says `Invalid parameter: redirect_uri` | The client's redirect is not a loopback address. Use `http://localhost:<port>` or `http://127.0.0.1:<port>`. |
 | Client error about client registration | The client tried dynamic registration. Give it the client id `fbmcp-mcp-client`. |
-| Tool error `Keycloak refused to exchange the sign-in ... Client is not within the token audience` | The token was not issued by `fbmcp-mcp-client`. Sign in again through that client. |
+| Tool error `fbmcp-a refused a token for fbmcp-c ...` | The token was not issued by `fbmcp-mcp-client`, or fbmcp-a is not running. Sign in again through that client. |
 | Tool error `Keycloak refused to exchange ... unsupported_grant_type` or similar | Keycloak is older than 26.2. The compose file pins 26.4; recreate the container: `docker compose up -d keycloak`. |
 | Tool error `the signed-in user lacks the role fbmcp-c needs for this (viewer) (403)` | Give the user the `viewer` client role of `fbmcp-c` in Keycloak. |
-| Tool error `fbmcp-c did not accept the sign-in (401)` right after Keycloak restarted | fbmcp-c still holds the old signing keys. Wait a few seconds and retry; it refreshes them by itself. |
+| Tool error `fbmcp-a refused the token` right after Keycloak restarted | fbmcp-a still holds the old signing keys. Wait a few seconds and retry; it refreshes them by itself. |
 | Tool error `fbmcp-c is not ready (503)` | fbmcp-c is starting or its license is not usable. Check `curl http://localhost:5080/health/ready`. |
 | `HTTPS required` errors at start (source run) | Run in Development (`dotnet run` does), or set `Keycloak:RequireHttpsMetadata` to `false` for a local http Keycloak. |
 

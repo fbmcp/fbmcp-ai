@@ -3,9 +3,8 @@
 
 using Fbmcp.Query;
 using Fbmcp.Query.Api;
-using Fbmcp.Query.Auth;
 using Fbmcp.Query.Tools;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Fbmcp.Auth;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.AspNetCore.Authentication;
 using ModelContextProtocol.Authentication;
@@ -16,51 +15,32 @@ WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false);
 
 builder.Services.AddOptions<FbmcpCOptions>().Bind(builder.Configuration.GetSection(FbmcpCOptions.Section));
-builder.Services.AddOptions<KeycloakOptions>().Bind(builder.Configuration.GetSection(KeycloakOptions.Section))
-    .Validate(o => o.ClientSecret.Length > 0, "Keycloak:ClientSecret is required (the fbmcp-mcp client's secret).")
-    .ValidateOnStart();
+builder.Services.AddOptions<KeycloakOptions>().Bind(builder.Configuration.GetSection(KeycloakOptions.Section));
 builder.Services.AddOptions<McpOptions>().Bind(builder.Configuration.GetSection(McpOptions.Section));
 
 KeycloakOptions keycloak = builder.Configuration.GetSection(KeycloakOptions.Section).Get<KeycloakOptions>() ?? new();
 McpOptions mcp = builder.Configuration.GetSection(McpOptions.Section).Get<McpOptions>() ?? new();
 
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddMemoryCache();
-builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<PortalLinks>();
 
-// Keycloak: token exchange only. fbmcp-c: every call carries the caller's exchanged token.
-builder.Services.AddHttpClient<TokenExchanger>(TokenExchanger.HttpClientName);
-builder.Services.AddTransient<ExchangedTokenHandler>();
+// fbmcp-a checks the caller's token and exchanges it for fbmcp-c; every call to fbmcp-c carries that token.
+builder.Services.AddFbmcpAuth(builder.Configuration, o =>
+{
+    o.Audience = keycloak.ClientId;
+    o.ChallengeScheme = McpAuthenticationDefaults.AuthenticationScheme;
+});
 builder.Services.AddHttpClient<OperatorClient>(OperatorClient.HttpClientName, (sp, http) =>
     {
         FbmcpCOptions o = sp.GetRequiredService<IOptions<FbmcpCOptions>>().Value;
         http.BaseAddress = o.BaseUrl;
         http.Timeout = o.Timeout;
     })
-    .AddHttpMessageHandler<ExchangedTokenHandler>();
+    .AddFbmcpAuthTokenHandler("fbmcp-c");
 
-// Incoming tokens: issued by the fbmcp realm for this server (audience fbmcp-mcp). Unauthenticated callers get a 401
-// with the protected resource metadata (RFC 9728), which tells MCP clients to sign in at Keycloak.
-builder.Services.AddAuthentication(options =>
-    {
-        options.DefaultChallengeScheme = McpAuthenticationDefaults.AuthenticationScheme;
-        options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
-    })
-    .AddJwtBearer(options =>
-    {
-        options.Authority = keycloak.Authority;
-        if (!string.IsNullOrEmpty(keycloak.MetadataAddress))
-        {
-            options.MetadataAddress = keycloak.MetadataAddress;
-        }
-        options.RequireHttpsMetadata = keycloak.RequireHttpsMetadata;
-        options.MapInboundClaims = false;
-        options.TokenValidationParameters.ValidIssuer = keycloak.Authority;
-        options.TokenValidationParameters.ValidAudience = keycloak.ClientId;
-        options.TokenValidationParameters.NameClaimType = "preferred_username";
-    })
-    .AddMcp(options =>
+// Incoming tokens: issued by the fbmcp realm for this server (audience fbmcp-mcp), checked by fbmcp-a. Unauthenticated
+// callers get a 401 with the protected resource metadata (RFC 9728), which tells MCP clients to sign in at Keycloak.
+builder.Services.AddAuthentication().AddMcp(options =>
     {
         options.ResourceMetadata = new ProtectedResourceMetadata
         {
@@ -70,7 +50,6 @@ builder.Services.AddAuthentication(options =>
             ResourceName = "fbmcp query",
         };
     });
-builder.Services.AddAuthorization();
 
 builder.Services.AddMcpServer(options =>
     {

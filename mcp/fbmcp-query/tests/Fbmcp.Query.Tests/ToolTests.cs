@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 using System.Net;
+using Fbmcp.Auth;
 using Fbmcp.Query.Api;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Caching.Memory;
 using Fbmcp.Query.Tools;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol;
@@ -20,6 +23,12 @@ public class ToolTests
         var api = new OperatorClient(new HttpClient(handler) { BaseAddress = new Uri("http://fbmcp-c:5080") });
         var links = new PortalLinks(Options.Create(new McpOptions { PortalUrl = new Uri("http://portal:4200") }));
         return (api, links, handler);
+    }
+
+    private sealed class TestAuth() : AuthApiClient(new HttpClient(), new MemoryCache(new MemoryCacheOptions()), Options.Create(new AuthOptions()))
+    {
+        public override Task<AuthUser> MeAsync(string token, CancellationToken ct) =>
+            Task.FromResult(new AuthUser("user-alice", "alice", ["viewer"]));
     }
 
     private static Dictionary<string, string> Query(HttpRequestMessage r) =>
@@ -398,7 +407,7 @@ public class ToolTests
                     "createdAt":"2026-12-02T00:00:00Z"},
              "result":{"summary":[{{{big}}}]}}
             """));
-        var tools = new SystemTools(api, links);
+        var tools = new SystemTools(api, links, new TestAuth(), new HttpContextAccessor());
 
         RunDetailOut result = await tools.GetRun("r1", CancellationToken.None);
 

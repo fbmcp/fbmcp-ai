@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 
 using System.Text;
-using Fbmcp.Assist.Auth;
 using Fbmcp.Assist.Llm;
 using Fbmcp.Assist.Tools;
 using Microsoft.Extensions.AI;
@@ -194,7 +193,7 @@ internal static partial class ChatEndpoints
         {
             await turn.ErrorAsync(Off, CancellationToken.None).ConfigureAwait(false);
         }
-        catch (Exception e) when (e is OperationCanceledException or TokenExchangeException or HttpRequestException or InvalidOperationException
+        catch (Exception e) when (e is OperationCanceledException or Fbmcp.Auth.AuthServiceException or HttpRequestException or InvalidOperationException
                                       or ModelContextProtocol.McpException or System.ClientModel.ClientResultException or Anthropic.Exceptions.AnthropicException)
         {
             AnswerFailed(log, e);
@@ -302,7 +301,7 @@ internal static partial class ChatEndpoints
     internal static string Explain(Exception e) => e switch
     {
         OperationCanceledException => "The answer took too long and was stopped. Ask a narrower question.",
-        TokenExchangeException t => t.Message,
+        Fbmcp.Auth.AuthServiceException t => t.Message,
         ModelContextProtocol.McpException => "The data tools (fbmcp-query) did not answer.",
         HttpRequestException { StatusCode: { } s } => $"A service answered with {(int)s}.",
         HttpRequestException => "A service could not be reached (the model, fbmcp-query or fbmcp-c).",

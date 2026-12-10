@@ -20,8 +20,9 @@ public sealed class EndpointTests(EndpointTests.Factory factory) : IClassFixture
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseSetting("Keycloak:Authority", "http://kc.test/realms/fbmcp");
-            builder.UseSetting("Keycloak:ClientSecret", "test-secret");
-            builder.UseSetting("Keycloak:RequireHttpsMetadata", "false");
+            builder.UseSetting("Auth:ServiceUrl", "http://fbmcp-a.test");
+            builder.UseSetting("Auth:ServiceSecret", "test-secret");
+            builder.UseSetting("Auth:Audience", "fbmcp-admin");
             builder.UseSetting("Mcp:PublicUrl", "http://localhost:5110/mcp");
         }
     }

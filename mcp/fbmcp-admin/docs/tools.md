@@ -60,4 +60,4 @@ Attention thresholds decide when the portal's Overview calls a workflow unusual.
 
 | Tool | Arguments | Calls |
 |---|---|---|
-| `whoami` | none | `GET /api/v1/me` |
+| `whoami` | none | fbmcp-a `GET /v1/me` |

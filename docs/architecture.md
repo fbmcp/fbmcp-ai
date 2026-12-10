@@ -23,6 +23,7 @@ flowchart LR
   daph["daph (browser)"]
   mcpc["MCP clients<br/>(Claude, IDEs, agents)"]
   kc["Keycloak"]
+  a["fbmcp-a<br/>token checks, exchanges,<br/>users and roles"]
   c["fbmcp-c<br/>/api/v1"]
   llm["Model<br/>OpenAI-compatible or Claude API"]
 
@@ -55,9 +56,10 @@ flowchart LR
   query -- "GET /api/v1" --> c
   admin -- "/api/v1" --> c
   admin -- "/v1/settings" --> assist
-  assist -. "token exchange" .-> kc
-  query -. "token exchange" .-> kc
-  admin -. "token exchange" .-> kc
+  assist -. "token check, exchange" .-> a
+  query -. "token check, exchange" .-> a
+  admin -. "token check, exchange" .-> a
+  a -. "JWKS, token exchange, users" .-> kc
 
   memcp --> libs
   mpmcp --> libs
@@ -86,13 +88,14 @@ Each project's own documentation: [fbmcp-assist](../assist/fbmcp-assist/README.m
 
 ## The services
 
-The three services share one shape: ASP.NET Core minimal hosting, JWT bearer for incoming tokens, a `TokenExchanger`
-that turns the caller's token into one for the next service, and typed HTTP clients that add the exchanged token.
+The three services share one shape: ASP.NET Core minimal hosting, fbmcp-a's `Auth` scheme for incoming tokens (it
+checks them and answers with the user and roles), and typed HTTP clients that put an exchanged token on every call
+(`AddFbmcpAuthTokenHandler`).
 
 ```mermaid
 flowchart TB
   subgraph assist["fbmcp-assist (src/Fbmcp.Assist)"]
-    aprog["Program.cs<br/>JWT (aud fbmcp-assist), CORS for daph"]
+    aprog["Program.cs<br/>fbmcp-a token check (aud fbmcp-assist),<br/>CORS for daph"]
     arate["ChatRateLimit.cs<br/>turns per user per minute"]
     achat["Chat/ChatEndpoints.cs<br/>GET /v1/info, POST /v1/chat"]
     aturn["Chat/AssistTurn.cs<br/>SSE: step, text, tile, error, done"]
@@ -102,7 +105,7 @@ flowchart TB
     aclient["Llm/ModelClient.cs<br/>Microsoft.Extensions.AI;<br/>OpenAI-compatible or Anthropic SDK"]
     aqt["Tools/QueryTools.cs<br/>MCP client to fbmcp-query, one per answer"]
     atile["Tools/TileTool.cs + TileSchema.cs<br/>propose_tile → tiles/check"]
-    atok["Auth/TokenExchanger.cs"]
+    atok["fbmcp-a client<br/>(Auth token service)"]
     aprog --> achat --> aturn
     achat --> arate
     achat --> aprompt
@@ -120,18 +123,18 @@ flowchart TB
     qtools["Tools/*<br/>Overview, Report, Summary, Row, Rule, System"]
     qtr["TimeRange.cs"]
     qop["Api/OperatorClient.cs<br/>GET only"]
-    qauth["Auth/TokenExchanger +<br/>ExchangedTokenHandler"]
+    qauth["fbmcp-a client<br/>(exchanged token handler)"]
     qprog --> qtools --> qop --> qauth
     qtools --> qtr
   end
 
   subgraph admin["fbmcp-admin (src/Fbmcp.Admin)"]
     dprog["Program.cs<br/>MCP server, stateless HTTP,<br/>scope fbmcp-admin"]
-    droles["AdminRoles.cs<br/>operators and admins only"]
+    droles["operator policy<br/>(from fbmcp-a)"]
     dtools["Tools/*<br/>Workflow, Agent, License, AiMode, System"]
     dop["Api/OperatorClient.cs<br/>/api/v1"]
     das["Api/AssistClient.cs<br/>/v1/settings"]
-    dauth["Auth/TokenExchanger +<br/>ExchangedTokenHandler"]
+    dauth["fbmcp-a client<br/>(exchanged token handler)"]
     dprog --> droles --> dtools
     dtools --> dop --> dauth
     dtools --> das --> dauth
@@ -194,13 +197,13 @@ sequenceDiagram
   autonumber
   participant D as daph
   participant A as fbmcp-assist
-  participant K as Keycloak
+  participant A as fbmcp-a
   participant M as Model
   participant Q as fbmcp-query
   participant C as fbmcp-c
 
   D->>A: POST /v1/chat (token aud fbmcp-assist, conversation, dashboard tiles)
-  A->>K: exchange for aud fbmcp-mcp
+  A->>A: token check (fbmcp-a), exchange for aud fbmcp-mcp
   A->>Q: open MCP connection (this answer only)
   A-->>D: event step
   loop at most Llm:MaxToolRounds
@@ -208,12 +211,12 @@ sequenceDiagram
     M-->>A: tool call
     alt data tool
       A->>Q: call tool
-      Q->>K: exchange for aud fbmcp-c
+      Q->>A: exchange for aud fbmcp-c
       Q->>C: GET /api/v1/...
       C-->>Q: aggregates
       Q-->>A: short result
     else propose_tile
-      A->>K: exchange for aud fbmcp-c
+      A->>A: exchange for aud fbmcp-c
       A->>C: POST /api/v1/tiles/check
       C-->>A: spec with defaults, or wrong fields
       A-->>D: event tile (when good)
@@ -231,12 +234,12 @@ sequenceDiagram
   autonumber
   participant X as MCP client
   participant AD as fbmcp-admin
-  participant K as Keycloak
+  participant A as fbmcp-a
   participant C as fbmcp-c
   participant A as fbmcp-assist
 
   X->>AD: get_workflow (token aud fbmcp-admin)
-  AD->>K: exchange for aud fbmcp-c, fbmcp-assist
+  AD->>A: token check, exchange for aud fbmcp-c, fbmcp-assist
   AD->>C: GET /api/v1/workflows/{id}
   C-->>AD: config + eTag
   X->>AD: test_workflow_config (sample lines)
@@ -245,14 +248,15 @@ sequenceDiagram
   AD->>C: PUT /api/v1/workflows/{id}/config (If-Match)
   C-->>AD: new revision, or 403 / 412
   X->>AD: set_ai_model
-  AD->>A: PUT /v1/settings
-  A-->>AD: AI mode on (admin role checked by fbmcp-assist)
+  AD->>AS: PUT /v1/settings
+  AS-->>AD: AI mode on (admin role checked by fbmcp-assist)
 ```
 
 ## Rules the code follows
 
-- A caller's token is never forwarded. Each hop gets a new token for its own audience through RFC 8693 token exchange.
+- A caller's token is never forwarded. Each hop gets a new token for its own audience from fbmcp-a, which runs the
+  RFC 8693 exchange with Keycloak.
 - No service keeps data about users or their questions.
-- No project references another project in this repository. Shared ideas (token exchange, path guards) are copied,
-  not shared, so each project builds alone.
+- No project references another project in this repository. Shared ideas (path guards) are copied, not shared, so
+  each project builds alone. The three services do share fbmcp-a's client library, which is a sibling repository.
 - Contract tests pin each service to fbmcp-c's `operator.openapi.json`.

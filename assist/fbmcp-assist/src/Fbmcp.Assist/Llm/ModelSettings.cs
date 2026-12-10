@@ -440,29 +440,3 @@ internal sealed class CurrentModel(ModelSettings settings) : IChatClient
         // The clients belong to ModelSettings, which lives as long as the service.
     }
 }
-
-/// <summary>Who may change the model: the admin role of <see cref="KeycloakOptions.RolesClient"/>.</summary>
-internal static class Admin
-{
-    public const string Policy = "admin";
-
-    public static bool Is(System.Security.Claims.ClaimsPrincipal user, KeycloakOptions k)
-    {
-        string? access = user.FindFirst("resource_access")?.Value;
-        if (string.IsNullOrEmpty(access))
-        {
-            return false;
-        }
-        try
-        {
-            using JsonDocument doc = JsonDocument.Parse(access);
-            return doc.RootElement.TryGetProperty(k.RolesClient, out JsonElement c)
-                   && c.TryGetProperty("roles", out JsonElement roles) && roles.ValueKind == JsonValueKind.Array
-                   && roles.EnumerateArray().Any(r => r.ValueKind == JsonValueKind.String && r.GetString() == k.AdminRole);
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-    }
-}

@@ -6,18 +6,17 @@ using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Security.Claims;
 using System.Text;
-using Fbmcp.Assist.Auth;
+using System.Text.Json;
 using Fbmcp.Assist.Chat;
 using Fbmcp.Assist.Tools;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.JsonWebTokens;
-using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
+using Fbmcp.Auth;
 
 namespace Fbmcp.Assist.Tests;
 
@@ -37,10 +36,64 @@ internal sealed class FakeHandler(Func<HttpRequestMessage, string, (HttpStatusCo
     }
 }
 
-/// <summary>Gives "token-for-{audience}" without Keycloak.</summary>
-internal sealed class FakeTokens : ITokenSource
+/// <summary>Gives "token-for-{audience}" without fbmcp-a.</summary>
+internal sealed class FakeTokens : IAuthTokenService
 {
     public Task<string> ForAudienceAsync(string subjectToken, string audience, CancellationToken ct) => Task.FromResult("token-for-" + audience);
+}
+
+/// <summary>fbmcp-a, in memory: the signed test tokens are the ones it would check.</summary>
+internal sealed class TestAuthApi() : AuthApiClient(
+    new HttpClient { BaseAddress = new Uri("http://fbmcp-a.test") },
+    new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()),
+    Microsoft.Extensions.Options.Options.Create(new AuthOptions
+    {
+        ServiceUrl = new Uri("http://fbmcp-a.test"),
+        ServiceSecret = "test-secret",
+        Audience = "fbmcp-assist",
+    }))
+{
+    public override Task<AuthUser?> IntrospectAsync(string token, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(token))
+        {
+            return Task.FromResult<AuthUser?>(null);
+        }
+        JsonWebToken jwt;
+        try
+        {
+            jwt = new JsonWebToken(token);
+        }
+        catch (ArgumentException)
+        {
+            return Task.FromResult<AuthUser?>(null);
+        }
+        if (!jwt.TryGetPayloadValue<string[]>("aud", out string[]? audiences))
+        {
+            audiences = [jwt.Audiences.FirstOrDefault() ?? ""];
+        }
+        if (audiences is null || !audiences.Contains("fbmcp-assist", StringComparer.Ordinal))
+        {
+            return Task.FromResult<AuthUser?>(null);
+        }
+        string sub = jwt.GetClaim("sub")?.Value ?? "";
+        string name = jwt.GetClaim("preferred_username")?.Value is { Length: > 0 } n ? n : sub;
+        var roles = new List<string>();
+        string access = jwt.GetClaim("resource_access")?.Value ?? "";
+        if (access.Length > 0)
+        {
+            using JsonDocument doc = JsonDocument.Parse(access);
+            if (doc.RootElement.TryGetProperty("fbmcp-c", out JsonElement client)
+                && client.TryGetProperty("roles", out JsonElement list) && list.ValueKind == JsonValueKind.Array)
+            {
+                roles.AddRange(list.EnumerateArray().Where(r => r.ValueKind == JsonValueKind.String).Select(r => r.GetString()!));
+            }
+        }
+        return Task.FromResult<AuthUser?>(new AuthUser(sub, name, roles));
+    }
+
+    public override Task<AuthUser> MeAsync(string token, CancellationToken ct) =>
+        Task.FromResult(new AuthUser("user-1", "elena", ["viewer"]));
 }
 
 /// <summary>One data tool, count_matches, that answers with a fixed text.</summary>
@@ -124,9 +177,9 @@ public sealed class AssistFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseSetting("Keycloak:Authority", Issuer);
-        builder.UseSetting("Keycloak:ClientSecret", "test-secret");
-        builder.UseSetting("Keycloak:RequireHttpsMetadata", "false");
+        builder.UseSetting("Auth:ServiceUrl", "http://fbmcp-a.test");
+        builder.UseSetting("Auth:ServiceSecret", "test-secret");
+        builder.UseSetting("Auth:Audience", "fbmcp-assist");
         builder.UseSetting("Llm:Provider", "openai");
         builder.UseSetting("Llm:AllowedHosts", "llm.test, opencode.ai, elsewhere.example");
         if (Configured)
@@ -148,16 +201,12 @@ public sealed class AssistFactory : WebApplicationFactory<Program>
             s.AddSingleton<IChatClient>(Model);
             s.RemoveAll<IQueryTools>();
             s.AddSingleton<IQueryTools>(Query);
-            s.RemoveAll<ITokenSource>();
-            s.AddSingleton<ITokenSource, FakeTokens>();
+            s.RemoveAll<IAuthTokenService>();
+            s.AddSingleton<IAuthTokenService, FakeTokens>();
+            s.RemoveAll<AuthApiClient>();
+            s.AddSingleton<AuthApiClient, TestAuthApi>();
             s.AddHttpClient(TileChecker.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => FbmcpC);
             s.AddHttpClient(Fbmcp.Assist.Llm.ModelSettings.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => ModelServer);
-            s.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o =>
-            {
-                o.Authority = null;
-                o.Configuration = new OpenIdConnectConfiguration { Issuer = Issuer };
-                o.TokenValidationParameters.IssuerSigningKey = Key;
-            });
         });
     }
 

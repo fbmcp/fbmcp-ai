@@ -125,5 +125,4 @@ internal sealed class OperatorClient(HttpClient http) : JsonApi(http, "fbmcp-c")
     public Task<JsonNode?> PutLicenseAsync(string product, string token, CancellationToken ct) =>
         SendAsync(HttpMethod.Put, $"/api/v1/licenses/{Path(product)}", new JsonObject { ["token"] = token }, ct);
 
-    public Task<JsonNode?> MeAsync(CancellationToken ct) => SendAsync(HttpMethod.Get, "/api/v1/me", null, ct);
 }

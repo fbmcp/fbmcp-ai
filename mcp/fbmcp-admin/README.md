@@ -45,11 +45,11 @@ An API key given to `set_ai_model` passes through the MCP client and its model b
 
 ## Sign-in
 
-As [fbmcp-query](../fbmcp-query/docs/auth.md), with its own Keycloak client:
+As [fbmcp-query](../fbmcp-query/docs/auth.md):
 
-- MCP clients sign in with the public client `fbmcp-mcp-client` and ask for the optional scope `fbmcp-admin` (advertised in the protected resource metadata). Only that scope adds the audience `fbmcp-admin` and the user's fbmcp-c roles; `fbmcp-docker/keycloak/sync-realm.sh` creates it.
-- fbmcp-admin accepts only tokens for audience `fbmcp-admin`, and never forwards them. It exchanges each one at Keycloak (RFC 8693) for one token for audiences `fbmcp-c` and `fbmcp-assist`: the same user with the same fbmcp-c roles.
-- The `fbmcp-admin` client is confidential, with `standard.token.exchange.enabled` and audience mappers for `fbmcp-c` and `fbmcp-assist`. It is in `fbmcp-docker/keycloak/fbmcp-realm.json`.
+- MCP clients sign in with the public client `fbmcp-mcp-client` and ask for the optional scope `fbmcp-admin` (advertised in the protected resource metadata). Only that scope adds the audience `fbmcp-admin`; `fbmcp-docker/keycloak/sync-realm.sh` creates it.
+- fbmcp-a checks the token (audience `fbmcp-admin`) and lets in only operators and admins of the fbmcp roles. fbmcp-admin never forwards the token: it asks fbmcp-a for one for `fbmcp-c` and one for `fbmcp-assist`, of the same user with the same roles.
+- The `fbmcp-admin` client is only an audience; it holds no secret and no token exchange.
 
 ## Build, test, run
 
@@ -59,8 +59,8 @@ dotnet test fbmcp-admin.slnx
 dotnet run --project src/Fbmcp.Admin     # http://localhost:5110/mcp
 ```
 
-- `dotnet run` needs Keycloak, fbmcp-c and (for the AI mode tools) fbmcp-assist, for example from [fbmcp-docker](../../../fbmcp-docker).
-- Put the client secret in `src/Fbmcp.Admin/appsettings.Local.json` (not committed): `{"Keycloak":{"ClientSecret":"..."}}`. The demo realm's secret is `fbmcp-admin-dev-secret-change-me`.
+- `dotnet run` needs fbmcp-a, Keycloak, fbmcp-c and (for the AI mode tools) fbmcp-assist, for example from [fbmcp-docker](../../../fbmcp-docker).
+- Put the shared secret in `src/Fbmcp.Admin/appsettings.Local.json` (not committed): `{"Auth":{"ServiceSecret":"..."}}`.
 - The contract test checks every fbmcp-c call against `fbmcp-c/docs/api/operator.openapi.json` in the sibling repository (or in `$FBMCP_SRC`).
 - In Docker, fbmcp-docker runs it as the `fbmcp-admin` service on port 5110.
 
@@ -77,8 +77,7 @@ claude mcp add --transport http fbmcp-admin http://localhost:5110/mcp
 | `FbmcpC:BaseUrl`, `FbmcpC:Timeout` | fbmcp-c's address; per call | `http://localhost:5080`, 30 s |
 | `Assist:BaseUrl` | fbmcp-assist's address. Empty: the AI mode tools say it is not configured | `http://localhost:5100` |
 | `Assist:Audience`, `Assist:Timeout` | fbmcp-assist's client id; per call | `fbmcp-assist`, 90 s |
-| `Keycloak:Authority` | The realm, as tokens name it (`iss`) | `http://localhost:8080/realms/fbmcp` |
-| `Keycloak:ClientId`, `Keycloak:ClientSecret` | This server's client (`fbmcp-admin`) | secret required |
-| `Keycloak:FbmcpCAudience` | fbmcp-c's client id | `fbmcp-c` |
-| `Keycloak:MetadataAddress`, `Keycloak:TokenEndpoint`, `Keycloak:RequireHttpsMetadata` | As fbmcp-query, for Docker | |
+| `Auth:ServiceUrl`, `Auth:ServiceSecret` | fbmcp-a's address and the shared secret | required |
+| `Auth:Audience` | The audience of this server's tokens | `fbmcp-admin` |
+| `Keycloak:Authority` | The realm, as MCP clients see it (the sign-in address in the metadata) | `http://localhost:8080/realms/fbmcp` |
 | `Mcp:PublicUrl` | The MCP endpoint as clients reach it (OAuth metadata) | `http://localhost:5110/mcp` |

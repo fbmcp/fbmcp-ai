@@ -31,41 +31,6 @@ internal sealed class QueryOptions
     public IList<string> Tools { get; } = [];
 }
 
-/// <summary>The Keycloak realm, this service's own client, and fbmcp-c's audience.</summary>
-internal sealed class KeycloakOptions
-{
-    public const string Section = "Keycloak";
-
-    /// <summary>The realm URL as it appears in tokens (<c>iss</c>).</summary>
-    public string Authority { get; set; } = "http://localhost:8080/realms/fbmcp";
-
-    /// <summary>Where to read the realm's OIDC metadata when it differs from <see cref="Authority"/> (inside Docker).</summary>
-    public string? MetadataAddress { get; set; }
-
-    public bool RequireHttpsMetadata { get; set; } = true;
-
-    /// <summary>This service's client id. Incoming tokens (daph's) must carry it as audience.</summary>
-    public string ClientId { get; set; } = "fbmcp-assist";
-
-    /// <summary>This service's client secret, used only for token exchange.</summary>
-    public string ClientSecret { get; set; } = "";
-
-    /// <summary>The token endpoint for token exchange. Empty: <c>{Authority}/protocol/openid-connect/token</c>.</summary>
-    public string? TokenEndpoint { get; set; }
-
-    /// <summary>fbmcp-c's client id, the audience of tokens for fbmcp-c.</summary>
-    public string FbmcpCAudience { get; set; } = "fbmcp-c";
-
-    /// <summary>The client whose roles daph's token carries (<c>resource_access</c>). Its admin may change the model.</summary>
-    public string RolesClient { get; set; } = "fbmcp-c";
-
-    /// <summary>The role of <see cref="RolesClient"/> that may change the model in daph.</summary>
-    public string AdminRole { get; set; } = "admin";
-
-    public Uri ResolvedTokenEndpoint() =>
-        new(string.IsNullOrEmpty(TokenEndpoint) ? Authority.TrimEnd('/') + "/protocol/openid-connect/token" : TokenEndpoint);
-}
-
 /// <summary>The model: which API it speaks, where it runs and its name.</summary>
 internal sealed class LlmOptions
 {

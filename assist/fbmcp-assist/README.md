@@ -19,7 +19,7 @@ ASP.NET Core on .NET 10 with [Microsoft.Extensions.AI](https://learn.microsoft.c
 - It changes nothing. The data tools are read-only, and the tile check stores nothing.
 - The model never draws numbers. A tile is a spec (what to ask fbmcp-c); daph reads the data with the user's own token. So a tile always shows real, current data.
 - fbmcp-c owns the tile rules ([dashboards](../../../fbmcp-c/docs/features/dashboards.md)). A spec that fbmcp-c refuses goes back to the model with the wrong fields, and the model fixes it.
-- It calls fbmcp-query and fbmcp-c as the signed-in user, with tokens from Keycloak token exchange. daph's token is never sent on.
+- It calls fbmcp-query and fbmcp-c as the signed-in user, with tokens from fbmcp-a. daph's token is never sent on.
 
 ## Models
 
@@ -49,8 +49,8 @@ dotnet test fbmcp-assist.slnx
 dotnet run --project src/Fbmcp.Assist     # http://localhost:5100
 ```
 
-- `dotnet run` needs Keycloak, fbmcp-c, fbmcp-query and a model server, for example from [fbmcp-docker](../../../fbmcp-docker).
-- Put the client secret in `src/Fbmcp.Assist/appsettings.Local.json` (not committed): `{"Keycloak":{"ClientSecret":"..."}}`. The demo realm's secret is `fbmcp-assist-dev-secret-change-me`.
+- `dotnet run` needs fbmcp-a, Keycloak, fbmcp-c, fbmcp-query and a model server, for example from [fbmcp-docker](../../../fbmcp-docker).
+- Put the shared secret in `src/Fbmcp.Assist/appsettings.Local.json` (not committed): `{"Auth":{"ServiceSecret":"..."}}`.
 - The tests use a scripted model, so they need no model server. A contract test checks `propose_tile` against fbmcp-c's `TileSpec` in `fbmcp-c/docs/api/operator.openapi.json` (a sibling repository, or `$FBMCP_SRC`).
 
 ## Settings
@@ -60,12 +60,10 @@ dotnet run --project src/Fbmcp.Assist     # http://localhost:5100
 | `FbmcpC:BaseUrl` | fbmcp-c's address | `http://localhost:5080` |
 | `Query:McpUrl` | fbmcp-query's MCP endpoint | `http://localhost:5090/mcp` |
 | `Query:Audience` | fbmcp-query's client id | `fbmcp-mcp` |
-| `Keycloak:Authority` | The realm, as tokens name it (`iss`) | `http://localhost:8080/realms/fbmcp` |
-| `Keycloak:ClientId`, `Keycloak:ClientSecret` | This service's client (`fbmcp-assist`) | secret required |
-| `Keycloak:FbmcpCAudience` | fbmcp-c's client id | `fbmcp-c` |
+| `Auth:ServiceUrl`, `Auth:ServiceSecret` | fbmcp-a's address and the shared secret | required |
+| `Auth:Audience` | The audience of daph's tokens for this service | `fbmcp-assist` |
 | `Llm:*` | See [Models](#models) | `openai`, no model: AI mode off |
 | `Llm:SettingsFile` | Where the model settings changed in daph are kept | `data/model-settings.json` |
-| `Keycloak:RolesClient`, `Keycloak:AdminRole` | Who may change the model: this client role in daph's token | `fbmcp-c`, `admin` |
 | `Cors:Origins` | daph's origins | `http://localhost:4200` |
 
 ## Keycloak

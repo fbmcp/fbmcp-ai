@@ -3,6 +3,7 @@
 
 using System.ComponentModel;
 using System.Text.Json.Nodes;
+using Fbmcp.Auth;
 using Fbmcp.Query.Api;
 using ModelContextProtocol.Server;
 using static Fbmcp.Query.Tools.ToolSupport;
@@ -27,7 +28,7 @@ internal sealed record WhoAmIOut(string Name, IReadOnlyList<string> Roles);
 
 /// <summary>Questions about the system itself: did the agents run, are they online, who am I signed in as.</summary>
 [McpServerToolType]
-internal sealed class SystemTools(OperatorClient api, PortalLinks links)
+internal sealed class SystemTools(OperatorClient api, PortalLinks links, AuthApiClient auth, IHttpContextAccessor http)
 {
     // A run result holds its summaries and category counts. Larger results are left out to keep answers small.
     private const int MaxResultChars = 20_000;
@@ -75,11 +76,12 @@ internal sealed class SystemTools(OperatorClient api, PortalLinks links)
     });
 
     [McpServerTool(Name = "whoami", Title = "Who am I", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("The signed-in user as fbmcp-c sees them, with their roles. Use it when a tool reports a permission error.")]
+    [Description("The signed-in user as fbmcp-a sees them, with their roles. Use it when a tool reports a permission error.")]
     public Task<WhoAmIOut> WhoAmI(CancellationToken ct = default) => Run(async () =>
     {
-        MeDto me = await api.MeAsync(ct).ConfigureAwait(false);
-        return new WhoAmIOut(me.Name, me.Roles);
+        string token = AuthTokens.Bearer(http.HttpContext!.Request) ?? throw new UnauthorizedAccessException("No signed-in user.");
+        AuthUser me = await auth.MeAsync(token, ct).ConfigureAwait(false);
+        return new WhoAmIOut(me.UserName, me.Roles);
     });
 
     private RunOut ToOut(RunDto r) => new(

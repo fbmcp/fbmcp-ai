@@ -12,7 +12,7 @@ internal static partial class SettingsEndpoints
 
     public static void Map(WebApplication app)
     {
-        RouteGroupBuilder group = app.MapGroup("/v1/settings").RequireAuthorization(Admin.Policy).RequireCors(Cors.Portal);
+        RouteGroupBuilder group = app.MapGroup("/v1/settings").RequireAuthorization(Fbmcp.Auth.AuthPolicies.Admin).RequireCors(Cors.Portal);
 
         group.MapGet("", (ModelSettings settings) => TypedResults.Ok(settings.Describe()));
 

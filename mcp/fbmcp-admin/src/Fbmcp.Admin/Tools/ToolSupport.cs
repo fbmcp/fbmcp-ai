@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 
 using Fbmcp.Admin.Api;
-using Fbmcp.Admin.Auth;
 using ModelContextProtocol;
 
 namespace Fbmcp.Admin.Tools;
@@ -28,7 +27,7 @@ internal static class ToolSupport
         {
             throw new McpException(e.Message, e);
         }
-        catch (TokenExchangeException e)
+        catch (Fbmcp.Auth.AuthServiceException e)
         {
             throw new McpException(e.Message, e);
         }

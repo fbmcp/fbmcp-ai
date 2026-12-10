@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-using Fbmcp.Assist.Auth;
+using Fbmcp.Auth;
 using Fbmcp.Assist.Chat;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
@@ -25,7 +25,7 @@ internal interface IQueryTools
 /// fbmcp-query's MCP tools, over Streamable HTTP with a token of the user for fbmcp-query. One connection per answer:
 /// the token is the user's, so connections are never shared.
 /// </summary>
-internal sealed class McpQueryTools(IOptions<QueryOptions> options, ITokenSource tokens, IHttpClientFactory http, ILoggerFactory logs) : IQueryTools
+internal sealed class McpQueryTools(IOptions<QueryOptions> options, IAuthTokenService tokens, IHttpClientFactory http, ILoggerFactory logs) : IQueryTools
 {
     public const string HttpClientName = "fbmcp-query";
 

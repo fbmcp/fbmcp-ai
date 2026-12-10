@@ -7,7 +7,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Fbmcp.Assist.Auth;
+using Fbmcp.Auth;
 using Fbmcp.Assist.Chat;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
@@ -18,13 +18,13 @@ namespace Fbmcp.Assist.Tools;
 internal sealed record TileCheck(JsonObject? Spec, string? Errors);
 
 /// <summary>Checks tile specs at fbmcp-c (<c>POST /api/v1/tiles/check</c>), as the user. fbmcp-c owns the tile rules.</summary>
-internal sealed class TileChecker(HttpClient http, ITokenSource tokens, IOptions<KeycloakOptions> keycloak)
+internal sealed class TileChecker(HttpClient http, IAuthTokenService tokens)
 {
     public const string HttpClientName = "fbmcp-c";
 
     public async Task<TileCheck> CheckAsync(JsonObject spec, string subjectToken, CancellationToken ct)
     {
-        string token = await tokens.ForAudienceAsync(subjectToken, keycloak.Value.FbmcpCAudience, ct).ConfigureAwait(false);
+        string token = await tokens.ForAudienceAsync(subjectToken, "fbmcp-c", ct).ConfigureAwait(false);
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/tiles/check") { Content = JsonContent.Create(spec) };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         using HttpResponseMessage response = await http.SendAsync(request, ct).ConfigureAwait(false);

@@ -42,6 +42,17 @@ jobs:
       VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v5
+      - name: Read the pinned sibling tags
+        run: |
+          grep -E '^[A-Z_]+=' .github/dependencies.env >> "$GITHUB_ENV"
+          echo "FbmcpARoot=$GITHUB_WORKSPACE/fbmcp-a" >> "$GITHUB_ENV"
+      # The services compile in fbmcp-a's client library: its source must be next to this repository.
+      - uses: actions/checkout@v5
+        with:
+          repository: fbmcp/fbmcp-a
+          ref: ${{ env.FBMCP_A_REF }}
+          path: fbmcp-a
+          token: ${{ secrets.FBMCP_REPOS_TOKEN || github.token }}
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: mcp/fbmcp-query/global.json

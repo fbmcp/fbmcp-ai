@@ -75,7 +75,6 @@ internal sealed record AgentDto(
     string Id, string? DisplayName, bool Online, bool Disabled, string? Host, string? FbmcpVersion,
     IReadOnlyList<string>? Workflows, DateTimeOffset? LastSeenAt);
 
-internal sealed record MeDto(string Id, string Name, IReadOnlyList<string> Roles);
 
 internal sealed record RuleStepDto(string Name, string Mode);
 

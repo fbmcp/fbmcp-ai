@@ -4,7 +4,6 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Fbmcp.Assist.Auth;
 using Fbmcp.Assist.Tools;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
@@ -54,38 +53,6 @@ public class StepTests
         Assert.Equal("Counting matches, per workflow day, a, b",
             StepFunction.Describe("count_matches", new Dictionary<string, object?> { ["by"] = "workflow_day", ["workflow"] = "a,b" }));
         Assert.Equal("Running new_tool", StepFunction.Describe("new_tool", new Dictionary<string, object?>()));
-    }
-}
-
-public class TokenExchangerTests
-{
-    [Fact]
-    public async Task Each_audience_gets_its_own_exchange_and_cache_entry()
-    {
-        var handler = new FakeHandler((_, body) => (HttpStatusCode.OK,
-            $$"""{"access_token":"x-{{(body.Contains("audience=fbmcp-c", StringComparison.Ordinal) ? "c" : "mcp")}}","expires_in":300}"""));
-        using var cache = new MemoryCache(new MemoryCacheOptions());
-        var exchanger = new TokenExchanger(new HttpClient(handler),
-            Options.Create(new KeycloakOptions { ClientSecret = "s", Authority = "http://kc.test/realms/fbmcp" }), cache);
-
-        Assert.Equal("x-c", await exchanger.ForAudienceAsync("daph-token", "fbmcp-c", default));
-        Assert.Equal("x-mcp", await exchanger.ForAudienceAsync("daph-token", "fbmcp-mcp", default));
-        Assert.Equal("x-c", await exchanger.ForAudienceAsync("daph-token", "fbmcp-c", default));
-
-        Assert.Equal(2, handler.Requests.Count);
-        Assert.Contains("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange", handler.Bodies[0], StringComparison.Ordinal);
-        Assert.Contains("client_id=fbmcp-assist", handler.Bodies[0], StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A_refusal_names_the_audience_but_not_the_body()
-    {
-        var handler = new FakeHandler((_, _) => (HttpStatusCode.BadRequest, """{"error":"invalid_request","error_description":"audience not available"}"""));
-        using var cache = new MemoryCache(new MemoryCacheOptions());
-        var exchanger = new TokenExchanger(new HttpClient(handler), Options.Create(new KeycloakOptions { ClientSecret = "s" }), cache);
-
-        TokenExchangeException e = await Assert.ThrowsAsync<TokenExchangeException>(() => exchanger.ForAudienceAsync("t", "fbmcp-mcp", default));
-        Assert.Equal("Keycloak refused a token for fbmcp-mcp (400, invalid_request: audience not available).", e.Message);
     }
 }
 

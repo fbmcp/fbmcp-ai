@@ -7,7 +7,8 @@ fbmcp-query is a sidecar of fbmcp-c. It is another reader of fbmcp-c's operator 
 ```mermaid
 flowchart LR
   A[MCP client] -- "MCP, Streamable HTTP (token for fbmcp-mcp)" --> Q[fbmcp-query]
-  Q -- "token exchange" --> K[Keycloak]
+  Q -- "token check, exchange" --> A[fbmcp-a]
+  A -- "token exchange" --> K[Keycloak]
   Q -- "GET /api/v1/... (token for fbmcp-c)" --> C[fbmcp-c]
   D[daph] -- "/api/v1 (token for fbmcp-c)" --> C
   C --> P[(PostgreSQL)]
@@ -39,7 +40,7 @@ flowchart LR
 | `Program.cs` | Hosting, sign-in, the MCP server and its tools |
 | `QueryOptions.cs` | Settings |
 | `TimeRange.cs` | Relative and absolute time ranges, in UTC |
-| `Auth/TokenExchanger.cs` | Keycloak token exchange, cached per caller token until shortly before it expires |
+| fbmcp-a's client library | Token checks, exchanges (cached per caller token until shortly before it expires) and the current user |
 | `Auth/ExchangedTokenHandler.cs` | Adds the exchanged token to every fbmcp-c call |
 | `Api/OperatorClient.cs`, `Api/OperatorDtos.cs` | The read-only part of fbmcp-c's operator API |
 | `Tools/OverviewTools.cs` | Which workflows look unusual in the last 24 hours, with daph's attention rules |
@@ -61,7 +62,7 @@ A model reads every answer, so the tools return summaries, not data dumps:
 
 ## Errors
 
-Tools turn the errors a user can act on into messages the model sees (`ToolSupport.Run`): bad arguments, fbmcp-c's validation errors, a missing role (403), an unknown id (404), and a refused token exchange. Tokens never appear in messages.
+Tools turn the errors a user can act on into messages the model sees (`ToolSupport.Run`): bad arguments, fbmcp-c's validation errors, a missing role (403), an unknown id (404), and a refused token exchange or an unreachable fbmcp-a. Tokens never appear in messages.
 
 ## Contract with fbmcp-c
 

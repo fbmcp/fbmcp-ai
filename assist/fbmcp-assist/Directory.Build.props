@@ -2,6 +2,8 @@
 <!-- SPDX-License-Identifier: MIT -->
 <Project>
   <PropertyGroup>
+    <!-- Where the fbmcp-a checkout is. Sibling by default (dev and Docker); CI sets FbmcpARoot. -->
+    <FbmcpARoot Condition="'$(FbmcpARoot)' == ''">$(MSBuildThisFileDirectory)../../../fbmcp-a</FbmcpARoot>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

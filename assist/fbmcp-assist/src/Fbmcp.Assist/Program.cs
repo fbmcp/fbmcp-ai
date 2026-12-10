@@ -2,11 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 using Fbmcp.Assist;
-using Fbmcp.Assist.Auth;
 using Fbmcp.Assist.Chat;
 using Fbmcp.Assist.Llm;
 using Fbmcp.Assist.Tools;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Fbmcp.Auth;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
 
@@ -20,15 +19,10 @@ builder.Services.AddOptions<QueryOptions>().Bind(builder.Configuration.GetSectio
 builder.Services.AddOptions<LlmOptions>().Bind(builder.Configuration.GetSection(LlmOptions.Section))
     .Validate(o => o.MaxToolRounds is >= 1 and <= 20, "Llm:MaxToolRounds is 1-20.")
     .ValidateOnStart();
-builder.Services.AddOptions<KeycloakOptions>().Bind(builder.Configuration.GetSection(KeycloakOptions.Section))
-    .Validate(o => o.ClientSecret.Length > 0, "Keycloak:ClientSecret is required (the fbmcp-assist client's secret).")
-    .ValidateOnStart();
-
-KeycloakOptions keycloak = builder.Configuration.GetSection(KeycloakOptions.Section).Get<KeycloakOptions>() ?? new();
-
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddMemoryCache();
-builder.Services.AddHttpClient<ITokenSource, TokenExchanger>(TokenExchanger.HttpClientName);
+
+// fbmcp-a checks daph's token and exchanges it for fbmcp-query and fbmcp-c; the model's admin policy comes from it.
+builder.Services.AddFbmcpAuth(builder.Configuration, o => o.Audience = "fbmcp-assist");
 builder.Services.AddHttpClient<TileChecker>(TileChecker.HttpClientName, (sp, http) =>
 {
     FbmcpCOptions o = sp.GetRequiredService<IOptions<FbmcpCOptions>>().Value;
@@ -41,21 +35,6 @@ builder.Services.AddHttpClient(ModelSettings.HttpClientName, http => http.Timeou
 builder.Services.AddSingleton<ModelSettings>();
 builder.Services.AddSingleton<IChatClient, CurrentModel>();
 
-// Incoming tokens: daph's, issued by the fbmcp realm with this service as audience.
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
-{
-    options.Authority = keycloak.Authority;
-    if (!string.IsNullOrEmpty(keycloak.MetadataAddress))
-    {
-        options.MetadataAddress = keycloak.MetadataAddress;
-    }
-    options.RequireHttpsMetadata = keycloak.RequireHttpsMetadata;
-    options.MapInboundClaims = false;
-    options.TokenValidationParameters.ValidIssuer = keycloak.Authority;
-    options.TokenValidationParameters.ValidAudience = keycloak.ClientId;
-    options.TokenValidationParameters.NameClaimType = "preferred_username";
-});
-builder.Services.AddAuthorization(o => o.AddPolicy(Admin.Policy, p => p.RequireAssertion(ctx => Admin.Is(ctx.User, keycloak))));
 Cors.Add(builder.Services, builder.Configuration);
 ChatRateLimit.Add(builder.Services, builder.Configuration);
 

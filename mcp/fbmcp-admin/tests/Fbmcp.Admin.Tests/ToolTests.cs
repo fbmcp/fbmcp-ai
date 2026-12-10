@@ -5,7 +5,6 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Fbmcp.Admin.Api;
-using Fbmcp.Admin.Auth;
 using Fbmcp.Admin.Tools;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
@@ -191,53 +190,4 @@ public class AiModeToolTests
         Assert.Contains("fbmcp-assist is not configured", e.Message, StringComparison.Ordinal);
         Assert.Empty(h.Requests);
     }
-}
-
-public class TokenExchangerTests
-{
-    private static async Task<string> ExchangeBody(Uri? assist)
-    {
-        var h = new FakeHandler(_ => (HttpStatusCode.OK, """{"access_token":"t","expires_in":300}"""));
-        using var cache = new MemoryCache(new MemoryCacheOptions());
-        var x = new TokenExchanger(new HttpClient(h),
-            Options.Create(new KeycloakOptions { Authority = "http://kc/realms/fbmcp", ClientSecret = "s" }),
-            Options.Create(new AssistOptions { BaseUrl = assist }), cache);
-        Assert.Equal("t", await x.ExchangeAsync("caller", CancellationToken.None));
-        return h.Bodies[0];
-    }
-
-    [Fact]
-    public async Task One_token_serves_fbmcp_c_and_fbmcp_assist()
-    {
-        string body = await ExchangeBody(new Uri("http://fbmcp-assist:5100"));
-        Assert.Contains("audience=fbmcp-c&", body, StringComparison.Ordinal);
-        Assert.EndsWith("audience=fbmcp-assist", body, StringComparison.Ordinal);
-        Assert.Contains("client_id=fbmcp-admin", body, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Without_fbmcp_assist_only_fbmcp_c_is_asked_for()
-    {
-        string body = await ExchangeBody(null);
-        Assert.DoesNotContain("fbmcp-assist", body, StringComparison.Ordinal);
-    }
-}
-
-public class AdminRolesTests
-{
-    private static System.Security.Claims.ClaimsPrincipal User(string resourceAccess) =>
-        new(new System.Security.Claims.ClaimsIdentity([new System.Security.Claims.Claim("resource_access", resourceAccess)], "test"));
-
-    [Theory]
-    [InlineData("""{"fbmcp-c":{"roles":["operator","viewer"]}}""", true)]
-    [InlineData("""{"fbmcp-c":{"roles":["admin"]}}""", true)]
-    [InlineData("""{"fbmcp-c":{"roles":["viewer"]}}""", false)]
-    [InlineData("""{"other":{"roles":["admin"]}}""", false)]
-    [InlineData("not json", false)]
-    public void Only_operators_and_admins_may_use_the_server(string resourceAccess, bool allowed) =>
-        Assert.Equal(allowed, Fbmcp.Admin.AdminRoles.Allowed(User(resourceAccess)));
-
-    [Fact]
-    public void A_token_without_roles_is_refused() =>
-        Assert.False(Fbmcp.Admin.AdminRoles.Allowed(new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity())));
 }
