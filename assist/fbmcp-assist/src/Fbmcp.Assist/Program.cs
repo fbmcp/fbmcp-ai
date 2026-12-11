@@ -18,6 +18,7 @@ builder.Services.AddOptions<FbmcpCOptions>().Bind(builder.Configuration.GetSecti
 builder.Services.AddOptions<QueryOptions>().Bind(builder.Configuration.GetSection(QueryOptions.Section));
 builder.Services.AddOptions<LlmOptions>().Bind(builder.Configuration.GetSection(LlmOptions.Section))
     .Validate(o => o.MaxToolRounds is >= 1 and <= 20, "Llm:MaxToolRounds is 1-20.")
+    .Validate(o => ModelProfiles.IsKnown(o.Profile), "Llm:Profile is small, medium, large or empty.")
     .ValidateOnStart();
 builder.Services.AddSingleton(TimeProvider.System);
 
@@ -34,6 +35,14 @@ builder.Services.AddSingleton<IQueryTools, McpQueryTools>();
 builder.Services.AddHttpClient(ModelSettings.HttpClientName, http => http.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddSingleton<ModelSettings>();
 builder.Services.AddSingleton<IChatClient, CurrentModel>();
+builder.Services.AddHttpClient(PromptStore.HttpClientName, (sp, http) =>
+{
+    FbmcpCOptions o = sp.GetRequiredService<IOptions<FbmcpCOptions>>().Value;
+    http.BaseAddress = o.BaseUrl;
+    http.Timeout = TimeSpan.FromSeconds(5);
+});
+builder.Services.AddSingleton<PromptStore>();
+builder.Services.AddSingleton<UsageLedger>();
 
 Cors.Add(builder.Services, builder.Configuration);
 ChatRateLimit.Add(builder.Services, builder.Configuration);

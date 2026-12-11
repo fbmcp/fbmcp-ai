@@ -36,7 +36,7 @@ flowchart LR
   daph -- "/api/v1" --> c
   daph -- "AI mode: /v1/chat, /v1/settings" --> assist
   assist -- MCP --> query
-  assist -- "tiles/check" --> c
+  assist -- "tiles/check, notes per vertical" --> c
   assist --> llm
   query -- "GET /api/v1" --> c
   admin -- "/api/v1" --> c
@@ -57,7 +57,7 @@ flowchart LR
 
 | Part | What fbmcp-ai uses | Pinned by |
 |---|---|---|
-| fbmcp-c | The operator API `/api/v1/` (reads, `reports`, configs, agents, licenses, sandbox, `tiles/check`) | Contract tests against `fbmcp-c/docs/api/operator.openapi.json` |
+| fbmcp-c | The operator API `/api/v1/` (reads, `reports`, configs, agents, licenses, sandbox, `tiles/check`, `assistant/prompts`) | Contract tests against `fbmcp-c/docs/api/operator.openapi.json` |
 | fbmcp-a | Token checks, token exchange for fbmcp-c and fbmcp-assist, and the signed-in user's roles | fbmcp-a's `/internal/v1` (pinned by each service's settings) |
 | Keycloak | Sign-in for daph and MCP clients; it owns users and the `fbmcp-a` client's roles | The realm in `fbmcp-docker/keycloak/fbmcp-realm.json` |
 | daph | Calls fbmcp-assist's `/v1/` API | `assist/fbmcp-assist/docs/api.md` |

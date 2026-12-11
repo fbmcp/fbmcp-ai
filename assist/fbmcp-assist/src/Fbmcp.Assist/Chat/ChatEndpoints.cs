@@ -20,14 +20,39 @@ internal sealed record DashboardTileContext(string Title, string Kind, string? S
 
 internal sealed record DashboardContext(string Title, IReadOnlyList<DashboardTileContext> Tiles);
 
-/// <summary>A question. <c>ConversationId</c> stays the same for one conversation in daph; the model's server may route and cache by it.</summary>
-internal sealed record ChatRequest(IReadOnlyList<ChatTurn>? Messages, DashboardContext? Dashboard, string? ConversationId = null);
+/// <summary>
+/// Where the user is in daph: the workspace's vertical (<c>Preset</c>) and name, its workflows, and what the page shows
+/// (a range or from/to, filters in words, one item). The vertical picks the prompt module and the installation's notes.
+/// </summary>
+internal sealed record ScopeContext(
+    string? Preset = null, string? Workspace = null, IReadOnlyList<string>? Workflows = null, string? Range = null,
+    string? From = null, string? To = null, string? Filters = null, string? Entity = null);
+
+/// <summary>The report section to write (mode "section"): the report's title, the heading, its question and the other headings.</summary>
+internal sealed record SectionRequest(string? ReportTitle, string? Heading, string? Ask, IReadOnlyList<string>? Others = null);
+
+/// <summary>
+/// A question. <c>ConversationId</c> stays the same for one conversation in daph; the model's server may route and cache
+/// by it. <c>Mode</c> is chat (default), outline, section or rewrite (<see cref="ChatModes"/>).
+/// </summary>
+internal sealed record ChatRequest(
+    IReadOnlyList<ChatTurn>? Messages, DashboardContext? Dashboard, string? ConversationId = null, ScopeContext? Scope = null,
+    string? Mode = null, SectionRequest? Section = null);
+
+/// <summary>A vertical as daph's Settings > AI prompts shows it: the shipped module (read-only) and starter questions.</summary>
+internal sealed record VerticalDto(string Preset, string Title, string Module, IReadOnlyList<string> Starters);
 
 /// <summary>
 /// What daph shows about the model: whether AI mode is on, its name, whether questions leave this installation, and the
 /// host they go to (for example <c>opencode.ai</c>). While AI mode is off, only <c>Enabled</c> means something.
 /// </summary>
-internal sealed record InfoDto(bool Enabled, string Provider, string Model, bool Cloud, int MaxToolRounds, string Host);
+/// <remarks>
+/// <c>Profile</c> is the model profile in use (small, medium, large); <c>SectionsAtOnce</c> how many report sections daph
+/// may draft at the same time; <c>DailyTokens</c> each user's daily limit (0: none).
+/// </remarks>
+internal sealed record InfoDto(
+    bool Enabled, string Provider, string Model, bool Cloud, int MaxToolRounds, string Host, string Profile = "medium", int SectionsAtOnce = 1,
+    long DailyTokens = 0);
 
 /// <summary>The API daph calls (docs/api.md).</summary>
 internal static partial class ChatEndpoints
@@ -40,10 +65,21 @@ internal static partial class ChatEndpoints
         app.MapGet("/v1/info", (ModelSettings settings) =>
         {
             LlmOptions o = settings.Current;
+            ModelProfile profile = o.ResolvedProfile;
             return settings.Enabled
-                ? TypedResults.Ok(new InfoDto(true, o.IsAnthropic ? "anthropic" : "openai", o.ResolvedModel, o.IsCloud, o.MaxToolRounds, o.Host))
+                ? TypedResults.Ok(new InfoDto(true, o.IsAnthropic ? "anthropic" : "openai", o.ResolvedModel, o.IsCloud, o.MaxToolRounds, o.Host,
+                    profile.Name, profile.SectionsAtOnce, o.DailyTokensPerUser))
                 : TypedResults.Ok(new InfoDto(false, "", "", false, o.MaxToolRounds, ""));
         }).RequireAuthorization().RequireCors(Cors.Portal);
+
+        // The shipped modules and starter questions, for Settings > AI prompts and the chat's empty state.
+        app.MapGet("/v1/verticals", () => TypedResults.Ok<IReadOnlyList<VerticalDto>>(
+            [.. Verticals.All.Select(v => new VerticalDto(v.Preset, v.Title, v.Module.Trim(), v.Starters))]))
+            .RequireAuthorization().RequireCors(Cors.Portal);
+
+        // Questions and tokens per user, model and UTC day (admins).
+        app.MapGet("/v1/usage", (int? days, UsageLedger usage) => TypedResults.Ok(usage.Recent(days ?? 30)))
+            .RequireAuthorization(Fbmcp.Auth.AuthPolicies.Admin).RequireCors(Cors.Portal);
 
         app.MapPost("/v1/chat", ChatAsync).RequireAuthorization().RequireCors(Cors.Portal).RequireRateLimiting(ChatRateLimit.Policy);
     }
@@ -73,12 +109,32 @@ internal static partial class ChatEndpoints
         {
             errors["conversationId"] = ["1-64 letters, digits, - or _"];
         }
+        if (!ChatModes.IsKnown(body.Mode))
+        {
+            errors["mode"] = ["chat, outline, section or rewrite"];
+        }
+        if (body.Mode == ChatModes.Section && string.IsNullOrWhiteSpace(body.Section?.Heading))
+        {
+            errors["section.heading"] = ["the heading of the section to write"];
+        }
+        if (body.Section is { } section)
+        {
+            if (section.Heading is { Length: > 120 }) errors["section.heading"] = ["at most 120 characters"];
+            if (section.Ask is { Length: > 400 }) errors["section.ask"] = ["at most 400 characters"];
+            if (section.Others is { Count: > 20 }) errors["section.others"] = ["at most 20 headings"];
+        }
+        if (body.Scope is { } scope)
+        {
+            if (scope.Preset is not null && !Verticals.IsKnown(scope.Preset)) errors["scope.preset"] = [$"one of {string.Join(", ", Verticals.All.Select(v => v.Preset))}"];
+            if (scope.Workflows is { Count: > 20 }) errors["scope.workflows"] = ["at most 20 workflow ids"];
+            if (scope.Filters is { Length: > 400 }) errors["scope.filters"] = ["at most 400 characters"];
+        }
         return errors.Count == 0 ? null : errors;
     }
 
     private static async Task ChatAsync(
         ChatRequest body, HttpContext http, IChatClient model, IQueryTools queryTools, TileChecker checker,
-        ModelSettings settings, TimeProvider clock, ILoggerFactory logs)
+        ModelSettings settings, PromptStore prompts, UsageLedger usage, TimeProvider clock, ILoggerFactory logs)
     {
         if (Validate(body) is { } errors)
         {
@@ -93,6 +149,16 @@ internal static partial class ChatEndpoints
         string subject = http.Request.Headers[HeaderNames.Authorization].ToString()["Bearer ".Length..].Trim();
         LlmOptions o = settings.Current;
         ILogger log = logs.CreateLogger("Fbmcp.Assist.Chat");
+        string userId = http.User.FindFirst("sub")?.Value ?? "";
+        string userName = http.User.FindFirst("preferred_username")?.Value is { Length: > 0 } n ? n : userId;
+        if (o.DailyTokensPerUser > 0 && usage.TodayTokens(userId) >= o.DailyTokensPerUser)
+        {
+            await TypedResults.Problem(DailyLimit(o.DailyTokensPerUser), statusCode: StatusCodes.Status429TooManyRequests).ExecuteAsync(http).ConfigureAwait(false);
+            return;
+        }
+        string mode = body.Mode ?? ChatModes.Chat;
+        ModelProfile profile = o.ResolvedProfile;
+        Vertical? vertical = Verticals.Find(body.Scope?.Preset);
 
         http.Response.ContentType = "text/event-stream";
         http.Response.Headers.CacheControl = "no-cache";
@@ -106,13 +172,30 @@ internal static partial class ChatEndpoints
         CancellationToken ct = timeout.Token;
         using var turn = new AssistTurn(http.Response, subject);
         using IDisposable session = ModelSession.Use("fbmcp-assist-" + (body.ConversationId ?? Guid.NewGuid().ToString("N")));
+        long inputTokens = 0, outputTokens = 0;
         try
         {
-            await using ToolSet data = await queryTools.OpenAsync(turn, ct).ConfigureAwait(false);
-            List<AITool> tools = [.. data.Tools, new ProposeTileFunction(checker, turn)];
+            // A rewrite reads no data: it gets no tools at all.
+            await using ToolSet data = mode == ChatModes.Rewrite ? new ToolSet([], null) : await queryTools.OpenAsync(turn, ct).ConfigureAwait(false);
+            List<AITool> tools = [.. data.Tools.Where(t => profile.Tools is null || profile.Tools.Contains(t.Name, StringComparer.Ordinal))];
+            switch (mode)
+            {
+                case ChatModes.Outline:
+                    tools.Add(new ProposeOutlineFunction(turn));
+                    break;
+                case ChatModes.Section:
+                    tools.Add(new ProposeTileFunction(checker, turn));
+                    tools.Add(new WriteSectionFunction(turn));
+                    break;
+                case ChatModes.Chat:
+                    tools.Add(new ProposeTileFunction(checker, turn));
+                    break;
+            }
 
-            List<ChatMessage> messages = [new(ChatRole.System, Prompt.Build(clock.GetUtcNow(), body.Dashboard, o.MaxToolRounds))];
-            messages.AddRange(body.Messages!.Select(m => new ChatMessage(m.Role == "user" ? ChatRole.User : ChatRole.Assistant, m.Content)));
+            string notes = vertical is null ? "" : await prompts.NotesAsync(vertical.Preset, subject, ct).ConfigureAwait(false);
+            var context = new PromptContext(profile.CompactPrompt, mode, vertical, notes, body.Scope, body.Section);
+            List<ChatMessage> messages = [new(ChatRole.System, Prompt.Build(clock.GetUtcNow(), body.Dashboard, o.MaxToolRounds, context))];
+            messages.AddRange(Recent(body.Messages!, profile.HistoryAnswers).Select(m => new ChatMessage(m.Role == "user" ? ChatRole.User : ChatRole.Assistant, m.Content)));
 
             // Every model call of this answer, the retry's included, counts against one budget: MaxToolRounds.
             using var counted = new CountingChatClient(model);
@@ -122,7 +205,14 @@ internal static partial class ChatEndpoints
                 MaximumConsecutiveErrorsPerRequest = 2,
                 IncludeDetailedErrors = true,
             };
-            var options = new ChatOptions { Tools = tools, MaxOutputTokens = o.MaxOutputTokens, ToolMode = ChatToolMode.Auto };
+            var options = new ChatOptions
+            {
+                Tools = tools.Count > 0 ? tools : null,
+                MaxOutputTokens = o.MaxOutputTokens,
+                ToolMode = tools.Count > 0 ? ChatToolMode.Auto : ChatToolMode.None,
+                // A small model calls one tool at a time: it gets each result before it picks the next.
+                AllowMultipleToolCalls = profile.ParallelTools ? null : false,
+            };
             var answer = new StringBuilder();
             var lastRound = new StringBuilder(); // the text after the last tool call
             bool toolSinceText = false;
@@ -137,6 +227,11 @@ internal static partial class ChatEndpoints
                 {
                     updates.Add(update);
                     if (update.FinishReason is { } finish) finishes.Add(finish.Value);
+                    foreach (UsageContent u in update.Contents.OfType<UsageContent>())
+                    {
+                        inputTokens += u.Details.InputTokenCount ?? 0;
+                        outputTokens += u.Details.OutputTokenCount ?? 0;
+                    }
                     if (update.Contents.Any(c => c is FunctionCallContent or FunctionResultContent))
                     {
                         toolSinceText = true;
@@ -160,19 +255,34 @@ internal static partial class ChatEndpoints
 
             List<ChatResponseUpdate> first = await RunAsync().ConfigureAwait(false);
             int left = o.MaxToolRounds - counted.Calls;
-            if (left > 0 && ((turn.Tiles == 0 && !HasAnswer(answer.ToString())) || IsPlanOnly(lastRound.ToString())))
+            bool missing = mode switch
+            {
+                ChatModes.Outline or ChatModes.Section => !turn.Drafted,
+                ChatModes.Rewrite => false,
+                _ => (turn.Tiles == 0 && !HasAnswer(answer.ToString())) || IsPlanOnly(lastRound.ToString()),
+            };
+            if (left > 0 && missing)
             {
                 // Models sometimes end with nothing, with only copies of daph's notes (which daph hides), or with only
                 // what they were about to do ("I'll compare totals with the previous week ..."): the user would see no
                 // answer. Ask once more, with what the model already read. The retry gets only the model calls the
                 // first run left over, so a question never costs more than MaxToolRounds calls.
                 messages.AddMessages(first);
-                messages.Add(new ChatMessage(ChatRole.User, Nudge));
+                messages.Add(new ChatMessage(ChatRole.User, mode switch
+                {
+                    ChatModes.Outline => NudgeOutline,
+                    ChatModes.Section => NudgeSection,
+                    _ => Nudge,
+                }));
                 loop.MaximumIterationsPerRequest = left;
                 toolSinceText = true;
                 await RunAsync().ConfigureAwait(false);
             }
-            if (turn.Tiles == 0 && !HasAnswer(answer.ToString()))
+            if (mode is ChatModes.Outline or ChatModes.Section && !turn.Drafted)
+            {
+                await turn.ErrorAsync(mode == ChatModes.Outline ? NoOutline : NoSection, ct).ConfigureAwait(false);
+            }
+            else if (turn.Tiles == 0 && !HasAnswer(answer.ToString()))
             {
                 // No prompts or tool results here: only how the calls went, to tell why the user saw no answer.
                 NoAnswer(log, counted.Calls, o.MaxToolRounds, o.MaxOutputTokens, answer.Length, string.Join(',', finishes));
@@ -183,7 +293,7 @@ internal static partial class ChatEndpoints
                     await turn.ErrorAsync(OutOfTokens(o.MaxOutputTokens), ct).ConfigureAwait(false);
                 }
             }
-            await turn.DoneAsync(ct).ConfigureAwait(false);
+            await turn.DoneAsync(inputTokens, outputTokens, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested)
         {
@@ -199,6 +309,23 @@ internal static partial class ChatEndpoints
             AnswerFailed(log, e);
             await turn.ErrorAsync(Explain(e), CancellationToken.None).ConfigureAwait(false);
         }
+        finally
+        {
+            usage.Record(userId, userName, o.ResolvedModel, inputTokens, outputTokens);
+        }
+    }
+
+    /// <summary>
+    /// The last <paramref name="answers"/> answers with their questions, and the new question: what a model profile may
+    /// see of the conversation. The kept part always starts with a question.
+    /// </summary>
+    internal static IReadOnlyList<ChatTurn> Recent(IReadOnlyList<ChatTurn> messages, int answers)
+    {
+        int keep = Math.Max(0, answers) * 2 + 1;
+        if (messages.Count <= keep) return messages;
+        int start = messages.Count - keep;
+        while (start < messages.Count - 1 && messages[start].Role != "user") start++;
+        return [.. messages.Skip(start)];
     }
 
     /// <summary>Counts the calls to the model of one answer, so a retry stays within the answer's budget.</summary>
@@ -243,6 +370,22 @@ internal static partial class ChatEndpoints
             return base.GetStreamingResponseAsync(messages, Next(options), cancellationToken);
         }
     }
+
+    /// <summary>What daph shows when the user used their tokens for the day.</summary>
+    internal static string DailyLimit(long tokens) =>
+        $"You used today's {tokens:N0} tokens for the assistant. It answers again tomorrow (UTC), or an admin can raise the limit (LLM_DAILY_TOKENS_PER_USER).";
+
+    internal const string NoOutline = "The model did not propose an outline. Try again, or write the sections yourself.";
+
+    internal const string NoSection = "The model did not write this section. Try again, or write it yourself.";
+
+    /// <summary>Sent once when the model ended without calling propose_outline.</summary>
+    internal const string NudgeOutline =
+        "(From the portal, not the user.) You did not propose an outline. Call propose_outline now with a title and 3-7 sections.";
+
+    /// <summary>Sent once when the model ended without calling write_section.</summary>
+    internal const string NudgeSection =
+        "(From the portal, not the user.) You did not write the section. Call write_section now with the text, using the data you already read.";
 
     /// <summary>What daph shows when AI mode is off.</summary>
     internal const string Off = "AI mode is off. An admin can switch it on in Settings > AI model.";

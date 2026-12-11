@@ -64,6 +64,18 @@ internal sealed class LlmOptions
     /// </summary>
     public bool? Cloud { get; set; }
 
+    /// <summary>
+    /// How much the model is given at once (<see cref="ModelProfiles"/>): <c>small</c>, <c>medium</c> or <c>large</c>.
+    /// Empty: large for a cloud model, medium for a local one. An admin changes it in daph.
+    /// </summary>
+    public string Profile { get; set; } = "";
+
+    /// <summary>The most tokens (input and output) one user may use in a UTC day. 0: no limit.</summary>
+    public long DailyTokensPerUser { get; set; }
+
+    /// <summary>Where the token counts per user and day are kept, relative to the content root.</summary>
+    public string UsageFile { get; set; } = "data/usage.json";
+
     /// <summary>The most model calls with tool calls in one answer. Each round is one call to the model.</summary>
     public int MaxToolRounds { get; set; } = 6;
 
@@ -100,4 +112,46 @@ internal sealed class LlmOptions
     public bool IsCloud => Cloud ?? (IsAnthropic || BaseUrl is null);
 
     public string ResolvedModel => Model.Length > 0 ? Model : IsAnthropic ? "claude-opus-5-5" : "";
+
+    /// <summary>The profile in use: the one set, else large for a cloud model and medium for a local one.</summary>
+    public ModelProfile ResolvedProfile => ModelProfiles.Resolve(Profile, IsCloud);
+}
+
+/// <summary>
+/// What a model is given at once, so small local models are not flooded and large ones are not held back
+/// (docs/features/profiles.md).
+/// </summary>
+/// <param name="Name">small, medium or large.</param>
+/// <param name="CompactPrompt">True: the short rules (<see cref="Chat.Prompt.Compact"/>) instead of the full ones.</param>
+/// <param name="HistoryAnswers">How many earlier answers (with their questions) the model sees.</param>
+/// <param name="Tools">The data tools it may use; null: all of them.</param>
+/// <param name="ParallelTools">True: it may call several tools in one round.</param>
+/// <param name="SectionsAtOnce">How many report sections daph drafts at the same time.</param>
+internal sealed record ModelProfile(string Name, bool CompactPrompt, int HistoryAnswers, IReadOnlyList<string>? Tools, bool ParallelTools, int SectionsAtOnce);
+
+internal static class ModelProfiles
+{
+    /// <summary>
+    /// The tools a small model gets: they return few, already computed numbers. The row tools (log lines) and the rule
+    /// detail tools cost many tokens and are left out.
+    /// </summary>
+    public static readonly IReadOnlyList<string> SmallTools =
+    [
+        "list_workflows", "workflow_overview", "count_matches", "top_categories", "category_trend",
+        "measure_stats", "compare_subjects", "query_analytics", "rule_totals", "build_report",
+    ];
+
+    public static readonly ModelProfile Small = new("small", CompactPrompt: true, HistoryAnswers: 2, SmallTools, ParallelTools: false, SectionsAtOnce: 1);
+    public static readonly ModelProfile Medium = new("medium", CompactPrompt: false, HistoryAnswers: 6, Tools: null, ParallelTools: true, SectionsAtOnce: 2);
+    public static readonly ModelProfile Large = new("large", CompactPrompt: false, HistoryAnswers: 20, Tools: null, ParallelTools: true, SectionsAtOnce: 3);
+
+    public static bool IsKnown(string? name) => name is "" or "small" or "medium" or "large";
+
+    public static ModelProfile Resolve(string? name, bool cloud) => name switch
+    {
+        "small" => Small,
+        "medium" => Medium,
+        "large" => Large,
+        _ => cloud ? Large : Medium,
+    };
 }

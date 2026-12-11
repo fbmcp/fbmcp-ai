@@ -119,6 +119,7 @@ internal sealed class ScriptedModel : IChatClient
     public Queue<Func<IList<ChatMessage>, ChatResponseUpdate[]>> Script { get; } = new();
     public List<List<ChatMessage>> Seen { get; } = [];
     public List<int> ToolCounts { get; } = []; // how many tools each call was offered
+    public List<ChatOptions?> Options { get; } = [];
 
     public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("fbmcp-assist streams.");
@@ -129,6 +130,7 @@ internal sealed class ScriptedModel : IChatClient
         List<ChatMessage> seen = [.. messages];
         Seen.Add(seen);
         ToolCounts.Add(options?.Tools?.Count ?? 0);
+        Options.Add(options);
         ChatResponseUpdate[] updates = Script.Count > 0 ? Script.Dequeue()(seen) : [new(ChatRole.Assistant, "(script ended)")];
         foreach (ChatResponseUpdate u in updates)
         {
@@ -163,6 +165,20 @@ public sealed class AssistFactory : WebApplicationFactory<Program>
 
     internal FakeHandler FbmcpC { get; }
 
+    /// <summary>fbmcp-c's assistant prompts: the installation's notes per vertical. Default: none saved.</summary>
+    internal Dictionary<string, string> Notes { get; } = [];
+
+    internal FakeHandler FbmcpCPrompts { get; }
+
+    /// <summary>Where this instance counts tokens; a new file for each test.</summary>
+    internal string UsageFile { get; } = Path.Combine(Path.GetTempPath(), $"fbmcp-assist-usage-{Guid.NewGuid():N}.json");
+
+    /// <summary>The daily token limit per user; 0: none.</summary>
+    internal long DailyTokens { get; init; }
+
+    /// <summary>The model profile set by the deployment; empty: automatic.</summary>
+    internal string Profile { get; init; } = "";
+
     /// <summary>The model server's <c>GET /models</c>, for the settings page.</summary>
     internal FakeHandler ModelServer { get; } = new((_, _) => (HttpStatusCode.OK,
         """{"data":[{"id":"glm-flash","capabilities":{"tools":{"supported":true}}},{"id":"embed","capabilities":{"tools":{"supported":false}}},{"id":"big"}]}"""));
@@ -173,7 +189,17 @@ public sealed class AssistFactory : WebApplicationFactory<Program>
     /// <summary>Where this instance keeps the model settings; a new file for each test unless set.</summary>
     internal string SettingsFile { get; init; } = Path.Combine(Path.GetTempPath(), $"fbmcp-assist-{Guid.NewGuid():N}.json");
 
-    public AssistFactory() => FbmcpC = new FakeHandler((_, body) => Check(body));
+    public AssistFactory()
+    {
+        FbmcpC = new FakeHandler((_, body) => Check(body));
+        FbmcpCPrompts = new FakeHandler((req, _) =>
+        {
+            string preset = req.RequestUri!.AbsolutePath.Split('/')[^1];
+            return Notes.TryGetValue(preset, out string? text)
+                ? (HttpStatusCode.OK, JsonSerializer.Serialize(new { preset, instructions = text }))
+                : (HttpStatusCode.OK, JsonSerializer.Serialize(new { preset, instructions = "" }));
+        });
+    }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -195,6 +221,9 @@ public sealed class AssistFactory : WebApplicationFactory<Program>
             builder.UseSetting("Llm:ApiKey", "");
         }
         builder.UseSetting("Llm:SettingsFile", SettingsFile);
+        builder.UseSetting("Llm:UsageFile", UsageFile);
+        builder.UseSetting("Llm:DailyTokensPerUser", DailyTokens.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        builder.UseSetting("Llm:Profile", Profile);
         builder.ConfigureServices(s =>
         {
             s.RemoveAll<IChatClient>();
@@ -206,6 +235,7 @@ public sealed class AssistFactory : WebApplicationFactory<Program>
             s.RemoveAll<AuthApiClient>();
             s.AddSingleton<AuthApiClient, TestAuthApi>();
             s.AddHttpClient(TileChecker.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => FbmcpC);
+            s.AddHttpClient(PromptStore.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => FbmcpCPrompts);
             s.AddHttpClient(Fbmcp.Assist.Llm.ModelSettings.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => ModelServer);
         });
     }

@@ -96,9 +96,9 @@ internal sealed class ProposeTileFunction(TileChecker checker, AssistTurn turn) 
         }
         string kind = check.Spec["kind"]?.GetValue<string>() ?? "";
         int finalWidth = width > 0 ? width : kind == "total" ? 4 : 6;
-        await turn.TileAsync("t" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(5)), finalWidth, check.Spec, cancellationToken)
-            .ConfigureAwait(false);
-        return $"Shown: \"{check.Spec["title"]}\". The user sees the chart with its data. Now write the answer: the finding first. " +
+        string id = "t" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(5));
+        await turn.TileAsync(id, finalWidth, check.Spec, cancellationToken).ConfigureAwait(false);
+        return $"Shown: \"{check.Spec["title"]}\" (tile id {id}). The user sees the chart with its data. Now write the answer: the finding first. " +
             "Use only numbers you read with a data tool.";
     }
 

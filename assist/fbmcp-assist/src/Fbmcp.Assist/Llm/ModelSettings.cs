@@ -12,21 +12,31 @@ namespace Fbmcp.Assist.Llm;
 /// The model settings an admin changes in daph (GET/PUT/DELETE /v1/settings). The API key is never sent back.
 /// <c>Enabled</c> is false while AI mode is off: no model is set up, or an admin switched it off.
 /// </summary>
+/// <remarks><c>Profile</c> is what an admin chose ("" for automatic); <c>ResolvedProfile</c> is the one in use.</remarks>
 internal sealed record ModelSettingsDto(
-    bool Enabled, string Provider, string? BaseUrl, string Model, bool Cloud, bool ApiKeySet, string? ApiKeyHint, bool Saved);
+    bool Enabled, string Provider, string? BaseUrl, string Model, bool Cloud, bool ApiKeySet, string? ApiKeyHint, bool Saved,
+    string Profile = "", string ResolvedProfile = "medium");
 
 /// <summary>
 /// A change of the model settings. <see cref="ApiKey"/>: null keeps the saved key, "" removes it, any other value
 /// replaces it.
 /// </summary>
-internal sealed record ModelSettingsRequest(string? Provider, string? BaseUrl, string? Model, bool? Cloud, string? ApiKey);
+/// <remarks><see cref="Profile"/>: null keeps the saved one, "" chooses automatically, else small, medium or large.</remarks>
+internal sealed record ModelSettingsRequest(string? Provider, string? BaseUrl, string? Model, bool? Cloud, string? ApiKey, string? Profile = null);
 
 /// <summary>
 /// What is written to the settings file. <c>Enabled</c> false: AI mode was switched off; the file then holds no address,
 /// model or key. Files written before the switch existed have no <c>Enabled</c> and mean on.
 /// </summary>
 internal sealed record StoredModel(
-    string Provider, string? BaseUrl, string Model, string ApiKey, bool Cloud, bool Enabled = true, bool IgnoreEnvironmentKey = false);
+    string Provider, string? BaseUrl, string Model, string ApiKey, bool Cloud, bool Enabled = true, bool IgnoreEnvironmentKey = false,
+    string Profile = "");
+
+/// <summary>One step of a model check: what was tried, whether it worked, what happened, and how long it took.</summary>
+internal sealed record ModelCheckStep(string Id, string Label, bool Ok, string Detail, double Seconds);
+
+/// <summary>A model check: its steps and the profile it suggests ("" when the model does not fit).</summary>
+internal sealed record ModelCheck(IReadOnlyList<ModelCheckStep> Steps, string SuggestedProfile, string Summary);
 
 /// <summary>A change that cannot be used, with the fields to fix.</summary>
 internal sealed class ModelSettingsException(Dictionary<string, string[]> errors) : Exception("The model settings are not valid.")
@@ -144,7 +154,7 @@ internal sealed partial class ModelSettings : IDisposable
         try
         {
             Write(new StoredModel(next.Provider, next.BaseUrl?.ToString(), next.Model, next.ApiKey, next.IsCloud,
-                Enabled: true, IgnoreEnvironmentKey: next.IgnoreEnvironmentKey));
+                Enabled: true, IgnoreEnvironmentKey: next.IgnoreEnvironmentKey, Profile: next.Profile));
         }
         catch
         {
@@ -231,6 +241,8 @@ internal sealed partial class ModelSettings : IDisposable
         MaxOutputTokens = configured.MaxOutputTokens,
         Timeout = configured.Timeout,
         SettingsFile = configured.SettingsFile,
+        DailyTokensPerUser = configured.DailyTokensPerUser,
+        UsageFile = configured.UsageFile,
     };
 
     /// <summary>Asks the model of a change (not saved) for a one-word answer, to see that it is reachable.</summary>
@@ -244,6 +256,86 @@ internal sealed partial class ModelSettings : IDisposable
             [new ChatMessage(ChatRole.User, "Reply with the single word OK.")],
             new ChatOptions { MaxOutputTokens = 512 }, timeout.Token).ConfigureAwait(false);
         return r.Text.Trim();
+    }
+
+    /// <summary>
+    /// Checks how well the model of a change (not saved) fits the assistant: it answers, it calls a tool with the right
+    /// arguments, it uses the tool's result, and it writes the finding first. Uses no data: the tool is a stand-in.
+    /// </summary>
+    public async Task<ModelCheck> CheckAsync(ModelSettingsRequest change, CancellationToken ct)
+    {
+        LlmOptions candidate = Apply(change);
+        using IChatClient model = Make(candidate);
+        var steps = new List<ModelCheckStep>();
+        AIFunction tool = AIFunctionFactory.Create(
+            (string workflow, string range) => "{\"workflow\":\"" + workflow + "\",\"range\":\"" + range + "\",\"matched\":1204,\"before\":1075}",
+            "count_matches", "Counts the matches of one workflow in a range (last_7d, last_30d, today).");
+        var options = new ChatOptions { Tools = [tool], ToolMode = ChatToolMode.Auto, MaxOutputTokens = 1024 };
+        List<ChatMessage> messages =
+        [
+            new(ChatRole.System, "You answer questions about data. Read numbers only with the tools. Start the answer with the finding in bold, then one short sentence."),
+            new(ChatRole.User, "How many matches did the workflow atm-errors have in the last 7 days, compared with the 7 days before?"),
+        ];
+
+        // 1. A tool call with the right arguments.
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        ChatResponse first;
+        using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct))
+        {
+            timeout.CancelAfter(TimeSpan.FromSeconds(90));
+            first = await model.GetResponseAsync(messages, options, timeout.Token).ConfigureAwait(false);
+        }
+        double firstSeconds = watch.Elapsed.TotalSeconds;
+        FunctionCallContent? call = first.Messages.SelectMany(m => m.Contents).OfType<FunctionCallContent>().FirstOrDefault();
+        bool called = call is { Name: "count_matches" };
+        string? workflow = call?.Arguments?.TryGetValue("workflow", out object? w) == true ? w?.ToString() : null;
+        string? range = call?.Arguments?.TryGetValue("range", out object? r) == true ? r?.ToString() : null;
+        bool rightArgs = called && workflow == "atm-errors" && range?.Contains("7d", StringComparison.Ordinal) == true;
+        steps.Add(new ModelCheckStep("tools", "Calls a tool", called,
+            called ? $"It called count_matches in {firstSeconds:0.0} s." : "It answered without calling the tool: it cannot read data.", firstSeconds));
+        steps.Add(new ModelCheckStep("arguments", "Gives the right arguments", rightArgs,
+            rightArgs ? "workflow atm-errors, range last_7d." : called ? $"It sent workflow \"{workflow}\" and range \"{range}\"." : "No tool call to check.", 0));
+
+        // 2. The answer uses the tool's result and puts the finding first.
+        bool usedResult = false, findingFirst = false;
+        double secondSeconds = 0;
+        if (called)
+        {
+            messages.AddRange(first.Messages);
+            messages.Add(new ChatMessage(ChatRole.Tool, [new FunctionResultContent(call!.CallId, "{\"workflow\":\"atm-errors\",\"range\":\"last_7d\",\"matched\":1204,\"before\":1075}")]));
+            watch.Restart();
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(90));
+            ChatResponse second = await model.GetResponseAsync(messages, new ChatOptions { ToolMode = ChatToolMode.None, MaxOutputTokens = 1024 }, timeout.Token).ConfigureAwait(false);
+            secondSeconds = watch.Elapsed.TotalSeconds;
+            string text = second.Text.Trim();
+            usedResult = text.Contains("1,204", StringComparison.Ordinal) || text.Contains("1204", StringComparison.Ordinal) || text.Contains("1.204", StringComparison.Ordinal);
+            findingFirst = text.StartsWith("**", StringComparison.Ordinal);
+        }
+        steps.Add(new ModelCheckStep("result", "Uses the numbers it read", usedResult,
+            usedResult ? $"It wrote 1,204 in {secondSeconds:0.0} s." : called ? "Its answer did not have the number the tool gave." : "No result to use.", secondSeconds));
+        steps.Add(new ModelCheckStep("format", "Writes the finding first", findingFirst,
+            findingFirst ? "The answer starts with the finding in bold." : "The answer does not start with a bold finding.", 0));
+
+        string suggested = SuggestProfile(candidate.IsCloud, steps, firstSeconds + secondSeconds);
+        return new ModelCheck(steps, suggested, suggested switch
+        {
+            "" => "This model cannot read data with tools: choose another one.",
+            "small" => "It works with short prompts and one tool at a time: use the small profile.",
+            "medium" => "It handles the full rules: use the medium profile.",
+            _ => "It handles everything at once: use the large profile.",
+        });
+    }
+
+    /// <summary>
+    /// The profile a check suggests: none when the model calls no tool; small when it misses a step or is slow; large for a
+    /// cloud model that passed; medium for a local one that passed.
+    /// </summary>
+    internal static string SuggestProfile(bool cloud, IReadOnlyList<ModelCheckStep> steps, double seconds)
+    {
+        if (!steps.Any(s => s.Id == "tools" && s.Ok)) return "";
+        if (steps.Any(s => !s.Ok) || seconds > 30) return "small";
+        return cloud ? "large" : "medium";
     }
 
     /// <summary>The model names an OpenAI-compatible server offers (<c>GET {BaseUrl}/models</c>), for a change not yet saved.</summary>
@@ -321,6 +413,12 @@ internal sealed partial class ModelSettings : IDisposable
             errors["model"] = ["the model name the server knows"];
         }
 
+        string profile = (change.Profile ?? now.Profile).Trim().ToLowerInvariant();
+        if (!ModelProfiles.IsKnown(profile))
+        {
+            errors["profile"] = ["small, medium or large; empty chooses from where the model runs"];
+        }
+
         string apiKey = change.ApiKey is null ? now.ApiKey : change.ApiKey.Trim();
         if (requireModel && apiKey.Length == 0 && !errors.ContainsKey("provider"))
         {
@@ -351,10 +449,13 @@ internal sealed partial class ModelSettings : IDisposable
             ApiKey = apiKey,
             Cloud = change.Cloud ?? (change.Provider is null && change.BaseUrl is null ? now.Cloud : null),
             IgnoreEnvironmentKey = now.IgnoreEnvironmentKey,
+            Profile = profile,
             MaxToolRounds = configured.MaxToolRounds,
             MaxOutputTokens = configured.MaxOutputTokens,
             Timeout = configured.Timeout,
             SettingsFile = configured.SettingsFile,
+            DailyTokensPerUser = configured.DailyTokensPerUser,
+            UsageFile = configured.UsageFile,
         };
     }
 
@@ -376,7 +477,7 @@ internal sealed partial class ModelSettings : IDisposable
 
     private static ModelSettingsDto ToDto(LlmOptions o, bool saved, bool enabled) => new(
         enabled, o.IsAnthropic ? "anthropic" : "openai", o.BaseUrl?.ToString(), o.ResolvedModel, o.IsCloud,
-        o.ApiKey.Length > 0, o.ApiKey.Length >= 8 ? "…" + o.ApiKey[^4..] : null, saved);
+        o.ApiKey.Length > 0, o.ApiKey.Length >= 8 ? "…" + o.ApiKey[^4..] : null, saved, o.Profile, o.ResolvedProfile.Name);
 
     private void Load()
     {
@@ -406,10 +507,13 @@ internal sealed partial class ModelSettings : IDisposable
                 ApiKey = s.ApiKey,
                 Cloud = s.Cloud,
                 IgnoreEnvironmentKey = s.IgnoreEnvironmentKey,
+                Profile = ModelProfiles.IsKnown(s.Profile ?? "") ? s.Profile ?? "" : "",
                 MaxToolRounds = configured.MaxToolRounds,
                 MaxOutputTokens = configured.MaxOutputTokens,
                 Timeout = configured.Timeout,
                 SettingsFile = configured.SettingsFile,
+                DailyTokensPerUser = configured.DailyTokensPerUser,
+                UsageFile = configured.UsageFile,
             };
             enabled = current.IsConfigured;
         }

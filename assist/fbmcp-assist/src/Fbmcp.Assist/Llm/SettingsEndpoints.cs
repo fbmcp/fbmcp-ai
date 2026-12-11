@@ -50,6 +50,25 @@ internal static partial class SettingsEndpoints
             }
         });
 
+        // Tries the model of a change on a stand-in tool and suggests a profile. Nothing is saved; no data is read.
+        group.MapPost("/check", async (ModelSettingsRequest body, ModelSettings settings, ILoggerFactory logs, CancellationToken ct) =>
+        {
+            try
+            {
+                return Results.Ok(await settings.CheckAsync(body, ct).ConfigureAwait(false));
+            }
+            catch (ModelSettingsException e)
+            {
+                return TypedResults.ValidationProblem(e.Errors);
+            }
+            catch (Exception e) when (e is OperationCanceledException or HttpRequestException or InvalidOperationException
+                                          or System.ClientModel.ClientResultException or Anthropic.Exceptions.AnthropicException)
+            {
+                TestFailed(logs.CreateLogger("Fbmcp.Assist.Settings"), e);
+                return Results.Ok(new ModelCheck([new ModelCheckStep("reach", "Answers", false, Explain(e), 0)], "", Explain(e)));
+            }
+        });
+
         group.MapPost("/models", async (ModelSettingsRequest body, ModelSettings settings, ILoggerFactory logs, CancellationToken ct) =>
         {
             try

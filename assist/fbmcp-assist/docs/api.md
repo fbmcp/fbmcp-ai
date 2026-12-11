@@ -7,8 +7,10 @@ Every call needs a daph access token (audience `fbmcp-assist`). `GET /health` ne
 What daph shows about the model.
 
 ```json
-{"enabled":true,"provider":"openai","model":"qwen3-8b","cloud":false,"maxToolRounds":6,"host":"localhost"}
+{"enabled":true,"provider":"openai","model":"qwen3-8b","cloud":false,"maxToolRounds":6,"host":"localhost","profile":"small","sectionsAtOnce":1,"dailyTokens":0}
 ```
+
+`profile` is the model profile in use ([verticals-and-profiles.md](verticals-and-profiles.md)) and `sectionsAtOnce` how many report sections daph may ask for at the same time. `dailyTokens` is each user's daily token limit, 0 for none.
 
 `enabled` is false while AI mode is off (no model set up, or an admin switched it off); then the other fields are empty and daph shows no chat. `cloud` is true when questions and the data that tools read leave this installation. `host` is where they go, for example `opencode.ai`.
 
@@ -19,15 +21,17 @@ These calls need the `admin` role of `fbmcp-c` in daph's token (`Keycloak:RolesC
 ### `GET /v1/settings`
 
 ```json
-{"enabled":true,"provider":"openai","baseUrl":"https://opencode.ai/inference/openai/v1","model":"glm-5.3-flash","cloud":true,"apiKeySet":true,"apiKeyHint":"…dB6","saved":true}
+{"enabled":true,"provider":"openai","baseUrl":"https://opencode.ai/inference/openai/v1","model":"glm-5.3-flash","cloud":true,"apiKeySet":true,"apiKeyHint":"…dB6","saved":true,"profile":"","resolvedProfile":"large"}
 ```
+
+`profile` is what the admin picked: `small`, `medium`, `large`, or `""` for automatic. `resolvedProfile` is the one in use: automatic is `large` for a cloud model and `medium` for a local one.
 
 The API key is never sent back, only whether one is set and its last 4 characters. `saved` is false while the `Llm` settings are used.
 
 ### `PUT /v1/settings`
 
 ```json
-{"provider":"openai","baseUrl":"https://opencode.ai/inference/openai/v1","model":"glm-5.3-flash","cloud":true,"apiKey":"..."}
+{"provider":"openai","baseUrl":"https://opencode.ai/inference/openai/v1","model":"glm-5.3-flash","cloud":true,"apiKey":"...","profile":"medium"}
 ```
 
 - Every field is optional; a missing one keeps its value.
@@ -44,9 +48,36 @@ Switches AI mode off for everyone. Running answers stop with an `error` event, t
 
 The same body as `PUT`, not saved. It asks the model for one word. The answer is `{"ok":true,"message":"The model answered: \"OK\""}`, or `ok: false` with a reason that holds no key.
 
+### `POST /v1/settings/check`
+
+The same body as `PUT`, not saved. It gives the model a stand-in `count_matches` tool and one question, and checks four steps:
+
+| Step | Passes when the model |
+|---|---|
+| `tools` | calls the tool |
+| `arguments` | asks for the right workflow (`atm-errors`) and range (`last_7d`) |
+| `result` | writes the number the tool returned (1,204) |
+| `format` | starts its answer with the finding in bold |
+
+```json
+{"steps":[{"id":"tools","label":"Calls a tool","ok":true,"detail":"count_matches","seconds":1.8}],"suggestedProfile":"medium","summary":"..."}
+```
+
+`suggestedProfile` is `""` when the model called no tool (it cannot answer questions about the data), `small` when a step failed or it took over 30 seconds, and otherwise `large` for a cloud model and `medium` for a local one.
+
 ### `POST /v1/settings/models`
 
 The same body as `PUT`, not saved. It reads `GET {baseUrl}/models` and returns `{"models":[...]}`: the models that can call tools, or all when the server does not say. Empty for `anthropic` or when the server does not answer.
+
+## `GET /v1/verticals`
+
+Any signed-in user. The verticals fbmcp-assist knows, with the description the model reads and the shipped starter questions: `[{"preset":"hotels","title":"Hotels","module":"...","starters":["..."]}]`. daph shows the description read-only in Settings > AI prompts, next to the installation's own notes, which fbmcp-c keeps.
+
+## `GET /v1/usage?days=30`
+
+Admins only. Questions and model tokens per UTC day, user and model, for the last `days` (1-90):
+`[{"day":"2026-12-12","userId":"…","userName":"ann","model":"qwen3-8b","questions":4,"inputTokens":18230,"outputTokens":1904}]`.
+Only counts are kept, in `Llm:UsageFile` (default `data/usage.json`), for 90 days. No question or answer is written.
 
 ## `POST /v1/chat`
 
@@ -61,18 +92,27 @@ The same body as `PUT`, not saved. It reads `GET {baseUrl}/models` and returns `
 
 - `messages`: 1-40, each `user` or `assistant` with 1-8000 characters. The last one is the user's. Send the earlier answers as `assistant` text.
 - `dashboard` (optional): the dashboard the user has open, so the model knows what is there. `scope` (optional) says what a tile reads.
+- `scope` (optional): where the user is in daph. `preset` (the vertical), `workspace` (its title), `workflows` (at most 20 ids), `range` or `from` and `to`, `filters` (the page's filters in words, at most 400 characters) and `entity` (the subject the page shows). The model reads it as "the user is looking at…" and uses it when a question does not say otherwise.
+- `mode` (optional): `chat` (the default), `outline`, `section` or `rewrite`, for daph's reports:
+  - `outline`: the model reads the data, then proposes a report title and at most 7 sections with `propose_outline`.
+  - `section`: the model writes one section, given in `section` (`heading`, required; `reportTitle`, `ask`, and the report's `others` headings), with `write_section`. It may propose tiles for the section.
+  - `rewrite`: the model rewrites the text in the last message as asked. It gets no tools, so it keeps the numbers as they are.
 - `conversationId` (optional): 1-64 letters, digits, `-` or `_`, the same for one conversation. It goes to OpenCode as `x-opencode-session`, for routing and caching.
-- A wrong request gets 400 with a validation problem. While AI mode is off it gets 409. Otherwise the answer is `text/event-stream`:
+- A wrong request gets 400 with a validation problem. While AI mode is off it gets 409. A user past the daily limit (`Llm:DailyTokensPerUser`) gets 429 until the next UTC day. Otherwise the answer is `text/event-stream`:
 
 | Event | Data | Meaning |
 |---|---|---|
 | `step` | `{"text":"Counting matches, per terminal, errors, last_7d"}` | A data tool started |
 | `tile` | `{"id":"t3f9a1c2b0d","width":6,"spec":{...}}` | A tile spec that fbmcp-c accepted, with its defaults. `width` is columns of the 12-column dashboard grid. Save it in a dashboard as it is |
 | `text` | `{"delta":"Mostly one terminal. "}` | A piece of the answer |
+| `outline` | `{"title":"March occupancy","sections":[{"heading":"Summary","ask":"How did occupancy change?"}]}` | mode `outline`: the proposed outline |
+| `section` | `{"text":"...","tiles":["t3f9a1c2b0d"],"sources":["Counting matches, ..."]}` | mode `section`: the section's text, the ids of the tiles it keeps (tiles of this answer only), and what data was read |
 | `error` | `{"message":"..."}` | The answer failed. The message is safe to show; it holds no prompts or data |
-| `done` | `{"tiles":1}` | The answer is complete |
+| `done` | `{"tiles":1,"usage":{"inputTokens":18230,"outputTokens":1904}}` | The answer is complete, with the model tokens it used |
 
 The stream ends after `done` or `error`. Closing the stream stops the answer.
+
+In `outline` and `section` mode, a model that did not call `propose_outline` or `write_section` is asked once more; if it still did not, the stream ends with an `error` event.
 
 If the model's answer shows the user nothing (no tile, and no text beyond `[Data read: ...]`, `[Tiles shown: ...]`
 and `Follow-up:` lines, which daph hides), fbmcp-assist asks the model once more, with what it already read. It does
@@ -94,8 +134,10 @@ before it writes. The warning log "The answer had no text" gives the calls and h
 
 ## How one answer runs
 
-1. The system prompt goes first (`Chat/Prompt.cs`): fixed rules, then the dates that "today", "this week" and "last
-   month" mean, the tool budget, and the open dashboard. Then the conversation.
+1. The system prompt goes first (`Chat/Prompt.cs`): the fixed rules (or short ones for the `small` profile), the mode's
+   rules, the vertical's description and the installation's notes for it ([verticals-and-profiles.md](verticals-and-profiles.md)), then the dates that "today", "this week" and "last
+   month" mean, where the user is (`scope`), the section to write, the tool budget, and the open dashboard. Then the
+   conversation, cut to the last answers the profile keeps.
 2. The model calls fbmcp-query's tools (each one is a `step` event) and `propose_tile` (a `tile` event, after fbmcp-c checks it).
    A question with several parts gets one tile per part. A tile's `kind` is what it reads; its `chart` (line, area,
    bar, spread, pie, donut, histogram, heatmap, table, number) is how daph draws it, from the user's words ("a line graph").

@@ -78,6 +78,21 @@ internal static class TileSchema
         },
         "seriesBy": { "type": "string", "description": "Only attribute: split the time series by a dimension attribute or @source (top 12 series). Never a personal field." },
         "groupBy": { "type": "array", "items": { "type": "string" }, "maxItems": 2, "description": "Only query: 0-2 dimensions to group by (field names, @source, or @time). Never a personal field." },
+        "thresholds": {
+          "type": "object",
+          "description": "Only attention and workflows, and only when the user asks for other limits: used instead of each workflow's own. A workflows tile takes only eventsRatio and eventsMinExtra.",
+          "properties": {
+            "eventsRatio": { "type": "number", "minimum": 1 },
+            "eventsMinExtra": { "type": "number", "minimum": 0 },
+            "terminalRatio": { "type": "number", "minimum": 1 },
+            "terminalMinExtra": { "type": "number", "minimum": 0 },
+            "failRatio": { "type": "number", "minimum": 1 },
+            "failMin": { "type": "number", "minimum": 0 },
+            "slowRatio": { "type": "number", "minimum": 1 },
+            "slowMin": { "type": "number", "minimum": 0 }
+          },
+          "additionalProperties": false
+        },
         "chart": {
           "type": "string",
           "enum": ["number", "bar", "line", "area", "pie", "donut", "spread", "histogram", "heatmap", "table"],

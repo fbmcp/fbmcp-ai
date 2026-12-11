@@ -29,7 +29,7 @@ flowchart LR
 
   subgraph ai["fbmcp-ai"]
     subgraph svc["Services (HTTP)"]
-      assist["fbmcp-assist :5100<br/>/v1/info, /v1/chat, /v1/settings"]
+      assist["fbmcp-assist :5100<br/>/v1/info, /v1/chat, /v1/settings,<br/>/v1/verticals, /v1/usage"]
       query["fbmcp-query :5090<br/>/mcp (read-only)"]
       admin["fbmcp-admin :5110<br/>/mcp (configure)"]
     end
@@ -51,7 +51,7 @@ flowchart LR
   mcpc -- "MCP over stdio" --> local
 
   assist -- "MCP, per answer" --> query
-  assist -- "POST /api/v1/tiles/check" --> c
+  assist -- "POST /api/v1/tiles/check,<br/>GET /api/v1/assistant/prompts" --> c
   assist -- "chat + tools" --> llm
   query -- "GET /api/v1" --> c
   admin -- "/api/v1" --> c
@@ -97,11 +97,15 @@ flowchart TB
   subgraph assist["fbmcp-assist (src/Fbmcp.Assist)"]
     aprog["Program.cs<br/>fbmcp-a token check (aud fbmcp-assist),<br/>CORS for daph"]
     arate["ChatRateLimit.cs<br/>turns per user per minute"]
-    achat["Chat/ChatEndpoints.cs<br/>GET /v1/info, POST /v1/chat"]
-    aturn["Chat/AssistTurn.cs<br/>SSE: step, text, tile, error, done"]
-    aprompt["Chat/Prompt.cs<br/>fixed system prompt + per-request part"]
-    aset["Llm/SettingsEndpoints.cs<br/>GET/PUT/DELETE /v1/settings,<br/>POST /test, /models"]
-    asettings["Llm/ModelSettings.cs<br/>data/model-settings.json,<br/>allowed model hosts"]
+    achat["Chat/ChatEndpoints.cs<br/>GET /v1/info, /v1/verticals, /v1/usage,<br/>POST /v1/chat (chat, outline, section, rewrite)"]
+    aturn["Chat/AssistTurn.cs<br/>SSE: step, text, tile, outline,<br/>section, error, done"]
+    aprompt["Chat/Prompt.cs<br/>fixed or compact rules, mode rules,<br/>vertical, notes, scope"]
+    avert["Chat/Verticals.cs<br/>shipped description per vertical"]
+    anotes["Chat/PromptStore.cs<br/>installation notes from fbmcp-c,<br/>kept 1 minute"]
+    aledger["Chat/UsageLedger.cs<br/>tokens per day, user and model;<br/>data/usage.json"]
+    areport["Tools/ReportTools.cs<br/>propose_outline, write_section"]
+    aset["Llm/SettingsEndpoints.cs<br/>GET/PUT/DELETE /v1/settings,<br/>POST /test, /check, /models"]
+    asettings["Llm/ModelSettings.cs<br/>data/model-settings.json,<br/>allowed model hosts, model profile"]
     aclient["Llm/ModelClient.cs<br/>Microsoft.Extensions.AI;<br/>OpenAI-compatible or Anthropic SDK"]
     aqt["Tools/QueryTools.cs<br/>MCP client to fbmcp-query, one per answer"]
     atile["Tools/TileTool.cs + TileSchema.cs<br/>propose_tile → tiles/check"]
@@ -112,6 +116,11 @@ flowchart TB
     achat --> aclient
     achat --> aqt
     achat --> atile
+    achat --> areport
+    aprompt --> avert
+    achat --> anotes
+    achat --> aledger
+    anotes --> atok
     aprog --> aset --> asettings
     aclient --> asettings
     aqt --> atok
@@ -146,11 +155,18 @@ flowchart TB
 
 ### fbmcp-assist
 
-- **Keeps no conversations.** daph sends the whole conversation, and the tiles of the open dashboard, with each
-  question. The only file it writes is the model settings an admin chose (`Llm:SettingsFile`).
+- **Keeps no conversations.** daph sends the whole conversation, the tiles of the open dashboard and where the user
+  is (`scope`), with each question. It writes two files: the model settings an admin chose (`Llm:SettingsFile`) and
+  token counts per day and user (`Llm:UsageFile`), never questions or answers.
+- **Fits the model.** A model profile (`small`, `medium`, `large`) sets the rules, tools and history the model gets, so
+  small local models work too. Each vertical has a shipped description, and the installation's notes come from
+  fbmcp-c ([verticals-and-profiles.md](../assist/fbmcp-assist/docs/verticals-and-profiles.md)).
+- **Drafts reports.** In `outline` and `section` mode the model proposes a report outline and writes one section at a
+  time, with tiles fbmcp-c accepted; daph builds and exports the report.
 - **Changes nothing.** The data tools are fbmcp-query's read-only tools, and the tile check stores nothing.
 - **The model never supplies numbers.** `propose_tile` is checked at fbmcp-c (`POST /api/v1/tiles/check`). A good spec
   goes to daph as a `tile` event; daph reads the data itself. A wrong spec goes back to the model with the wrong fields.
+  Attention and workflows tiles may carry `thresholds` when the user names their own limits; fbmcp-c checks them.
 - **AI mode can be off.** No model set up, or an admin switched it off (`DELETE /v1/settings` wipes the address, model
   and key). Then `/v1/info` says `"enabled": false` and `/v1/chat` answers 409.
 

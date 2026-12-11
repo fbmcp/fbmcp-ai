@@ -113,6 +113,15 @@ public class TileContractTests(ITestOutputHelper output)
 public class TileWorkflowSetTests
 {
     [Fact]
+    public void Thresholds_are_the_names_fbmcpc_knows_and_nothing_else()
+    {
+        JsonElement t = TileSchema.Parameters.GetProperty("properties").GetProperty("thresholds");
+        string[] names = [.. t.GetProperty("properties").EnumerateObject().Select(p => p.Name)];
+        Assert.Equal(["eventsRatio", "eventsMinExtra", "terminalRatio", "terminalMinExtra", "failRatio", "failMin", "slowRatio", "slowMin"], names);
+        Assert.False(t.GetProperty("additionalProperties").GetBoolean());
+    }
+
+    [Fact]
     public void Workflows_is_a_list_of_2_to_20_ids()
     {
         JsonElement w = TileSchema.Parameters.GetProperty("properties").GetProperty("workflows");

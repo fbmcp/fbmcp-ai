@@ -7,7 +7,7 @@ fbmcp-assist is the backend of daph's AI mode. A user asks a question in plain w
 
 ```
 daph ──SSE──▶ fbmcp-assist ──MCP──▶ fbmcp-query ──▶ fbmcp-c   (data, read-only, as the user)
-                   │  └──────────────────────────────▶ fbmcp-c   (POST /api/v1/tiles/check)
+                   │  └──────────────────────────────▶ fbmcp-c   (POST /api/v1/tiles/check, notes per vertical)
                    └──▶ model: OpenAI-compatible server or the Claude API
 ```
 
@@ -15,7 +15,9 @@ ASP.NET Core on .NET 10 with [Microsoft.Extensions.AI](https://learn.microsoft.c
 
 ## What it does and does not do
 
-- It keeps no conversations. daph sends the whole conversation with each question. The only thing it stores is the model settings an admin changes in daph.
+- It keeps no conversations. daph sends the whole conversation with each question. It stores only the model settings an admin changes in daph, and token counts per day and user.
+- It fits the model and the data: a model profile for small, medium or large models, and each vertical's description plus the installation's own notes ([docs/verticals-and-profiles.md](docs/verticals-and-profiles.md)).
+- It drafts reports for daph: an outline, then one section at a time.
 - It changes nothing. The data tools are read-only, and the tile check stores nothing.
 - The model never draws numbers. A tile is a spec (what to ask fbmcp-c); daph reads the data with the user's own token. So a tile always shows real, current data.
 - fbmcp-c owns the tile rules ([dashboards](../../../fbmcp-c/docs/features/dashboards.md)). A spec that fbmcp-c refuses goes back to the model with the wrong fields, and the model fixes it.
@@ -39,6 +41,8 @@ ASP.NET Core on .NET 10 with [Microsoft.Extensions.AI](https://learn.microsoft.c
 - Admins can change the provider, address, model, API key and cloud flag in daph (Settings > AI model). The change is saved to `Llm:SettingsFile` (default `data/model-settings.json`, readable by this service only) and wins over the `Llm` settings, also after a restart. Delete the file to go back to the `Llm` settings. The file holds the API key: never commit it (it is in `.gitignore`).
 - **OpenCode.** For `opencode.ai` addresses, each model call carries `x-opencode-session` (daph's conversation id) and a user agent that starts with `fbmcp-assist`, as OpenCode asks. OpenCode Go (`https://opencode.ai/inference/go/openai/v1`) refuses chat calls without the session header. OpenCode says Go is designed for coding agents and watches traffic for abuse. `kimi-k3` answered well in a test; `glm-5.3-flash` wrote its reasoning into the answer.
 - `Llm:MaxToolRounds` (default 6) limits the model calls of one answer.
+- `Llm:Profile` (`small`, `medium`, `large`, or empty for automatic) sets how much the model gets at once. Admins pick it, and can check a model, in daph ([docs/verticals-and-profiles.md](docs/verticals-and-profiles.md)).
+- `Llm:DailyTokensPerUser` (default 0, no limit) caps each user's model tokens per UTC day.
 - `Query:Tools` limits the fbmcp-query tools the model may use. Empty: all. For small models, leave out the row tools (`search_rows`, `get_row`): they return log lines, which cost many tokens.
 
 ## Build, test, run
@@ -64,6 +68,7 @@ dotnet run --project src/Fbmcp.Assist     # http://localhost:5100
 | `Auth:Audience` | The audience of daph's tokens for this service | `fbmcp-assist` |
 | `Llm:*` | See [Models](#models) | `openai`, no model: AI mode off |
 | `Llm:SettingsFile` | Where the model settings changed in daph are kept | `data/model-settings.json` |
+| `Llm:UsageFile` | Where the token counts per day and user are kept | `data/usage.json` |
 | `Cors:Origins` | daph's origins | `http://localhost:4200` |
 
 ## Keycloak
@@ -78,3 +83,4 @@ They are in `fbmcp-docker/keycloak/fbmcp-realm.json`. For a real installation, r
 ## Documentation
 
 - [docs/api.md](docs/api.md): the calls daph makes and the events it gets.
+- [docs/verticals-and-profiles.md](docs/verticals-and-profiles.md): verticals and notes, model profiles, report drafting, usage.
