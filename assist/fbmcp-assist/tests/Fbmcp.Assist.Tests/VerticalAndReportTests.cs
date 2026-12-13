@@ -152,6 +152,28 @@ public class VerticalAndReportTests
     }
 
     [Fact]
+    public async Task A_section_without_a_chart_is_sent_back_once_to_add_one()
+    {
+        using var f = new AssistFactory();
+        f.Model.Script.Enqueue(_ => [ScriptedModel.Call("c1", "write_section", new() { ["text"] = "**Quiet week.**" })]);
+        f.Model.Script.Enqueue(_ => [ScriptedModel.Call("c2", "write_section", new() { ["text"] = "**Quiet week.**" })]);
+        f.Model.Script.Enqueue(_ => [ScriptedModel.Say("Done")]);
+
+        List<(string Event, string Data)> events = await Ask(f, new
+        {
+            messages = One("Write the section."),
+            mode = "section",
+            section = new { heading = "Summary" },
+        });
+
+        string first = f.Model.Seen[1].SelectMany(m => m.Contents).OfType<FunctionResultContent>().Last().Result!.ToString()!;
+        Assert.Contains("no chart", first, StringComparison.Ordinal);
+        // The second call is written as it is: some sections have nothing to chart.
+        JsonNode section = JsonNode.Parse(Assert.Single(events, e => e.Event == "section").Data)!;
+        Assert.Equal("**Quiet week.**", section["text"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task A_rewrite_gets_no_tools_and_streams_the_new_text()
     {
         using var f = new AssistFactory();
@@ -198,7 +220,7 @@ public class VerticalAndReportTests
 
         JsonNode info = (await c.GetFromJsonAsync<JsonNode>("/v1/info"))!;
         Assert.Equal("medium", info["profile"]!.GetValue<string>()); // a local model, chosen automatically
-        Assert.Equal(2, info["sectionsAtOnce"]!.GetValue<int>());
+        Assert.Null(info["sectionsAtOnce"]); // sections are always written one at a time
     }
 
     [Fact]
@@ -218,7 +240,6 @@ public class VerticalAndReportTests
         }
         JsonNode info = (await admin.GetFromJsonAsync<JsonNode>("/v1/info"))!;
         Assert.Equal("small", info["profile"]!.GetValue<string>());
-        Assert.Equal(1, info["sectionsAtOnce"]!.GetValue<int>());
     }
 }
 

@@ -47,12 +47,10 @@ internal sealed record VerticalDto(string Preset, string Title, string Module, I
 /// host they go to (for example <c>opencode.ai</c>). While AI mode is off, only <c>Enabled</c> means something.
 /// </summary>
 /// <remarks>
-/// <c>Profile</c> is the model profile in use (small, medium, large); <c>SectionsAtOnce</c> how many report sections daph
-/// may draft at the same time; <c>DailyTokens</c> each user's daily limit (0: none).
+/// <c>Profile</c> is the model profile in use (small, medium, large); <c>DailyTokens</c> each user's daily limit (0: none).
 /// </remarks>
 internal sealed record InfoDto(
-    bool Enabled, string Provider, string Model, bool Cloud, int MaxToolRounds, string Host, string Profile = "medium", int SectionsAtOnce = 1,
-    long DailyTokens = 0);
+    bool Enabled, string Provider, string Model, bool Cloud, int MaxToolRounds, string Host, string Profile = "medium", long DailyTokens = 0);
 
 /// <summary>The API daph calls (docs/api.md).</summary>
 internal static partial class ChatEndpoints
@@ -68,7 +66,7 @@ internal static partial class ChatEndpoints
             ModelProfile profile = o.ResolvedProfile;
             return settings.Enabled
                 ? TypedResults.Ok(new InfoDto(true, o.IsAnthropic ? "anthropic" : "openai", o.ResolvedModel, o.IsCloud, o.MaxToolRounds, o.Host,
-                    profile.Name, profile.SectionsAtOnce, o.DailyTokensPerUser))
+                    profile.Name, o.DailyTokensPerUser))
                 : TypedResults.Ok(new InfoDto(false, "", "", false, o.MaxToolRounds, ""));
         }).RequireAuthorization().RequireCors(Cors.Portal);
 

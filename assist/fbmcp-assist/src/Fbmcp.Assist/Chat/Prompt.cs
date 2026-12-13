@@ -284,8 +284,8 @@ internal static class Prompt
 
         # This request: one section of a report
         You write one section of a report; its heading and question are below. Read the numbers the section needs.
-        Show 0-2 tiles with propose_tile when a chart helps; each result gives the tile's id. Then call write_section
-        once, with the text and the ids of the tiles to place in it. The text: 2-5 short sentences, the finding first
+        Show 1-2 tiles with propose_tile that chart the numbers the text talks about; each result gives the tile's id.
+        Then call write_section once, with the text and the ids of the tiles to place in it. The text: 2-5 short sentences, the finding first
         in bold, numbers only from tool results, no follow-up lines, no headings or lists. After write_section, reply
         with the single word Done.
         """;

@@ -126,8 +126,7 @@ internal sealed class LlmOptions
 /// <param name="HistoryAnswers">How many earlier answers (with their questions) the model sees.</param>
 /// <param name="Tools">The data tools it may use; null: all of them.</param>
 /// <param name="ParallelTools">True: it may call several tools in one round.</param>
-/// <param name="SectionsAtOnce">How many report sections daph drafts at the same time.</param>
-internal sealed record ModelProfile(string Name, bool CompactPrompt, int HistoryAnswers, IReadOnlyList<string>? Tools, bool ParallelTools, int SectionsAtOnce);
+internal sealed record ModelProfile(string Name, bool CompactPrompt, int HistoryAnswers, IReadOnlyList<string>? Tools, bool ParallelTools);
 
 internal static class ModelProfiles
 {
@@ -141,9 +140,9 @@ internal static class ModelProfiles
         "measure_stats", "compare_subjects", "query_analytics", "rule_totals", "build_report",
     ];
 
-    public static readonly ModelProfile Small = new("small", CompactPrompt: true, HistoryAnswers: 2, SmallTools, ParallelTools: false, SectionsAtOnce: 1);
-    public static readonly ModelProfile Medium = new("medium", CompactPrompt: false, HistoryAnswers: 6, Tools: null, ParallelTools: true, SectionsAtOnce: 2);
-    public static readonly ModelProfile Large = new("large", CompactPrompt: false, HistoryAnswers: 20, Tools: null, ParallelTools: true, SectionsAtOnce: 3);
+    public static readonly ModelProfile Small = new("small", CompactPrompt: true, HistoryAnswers: 2, SmallTools, ParallelTools: false);
+    public static readonly ModelProfile Medium = new("medium", CompactPrompt: false, HistoryAnswers: 6, Tools: null, ParallelTools: true);
+    public static readonly ModelProfile Large = new("large", CompactPrompt: false, HistoryAnswers: 20, Tools: null, ParallelTools: true);
 
     public static bool IsKnown(string? name) => name is "" or "small" or "medium" or "large";
 

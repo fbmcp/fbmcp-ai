@@ -33,7 +33,6 @@ cloud model does better with everything. The profile sets what the model gets (`
 | Earlier answers kept | 2 | 6 | 20 |
 | Tools | 10 summary tools: `list_workflows`, `workflow_overview`, `count_matches`, `top_categories`, `category_trend`, `measure_stats`, `compare_subjects`, `query_analytics`, `rule_totals`, `build_report` | all | all |
 | Tool calls in one step | one | several | several |
-| Report sections at once | 1 | 2 | 3 |
 
 - The admin picks it in daph's Settings > AI model (`profile` in `PUT /v1/settings`), or in `Llm:Profile`.
 - Automatic (`""`) is `large` for a cloud model and `medium` for a local one.
@@ -45,9 +44,10 @@ daph's report editor drafts a report in two steps. Each is one `/v1/chat` call w
 
 1. **Outline.** The model reads the data, then calls `propose_outline` with a title and at most 7 sections, each a
    heading and the question it answers. The user changes the outline in daph.
-2. **Sections.** daph asks for each section with mode `section`, as many at a time as `sectionsAtOnce`. The model
-   reads the data, may propose tiles, and calls `write_section` with its text and the tiles to keep. Only tiles of the
-   same answer can be kept, so a section's charts are ones fbmcp-c accepted.
+2. **Sections.** daph asks for the sections one at a time, in report order, with mode `section`. The model reads the
+   data, shows 1-2 tiles, and calls `write_section` with its text and the tiles to keep. When it calls `write_section`
+   before showing any tile, the tool sends it back once to add a chart. Only tiles of the same answer can be kept, so
+   a section's charts are ones fbmcp-c accepted.
 
 `rewrite` mode rewrites one paragraph (clearer, shorter, longer, or in another language) with no tools.
 

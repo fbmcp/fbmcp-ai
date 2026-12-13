@@ -89,12 +89,15 @@ internal sealed class ProposeOutlineFunction(AssistTurn turn) : AIFunction
 
 /// <summary>
 /// The model's <c>write_section</c> tool (mode "section"): the section's text and the tiles to place in it. daph turns
-/// it into report blocks, with the data reads of this answer as the text's sources.
+/// it into report blocks, with the data reads of this answer as the text's sources. A section carries its data: the
+/// first call without any tile shown is sent back once, asking for a chart; a second call is written as it is.
 /// </summary>
 internal sealed class WriteSectionFunction(AssistTurn turn) : AIFunction
 {
     public const string ToolName = "write_section";
     public const int MaxText = 4000;
+
+    private bool askedForChart;
 
     private static readonly JsonElement Schema = JsonDocument.Parse("""
         {
@@ -122,6 +125,11 @@ internal sealed class WriteSectionFunction(AssistTurn turn) : AIFunction
         if (text.Length == 0)
         {
             return $"Not written. Give the text and call {ToolName} again.";
+        }
+        if (turn.Tiles == 0 && !askedForChart)
+        {
+            askedForChart = true;
+            return $"Not written yet: the section has no chart. Show 1-2 tiles with propose_tile that chart the numbers in the text, then call {ToolName} again with their ids.";
         }
         if (text.Length > MaxText) text = text[..MaxText];
         var tiles = new List<string>();

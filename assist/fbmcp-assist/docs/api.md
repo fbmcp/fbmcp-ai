@@ -7,10 +7,10 @@ Every call needs a daph access token (audience `fbmcp-assist`). `GET /health` ne
 What daph shows about the model.
 
 ```json
-{"enabled":true,"provider":"openai","model":"qwen3-8b","cloud":false,"maxToolRounds":6,"host":"localhost","profile":"small","sectionsAtOnce":1,"dailyTokens":0}
+{"enabled":true,"provider":"openai","model":"qwen3-8b","cloud":false,"maxToolRounds":6,"host":"localhost","profile":"small","dailyTokens":0}
 ```
 
-`profile` is the model profile in use ([verticals-and-profiles.md](verticals-and-profiles.md)) and `sectionsAtOnce` how many report sections daph may ask for at the same time. `dailyTokens` is each user's daily token limit, 0 for none.
+`profile` is the model profile in use ([verticals-and-profiles.md](verticals-and-profiles.md)). `dailyTokens` is each user's daily token limit, 0 for none.
 
 `enabled` is false while AI mode is off (no model set up, or an admin switched it off); then the other fields are empty and daph shows no chat. `cloud` is true when questions and the data that tools read leave this installation. `host` is where they go, for example `opencode.ai`.
 
@@ -95,7 +95,7 @@ Only counts are kept, in `Llm:UsageFile` (default `data/usage.json`), for 90 day
 - `scope` (optional): where the user is in daph. `preset` (the vertical), `workspace` (its title), `workflows` (at most 20 ids), `range` or `from` and `to`, `filters` (the page's filters in words, at most 400 characters) and `entity` (the subject the page shows). The model reads it as "the user is looking at…" and uses it when a question does not say otherwise.
 - `mode` (optional): `chat` (the default), `outline`, `section` or `rewrite`, for daph's reports:
   - `outline`: the model reads the data, then proposes a report title and at most 7 sections with `propose_outline`.
-  - `section`: the model writes one section, given in `section` (`heading`, required; `reportTitle`, `ask`, and the report's `others` headings), with `write_section`. It may propose tiles for the section.
+  - `section`: the model writes one section, given in `section` (`heading`, required; `reportTitle`, `ask`, and the report's `others` headings), with `write_section`. It shows 1-2 tiles for the section; a `write_section` call before any tile was shown is sent back once to add a chart. daph asks for the sections one at a time.
   - `rewrite`: the model rewrites the text in the last message as asked. It gets no tools, so it keeps the numbers as they are.
 - `conversationId` (optional): 1-64 letters, digits, `-` or `_`, the same for one conversation. It goes to OpenCode as `x-opencode-session`, for routing and caching.
 - A wrong request gets 400 with a validation problem. While AI mode is off it gets 409. A user past the daily limit (`Llm:DailyTokensPerUser`) gets 429 until the next UTC day. Otherwise the answer is `text/event-stream`:
