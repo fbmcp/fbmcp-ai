@@ -1,0 +1,21 @@
+{
+ "workflow": "wf-rep",
+ "by": "day",
+ "instances": 40,
+ "groups": 1,
+ "shown": 1,
+ "rows": [
+  {
+   "rule": "pay",
+   "day": "2026-11-25",
+   "terminal": null,
+   "outcome": null,
+   "instances": 40,
+   "runs": 1,
+   "durations": {
+    "timed": 0,
+    "p95Ms": null
+   }
+  }
+ ]
+}

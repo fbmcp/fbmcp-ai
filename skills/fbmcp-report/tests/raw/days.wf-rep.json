@@ -1,0 +1,30 @@
+{
+ "workflow": "wf-rep",
+ "by": "day",
+ "totalMatched": 926,
+ "groups": 3,
+ "shown": 3,
+ "rows": [
+  {
+   "workflow": null,
+   "terminal": null,
+   "day": "2026-11-23",
+   "matched": 11,
+   "runs": 1
+  },
+  {
+   "workflow": null,
+   "terminal": null,
+   "day": "2026-11-24",
+   "matched": 10,
+   "runs": 1
+  },
+  {
+   "workflow": null,
+   "terminal": null,
+   "day": "2026-11-25",
+   "matched": 905,
+   "runs": 1
+  }
+ ]
+}

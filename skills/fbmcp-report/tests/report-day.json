@@ -1,0 +1,711 @@
+{
+ "range": {
+  "workflows": [
+   "wf-rep"
+  ],
+  "from": "2026-11-23",
+  "to": "2026-11-29",
+  "days": 7,
+  "granularity": "day",
+  "compareFrom": "2026-11-16",
+  "compareTo": "2026-11-22",
+  "compareDays": 7
+ },
+ "coverage": {
+  "daysWithData": 3,
+  "firstDay": "2026-11-23",
+  "lastDay": "2026-11-25",
+  "missingDayCount": 4,
+  "missingDays": [
+   {
+    "from": "2026-11-26",
+    "to": "2026-11-29"
+   }
+  ],
+  "terminalsChecked": 3,
+  "terminalsWithoutSummariesCount": 0,
+  "terminalsWithoutSummaries": [],
+  "undatedMatched": 0
+ },
+ "summary": {
+  "current": {
+   "matched": 926,
+   "daysWithData": 3,
+   "perDay": 308.67,
+   "terminalsChecked": 3,
+   "terminalsWithMatches": 3,
+   "runs": 1
+  },
+  "previous": {
+   "matched": 32,
+   "daysWithData": 3,
+   "perDay": 10.67,
+   "terminalsChecked": 2,
+   "terminalsWithMatches": 2,
+   "runs": 1
+  },
+  "changePct": 2793.75,
+  "rules": {
+   "instances": 40,
+   "failures": 30,
+   "failureShare": 0.75,
+   "timed": 0
+  },
+  "previousRules": {
+   "instances": 40,
+   "failures": 2,
+   "failureShare": 0.05,
+   "timed": 0
+  },
+  "workflows": [
+   {
+    "workflow": "wf-rep",
+    "current": {
+     "matched": 926,
+     "daysWithData": 3,
+     "perDay": 308.67,
+     "terminalsChecked": 3,
+     "terminalsWithMatches": 3,
+     "runs": 1
+    },
+    "previous": {
+     "matched": 32,
+     "daysWithData": 3,
+     "perDay": 10.67,
+     "terminalsChecked": 2,
+     "terminalsWithMatches": 2,
+     "runs": 1
+    },
+    "changePct": 2793.75,
+    "rules": [
+     {
+      "workflow": "wf-rep",
+      "rule": "pay",
+      "current": {
+       "instances": 40,
+       "failures": 30,
+       "failureShare": 0.75,
+       "timed": 0
+      },
+      "previous": {
+       "instances": 40,
+       "failures": 2,
+       "failureShare": 0.05,
+       "timed": 0
+      }
+     }
+    ]
+   }
+  ],
+  "issues": 5
+ },
+ "periods": [
+  {
+   "start": "2026-11-23",
+   "end": "2026-11-23",
+   "label": "2026-11-23",
+   "counts": {
+    "matched": 11,
+    "daysWithData": 1,
+    "perDay": 11,
+    "terminalsChecked": 2,
+    "terminalsWithMatches": 2,
+    "runs": 1
+   },
+   "rules": {
+    "instances": 0,
+    "failures": 0,
+    "timed": 0
+   },
+   "worst": false,
+   "best": false
+  },
+  {
+   "start": "2026-11-24",
+   "end": "2026-11-24",
+   "label": "2026-11-24",
+   "counts": {
+    "matched": 10,
+    "daysWithData": 1,
+    "perDay": 10,
+    "terminalsChecked": 1,
+    "terminalsWithMatches": 1,
+    "runs": 1
+   },
+   "rules": {
+    "instances": 0,
+    "failures": 0,
+    "timed": 0
+   },
+   "worst": false,
+   "best": true
+  },
+  {
+   "start": "2026-11-25",
+   "end": "2026-11-25",
+   "label": "2026-11-25",
+   "counts": {
+    "matched": 905,
+    "daysWithData": 1,
+    "perDay": 905,
+    "terminalsChecked": 2,
+    "terminalsWithMatches": 2,
+    "runs": 1
+   },
+   "rules": {
+    "instances": 40,
+    "failures": 30,
+    "failureShare": 0.75,
+    "timed": 0
+   },
+   "worst": true,
+   "best": false
+  },
+  {
+   "start": "2026-11-26",
+   "end": "2026-11-26",
+   "label": "2026-11-26",
+   "counts": {
+    "matched": 0,
+    "daysWithData": 0,
+    "terminalsChecked": 0,
+    "terminalsWithMatches": 0,
+    "runs": 0
+   },
+   "rules": {
+    "instances": 0,
+    "failures": 0,
+    "timed": 0
+   },
+   "worst": false,
+   "best": false
+  },
+  {
+   "start": "2026-11-27",
+   "end": "2026-11-27",
+   "label": "2026-11-27",
+   "counts": {
+    "matched": 0,
+    "daysWithData": 0,
+    "terminalsChecked": 0,
+    "terminalsWithMatches": 0,
+    "runs": 0
+   },
+   "rules": {
+    "instances": 0,
+    "failures": 0,
+    "timed": 0
+   },
+   "worst": false,
+   "best": false
+  },
+  {
+   "start": "2026-11-28",
+   "end": "2026-11-28",
+   "label": "2026-11-28",
+   "counts": {
+    "matched": 0,
+    "daysWithData": 0,
+    "terminalsChecked": 0,
+    "terminalsWithMatches": 0,
+    "runs": 0
+   },
+   "rules": {
+    "instances": 0,
+    "failures": 0,
+    "timed": 0
+   },
+   "worst": false,
+   "best": false
+  },
+  {
+   "start": "2026-11-29",
+   "end": "2026-11-29",
+   "label": "2026-11-29",
+   "counts": {
+    "matched": 0,
+    "daysWithData": 0,
+    "terminalsChecked": 0,
+    "terminalsWithMatches": 0,
+    "runs": 0
+   },
+   "rules": {
+    "instances": 0,
+    "failures": 0,
+    "timed": 0
+   },
+   "worst": false,
+   "best": false
+  }
+ ],
+ "drillDown": {
+  "period": {
+   "start": "2026-11-25",
+   "end": "2026-11-25",
+   "label": "2026-11-25",
+   "counts": {
+    "matched": 905,
+    "daysWithData": 1,
+    "perDay": 905,
+    "terminalsChecked": 2,
+    "terminalsWithMatches": 2,
+    "runs": 1
+   },
+   "rules": {
+    "instances": 40,
+    "failures": 30,
+    "failureShare": 0.75,
+    "timed": 0
+   },
+   "worst": true,
+   "best": false
+  },
+  "reason": "Highest matches per day with data: 905 in 2026-11-25, against 308.67 over the whole range.",
+  "parts": [],
+  "worstDay": "2026-11-25",
+  "topTerminals": [
+   {
+    "terminal": "T1",
+    "matched": 900,
+    "perDay": 900,
+    "activeDays": 1,
+    "runs": 1,
+    "previousPerDay": 10,
+    "changePct": 8900,
+    "ruleInstances": 40,
+    "ruleFailures": 30,
+    "failureShare": 0.75
+   },
+   {
+    "terminal": "T3",
+    "matched": 5,
+    "perDay": 5,
+    "activeDays": 1,
+    "runs": 1,
+    "ruleInstances": 0,
+    "ruleFailures": 0
+   }
+  ],
+  "topCategories": [
+   {
+    "name": "symptom",
+    "value": "jam",
+    "matched": 900,
+    "previousMatched": 5,
+    "changePct": 53900
+   }
+  ],
+  "finerNeedsRows": true
+ },
+ "issues": [
+  {
+   "kind": "workflow_events",
+   "workflow": "wf-rep",
+   "subject": "wf-rep",
+   "current": 308.67,
+   "previous": 10.67,
+   "ratio": 28.94,
+   "detail": "wf-rep: 308.67 matches per day with data, against 10.67 in the comparison range."
+  },
+  {
+   "kind": "terminal_spike",
+   "workflow": "wf-rep",
+   "subject": "T1",
+   "current": 306.67,
+   "previous": 10,
+   "ratio": 30.67,
+   "detail": "Terminal T1 in wf-rep: 306.67 matches per day, against 10 in the comparison range."
+  },
+  {
+   "kind": "rule_failures",
+   "workflow": "wf-rep",
+   "subject": "pay",
+   "current": 0.75,
+   "previous": 0.05,
+   "ratio": 15,
+   "detail": "Rule pay in wf-rep: 30 of 40 failed or timed out (75%), against 5% in the comparison range."
+  },
+  {
+   "kind": "category_growth",
+   "subject": "symptom: jam",
+   "current": 300,
+   "previous": 1.67,
+   "ratio": 180,
+   "detail": "symptom jam: 300 matches per day, against 1.67 in the comparison range."
+  },
+  {
+   "kind": "missing_days",
+   "workflow": "wf-rep",
+   "subject": "wf-rep",
+   "current": 4,
+   "previous": 0,
+   "detail": "wf-rep has no data on 4 of the 7 days."
+  }
+ ],
+ "topCategories": [
+  {
+   "name": "symptom",
+   "value": "jam",
+   "matched": 900,
+   "previousMatched": 5,
+   "changePct": 17900
+  },
+  {
+   "name": "symptom",
+   "value": "card",
+   "matched": 20,
+   "previousMatched": 0
+  }
+ ],
+ "terminals": {
+  "ranked": 3,
+  "minRunsForBest": 1,
+  "worst": [
+   {
+    "terminal": "T1",
+    "matched": 920,
+    "perDay": 306.67,
+    "activeDays": 3,
+    "runs": 1,
+    "previousPerDay": 10,
+    "changePct": 2966.67,
+    "ruleInstances": 40,
+    "ruleFailures": 30,
+    "failureShare": 0.75
+   },
+   {
+    "terminal": "T3",
+    "matched": 5,
+    "perDay": 1.67,
+    "activeDays": 1,
+    "runs": 1,
+    "ruleInstances": 0,
+    "ruleFailures": 0
+   }
+  ],
+  "best": [
+   {
+    "terminal": "T2",
+    "matched": 1,
+    "perDay": 0.33,
+    "activeDays": 1,
+    "runs": 1,
+    "previousPerDay": 0.67,
+    "changePct": -50,
+    "ruleInstances": 0,
+    "ruleFailures": 0
+   }
+  ]
+ },
+ "charts": [
+  {
+   "id": "matches-over-time",
+   "kind": "line",
+   "title": "Matches per day",
+   "unit": "matches",
+   "x": [
+    "2026-11-23",
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-27",
+    "2026-11-28",
+    "2026-11-29"
+   ],
+   "series": [
+    {
+     "name": "wf-rep",
+     "values": [
+      11,
+      10,
+      905,
+      null,
+      null,
+      null,
+      null
+     ],
+     "facts": {
+      "points": 3,
+      "total": 926,
+      "mean": 308.67,
+      "peak": {
+       "x": "2026-11-25",
+       "value": 905
+      },
+      "low": {
+       "x": "2026-11-24",
+       "value": 10
+      },
+      "outliers": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "matches-per-period",
+   "kind": "bar",
+   "title": "Matches per day",
+   "unit": "matches",
+   "x": [
+    "2026-11-23",
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-27",
+    "2026-11-28",
+    "2026-11-29"
+   ],
+   "series": [
+    {
+     "name": "matches",
+     "values": [
+      11,
+      10,
+      905,
+      null,
+      null,
+      null,
+      null
+     ],
+     "facts": {
+      "points": 3,
+      "total": 926,
+      "mean": 308.67,
+      "peak": {
+       "x": "2026-11-25",
+       "value": 905
+      },
+      "low": {
+       "x": "2026-11-24",
+       "value": 10
+      },
+      "outliers": []
+     }
+    },
+    {
+     "name": "matches per day with data",
+     "values": [
+      11,
+      10,
+      905,
+      null,
+      null,
+      null,
+      null
+     ],
+     "facts": {
+      "points": 3,
+      "total": 926,
+      "mean": 308.67,
+      "peak": {
+       "x": "2026-11-25",
+       "value": 905
+      },
+      "low": {
+       "x": "2026-11-24",
+       "value": 10
+      },
+      "outliers": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "categories-over-time",
+   "kind": "stacked",
+   "title": "Top symptom values per day",
+   "unit": "matches",
+   "x": [
+    "2026-11-23",
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-27",
+    "2026-11-28",
+    "2026-11-29"
+   ],
+   "series": [
+    {
+     "name": "symptom: jam",
+     "values": [
+      0,
+      0,
+      900,
+      null,
+      null,
+      null,
+      null
+     ],
+     "facts": {
+      "points": 3,
+      "total": 900,
+      "mean": 300,
+      "peak": {
+       "x": "2026-11-25",
+       "value": 900
+      },
+      "low": {
+       "x": "2026-11-23",
+       "value": 0
+      },
+      "outliers": []
+     }
+    },
+    {
+     "name": "symptom: card",
+     "values": [
+      20,
+      0,
+      0,
+      null,
+      null,
+      null,
+      null
+     ],
+     "facts": {
+      "points": 3,
+      "total": 20,
+      "mean": 6.67,
+      "peak": {
+       "x": "2026-11-23",
+       "value": 20
+      },
+      "low": {
+       "x": "2026-11-24",
+       "value": 0
+      },
+      "outliers": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "terminals-worst",
+   "kind": "ranking",
+   "title": "Worst terminals, matches per day with data",
+   "unit": "matches per day",
+   "x": [
+    "T1",
+    "T3"
+   ],
+   "series": [
+    {
+     "name": "range",
+     "values": [
+      306.67,
+      1.67
+     ],
+     "facts": {
+      "points": 2,
+      "total": 308.34,
+      "mean": 154.17,
+      "peak": {
+       "x": "T1",
+       "value": 306.67
+      },
+      "low": {
+       "x": "T3",
+       "value": 1.67
+      },
+      "outliers": []
+     }
+    },
+    {
+     "name": "comparison range",
+     "values": [
+      10,
+      null
+     ],
+     "facts": {
+      "points": 1,
+      "total": 10,
+      "mean": 10,
+      "peak": {
+       "x": "T1",
+       "value": 10
+      },
+      "low": {
+       "x": "T1",
+       "value": 10
+      },
+      "outliers": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "rule-outcomes:wf-rep:pay",
+   "kind": "stacked",
+   "title": "pay outcomes per day",
+   "unit": "instances",
+   "workflow": "wf-rep",
+   "x": [
+    "2026-11-23",
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-27",
+    "2026-11-28",
+    "2026-11-29"
+   ],
+   "series": [
+    {
+     "name": "completed",
+     "values": [
+      null,
+      null,
+      10,
+      null,
+      null,
+      null,
+      null
+     ],
+     "facts": {
+      "points": 1,
+      "total": 10,
+      "mean": 10,
+      "peak": {
+       "x": "2026-11-25",
+       "value": 10
+      },
+      "low": {
+       "x": "2026-11-25",
+       "value": 10
+      },
+      "outliers": []
+     }
+    },
+    {
+     "name": "failed",
+     "values": [
+      null,
+      null,
+      30,
+      null,
+      null,
+      null,
+      null
+     ],
+     "facts": {
+      "points": 1,
+      "total": 30,
+      "mean": 30,
+      "peak": {
+       "x": "2026-11-25",
+       "value": 30
+      },
+      "low": {
+       "x": "2026-11-25",
+       "value": 30
+      },
+      "outliers": []
+     }
+    }
+   ]
+  }
+ ],
+ "notes": [
+  "A terminal checked with nothing found can have no summary for that day. Terminal PerDay therefore divides by the days with data of the whole range, not by the terminal's own days.",
+  "terminalsWithoutSummaries had summaries in the comparison range but none in the range: they were either not checked, or checked and clean."
+ ]
+}

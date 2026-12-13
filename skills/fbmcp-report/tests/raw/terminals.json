@@ -1,0 +1,30 @@
+{
+ "workflow": "wf-rep",
+ "by": "terminal",
+ "totalMatched": 926,
+ "groups": 3,
+ "shown": 3,
+ "rows": [
+  {
+   "workflow": null,
+   "terminal": "T1",
+   "day": null,
+   "matched": 920,
+   "runs": 1
+  },
+  {
+   "workflow": null,
+   "terminal": "T3",
+   "day": null,
+   "matched": 5,
+   "runs": 1
+  },
+  {
+   "workflow": null,
+   "terminal": "T2",
+   "day": null,
+   "matched": 1,
+   "runs": 1
+  }
+ ]
+}

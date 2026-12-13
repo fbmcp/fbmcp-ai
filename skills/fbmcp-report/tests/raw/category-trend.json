@@ -1,0 +1,24 @@
+{
+ "workflow": "wf-rep",
+ "category": "symptom",
+ "days": [
+  "2026-11-23",
+  "2026-11-25"
+ ],
+ "series": [
+  {
+   "value": "jam",
+   "total": 900,
+   "perDay": {
+    "2026-11-25": 900
+   }
+  },
+  {
+   "value": "card",
+   "total": 20,
+   "perDay": {
+    "2026-11-23": 20
+   }
+  }
+ ]
+}

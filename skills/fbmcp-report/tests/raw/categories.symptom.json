@@ -1,0 +1,16 @@
+{
+ "workflow": "wf-rep",
+ "category": "symptom",
+ "values": [
+  {
+   "value": "jam",
+   "matched": 900,
+   "runs": 1
+  },
+  {
+   "value": "card",
+   "matched": 20,
+   "runs": 1
+  }
+ ]
+}
