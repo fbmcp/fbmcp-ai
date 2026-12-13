@@ -88,6 +88,37 @@ public class VerticalAndReportTests
     }
 
     [Fact]
+    public async Task A_domain_s_dashboard_reads_through_the_domain_s_endpoint_and_a_mixed_one_through_all()
+    {
+        using var f = new AssistFactory();
+        f.Model.Script.Enqueue(_ => [ScriptedModel.Say("**Up.**")]);
+        f.Model.Script.Enqueue(_ => [ScriptedModel.Say("**Fine.**")]);
+
+        await Ask(f, new { messages = One("How was occupancy?"), scope = new { preset = "hotels", workspace = "Seaside", workflows = Bookings } });
+        await Ask(f, new { messages = One("Anything odd?"), scope = new { preset = "general" } });
+
+        Assert.Equal(["hotels", "general"], f.Query.Domains);
+        var o = new QueryOptions { McpUrl = new Uri("http://q:5090/mcp") };
+        Assert.Equal("http://q:5090/mcp/hotels", o.EndpointFor("hotels").AbsoluteUri);
+        Assert.Equal("http://q:5090/mcp", o.EndpointFor("general").AbsoluteUri);
+        Assert.Equal("http://q:5090/mcp", o.EndpointFor(null).AbsoluteUri);
+        o.ScopeByDomain = false;
+        Assert.Equal("http://q:5090/mcp", o.EndpointFor("hotels").AbsoluteUri);
+    }
+
+    [Fact]
+    public void Every_domain_pack_is_compiled_in_with_its_module_and_starters()
+    {
+        Assert.Equal(["monitoring", "schools", "hotels", "financial", "real-estate"], Verticals.Load(typeof(Verticals).Assembly).Select(v => v.Preset));
+        Assert.All(Verticals.All, v =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(v.Module));
+            Assert.Equal(3, v.Starters.Count);
+        });
+        Assert.StartsWith("The user runs hotels", Verticals.Find("hotels")!.Module, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_small_profile_calls_one_tool_at_a_time_and_sees_two_earlier_answers()
     {
         using var f = new AssistFactory { Profile = "small" };

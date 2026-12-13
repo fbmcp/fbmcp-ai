@@ -101,8 +101,12 @@ internal sealed class FakeQueryTools : IQueryTools
 {
     public int Calls { get; private set; }
 
-    public Task<ToolSet> OpenAsync(AssistTurn turn, CancellationToken ct)
+    /// <summary>The domain each answer asked for.</summary>
+    public List<string?> Domains { get; } = [];
+
+    public Task<ToolSet> OpenAsync(AssistTurn turn, string? domain, CancellationToken ct)
     {
+        Domains.Add(domain);
         AIFunction count = AIFunctionFactory.Create(
             (string workflow, string by, string range) => { Calls++; return $"{{\"range\":\"{range}\",\"rows\":[{{\"terminal\":\"T1\",\"matched\":164}}]}}"; },
             "count_matches", "Counts matches.");

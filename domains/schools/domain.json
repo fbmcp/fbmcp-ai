@@ -1,0 +1,11 @@
+{
+  "id": "schools",
+  "title": "Schools",
+  "order": 2,
+  "description": "School datasets: students, grades, attendance, incidents and wellbeing, linked by student id.",
+  "starters": [
+    "What is the average grade per school?",
+    "Which classes have the most absences?",
+    "What do the top 20 students have in common?"
+  ]
+}

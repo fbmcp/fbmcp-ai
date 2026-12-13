@@ -1,0 +1,11 @@
+{
+  "id": "financial",
+  "title": "Financial",
+  "order": 4,
+  "description": "Financial records: prices, trades, volumes and ledger entries.",
+  "starters": [
+    "Which symbols moved the most this month?",
+    "Show the daily volume for the last 30 days",
+    "Were there any unusual trading days?"
+  ]
+}

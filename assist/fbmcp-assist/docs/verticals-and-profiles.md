@@ -3,11 +3,22 @@
 ## Verticals
 
 A vertical is the kind of data a daph workspace shows: `monitoring`, `schools`, `hotels`, `financial` and
-`real-estate`, plus `general` for everything else (`Chat/Verticals.cs`). Each has:
+`real-estate`, plus `general` for everything else (`Chat/Verticals.cs`). The first five are fbmcp-ai's domains: each
+one's texts live in its domain pack, `fbmcp-ai/domains/<id>/`, and are compiled into fbmcp-assist as resources. `general`
+is fbmcp-assist's own. Each vertical has:
 
 - **A description** the model reads: what the data means and which numbers matter (occupancy is booked nights over
-  available rooms; a grade below 10 is a fail; and so on). It ships with fbmcp-assist.
-- **Three starter questions**, which daph shows in an empty chat.
+  available rooms; a grade below 10 is a fail; and so on). For a domain it is `assistant/prompt.md`.
+- **Three starter questions**, which daph shows in an empty chat (`starters` in `domain.json`).
+
+To change a domain's words, edit its pack and rebuild fbmcp-assist; a test checks that every pack is compiled in.
+
+## The domain's data only
+
+A question asked in a domain's workspace reads its data through fbmcp-query's endpoint for that domain,
+`{Query:McpUrl}/{domain}` (fbmcp-query `docs/domains.md`): `list_workflows` shows only the domain's workflows, and a
+workflow of another domain is "not found". A `general` dashboard, or a question with no workspace, uses `Query:McpUrl`
+itself. `Query:ScopeByDomain=false` turns this off.
 
 daph sends the vertical with each question (`scope.preset`). The prompt then has, in this order:
 
@@ -68,3 +79,4 @@ UTC day. 0 (the default) means no limit.
 | `Llm:DailyTokensPerUser` | `0` | Model tokens per user per UTC day; 0 for no limit |
 | `Llm:UsageFile` | `data/usage.json` | Where the usage counts are kept |
 | `FbmcpC:BaseUrl` | | fbmcp-c, for the notes per vertical (and the tile check) |
+| `Query:ScopeByDomain` | `true` | Read a domain's dashboard through fbmcp-query's `/mcp/{domain}` |

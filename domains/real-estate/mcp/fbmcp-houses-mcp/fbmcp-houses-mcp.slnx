@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Fbmcp.Houses/Fbmcp.Houses.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Fbmcp.Houses.Tests/Fbmcp.Houses.Tests.csproj" />
+  </Folder>
+</Solution>

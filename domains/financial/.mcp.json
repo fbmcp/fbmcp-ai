@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "fbmcp-financial": {
+      "type": "http",
+      "url": "${FBMCP_QUERY_URL:-http://localhost:5090}/mcp/financial",
+      "oauth": {
+        "clientId": "fbmcp-mcp-client",
+        "callbackPort": 33418
+      }
+    }
+  }
+}

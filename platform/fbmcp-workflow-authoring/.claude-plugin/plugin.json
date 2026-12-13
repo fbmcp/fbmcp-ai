@@ -1,0 +1,13 @@
+{
+  "name": "fbmcp-workflow-authoring",
+  "version": "4.0.0",
+  "description": "Write and check fbmcp-w workflows for any domain on local archives: extract (fbme), parse (fbmp), report (fbmdr) and whole-workflow previews (fbmcp-w). Local stdio servers; they need their published binaries and licenses.",
+  "author": {
+    "name": "Ioannis Brant-Ioannidis"
+  },
+  "license": "MIT",
+  "keywords": [
+    "fbmcp",
+    "workflows"
+  ]
+}

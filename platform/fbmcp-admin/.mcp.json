@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "fbmcp-admin": {
+      "type": "http",
+      "url": "${FBMCP_ADMIN_URL:-http://localhost:5110}/mcp"
+    }
+  }
+}

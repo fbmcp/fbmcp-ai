@@ -1,0 +1,11 @@
+{
+  "id": "real-estate",
+  "title": "Real estate",
+  "order": 5,
+  "description": "Property sales and market prices, plus the user's own houses (bookings, maintenance, ledger) in fbmcp-crud.",
+  "starters": [
+    "How have prices changed over the last year?",
+    "What is the average price per property type?",
+    "Which areas sell the most homes?"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "fbmcp-hotels": {
+      "type": "http",
+      "url": "${FBMCP_QUERY_URL:-http://localhost:5090}/mcp/hotels",
+      "oauth": {
+        "clientId": "fbmcp-mcp-client",
+        "callbackPort": 33418
+      }
+    }
+  }
+}

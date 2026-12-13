@@ -1,0 +1,13 @@
+{
+  "name": "fbmcp-financial",
+  "version": "4.0.0",
+  "description": "Ask about financial time series: price trends, biggest movers, volume by symbol and unusual trading days. Data, not advice.",
+  "author": {
+    "name": "Ioannis Brant-Ioannidis"
+  },
+  "license": "MIT",
+  "keywords": [
+    "fbmcp",
+    "financial"
+  ]
+}

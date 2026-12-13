@@ -1,0 +1,103 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Fbmcp.Houses.Api;
+
+/// <summary>fbmcp-crud answered with an error. The message is written for the model and the user.</summary>
+internal sealed class CrudApiException(HttpStatusCode status, string message) : Exception(message)
+{
+    public HttpStatusCode Status { get; } = status;
+}
+
+/// <summary>
+/// The read-only part of fbmcp-crud's real-estate API (<c>/api/v1</c>, its <c>docs/api/real-estate.openapi.json</c>).
+/// Every call carries a token of the caller exchanged for <c>fbmcp-crud</c>, so the API shows only the caller's own
+/// houses: another user's house is 404. Answers are passed on as JSON: their shape belongs to fbmcp-crud.
+/// </summary>
+internal sealed class CrudClient(HttpClient http)
+{
+    public const string HttpClientName = "fbmcp-crud";
+
+    public Task<JsonNode> HousesAsync(bool archived, CancellationToken ct) =>
+        GetAsync(Url("/api/v1/houses", ("archived", archived ? "true" : null)), ct);
+
+    public Task<JsonNode> HouseAsync(Guid id, CancellationToken ct) => GetAsync($"/api/v1/houses/{id}", ct);
+
+    public Task<JsonNode> HouseSummaryAsync(Guid id, CancellationToken ct) => GetAsync($"/api/v1/houses/{id}/summary", ct);
+
+    public Task<JsonNode> PortfolioSummaryAsync(CancellationToken ct) => GetAsync("/api/v1/summary", ct);
+
+    public Task<JsonNode> BookingsAsync(Guid houseId, DateOnly? from, DateOnly? to, CancellationToken ct) =>
+        GetAsync(Url($"/api/v1/houses/{houseId}/bookings", ("from", Day(from)), ("to", Day(to))), ct);
+
+    public Task<JsonNode> MaintenanceAsync(Guid houseId, bool openOnly, CancellationToken ct) =>
+        GetAsync(Url($"/api/v1/houses/{houseId}/maintenance", ("open", openOnly ? "true" : null)), ct);
+
+    public Task<JsonNode> LedgerAsync(Guid houseId, DateOnly? from, DateOnly? to, CancellationToken ct) =>
+        GetAsync(Url($"/api/v1/houses/{houseId}/ledger", ("from", Day(from)), ("to", Day(to))), ct);
+
+    private async Task<JsonNode> GetAsync(string relativeUrl, CancellationToken ct)
+    {
+        using HttpResponseMessage response = await http.GetAsync(new Uri(relativeUrl, UriKind.Relative), ct).ConfigureAwait(false);
+        string body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new CrudApiException(response.StatusCode, Describe(response.StatusCode, body));
+        }
+        try
+        {
+            return JsonNode.Parse(body) ?? throw new CrudApiException(response.StatusCode, "fbmcp-crud answered with an empty body.");
+        }
+        catch (JsonException)
+        {
+            throw new CrudApiException(response.StatusCode, "fbmcp-crud answered with something that is not JSON.");
+        }
+    }
+
+    private static string Describe(HttpStatusCode status, string body) => status switch
+    {
+        HttpStatusCode.NotFound => "Not found. The house does not exist or is not yours; call list_houses for your houses' ids.",
+        HttpStatusCode.Unauthorized => "fbmcp-crud did not accept the sign-in. Sign in again.",
+        HttpStatusCode.Forbidden => "fbmcp-crud refused: your account may not read houses.",
+        HttpStatusCode.BadRequest => "fbmcp-crud refused the request: " + Detail(body),
+        _ => $"fbmcp-crud answered {(int)status}.",
+    };
+
+    private static string Detail(string body)
+    {
+        try
+        {
+            if (JsonNode.Parse(body) is JsonObject o)
+            {
+                return (o["detail"] ?? o["title"])?.GetValue<string>() ?? "no details.";
+            }
+        }
+        catch (JsonException)
+        {
+        }
+        return "no details.";
+    }
+
+    private static string? Day(DateOnly? d) => d?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    internal static string Url(string path, params (string Name, string? Value)[] query)
+    {
+        var s = new StringBuilder(path);
+        char sep = '?';
+        foreach ((string name, string? value) in query)
+        {
+            if (value is null)
+            {
+                continue;
+            }
+            s.Append(sep).Append(name).Append('=').Append(Uri.EscapeDataString(value));
+            sep = '&';
+        }
+        return s.ToString();
+    }
+}

@@ -6,6 +6,7 @@ Follow the steps in order. Each step has a check. Do not go to the next step unt
 ## What you are installing
 
 - fbmcp-query is a remote MCP server. It speaks Streamable HTTP at `http://localhost:5090/mcp`.
+- For one domain only, use `http://localhost:5090/mcp/<domain>` (`monitoring`, `hotels`, `real-estate`, `schools`, `financial`). Everything below works the same; see [domains.md](domains.md).
 - It is read-only. It answers questions about fbmcp's findings (for example "errors per terminal last week") by reading fbmcp-c.
 - It needs a signed-in user. Sign-in is OAuth with Keycloak, using the pre-registered public client **`fbmcp-mcp-client`**.
 - Keycloak does not allow dynamic client registration in this realm. **You must give the MCP client the client id `fbmcp-mcp-client`.** A client that cannot take a client id cannot connect.

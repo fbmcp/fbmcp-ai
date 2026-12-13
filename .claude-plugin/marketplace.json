@@ -1,0 +1,61 @@
+{
+  "name": "fbmcp",
+  "owner": {
+    "name": "Ioannis Brant-Ioannidis"
+  },
+  "metadata": {
+    "description": "fbmcp's AI plugins: one per domain (skills and MCP servers), plus portal admin and workflow writing.",
+    "version": "4.0.0"
+  },
+  "plugins": [
+    {
+      "name": "fbmcp-monitoring",
+      "source": "./domains/monitoring",
+      "description": "Ask about fleets of terminals, ATMs, kiosks and services: what needs attention, worst terminals, errors and business flows, and date-range reports as Markdown, Word or PDF.",
+      "version": "4.0.0",
+      "category": "data"
+    },
+    {
+      "name": "fbmcp-hotels",
+      "source": "./domains/hotels",
+      "description": "Ask about hotels: occupancy, ADR, RevPAR, revenue, GOP, booking pace, channels and cancellations, per property or for the portfolio.",
+      "version": "4.0.0",
+      "category": "data"
+    },
+    {
+      "name": "fbmcp-real-estate",
+      "source": "./domains/real-estate",
+      "description": "Ask about the property market (median prices, trends, areas, property types) and your own houses in fbmcp-crud (bookings, ledger, maintenance, summaries).",
+      "version": "4.0.0",
+      "category": "data"
+    },
+    {
+      "name": "fbmcp-schools",
+      "source": "./domains/schools",
+      "description": "Ask about school datasets: grades per school, class or subject, at-risk students, and what sets groups of students apart, without exposing personal data.",
+      "version": "4.0.0",
+      "category": "data"
+    },
+    {
+      "name": "fbmcp-financial",
+      "source": "./domains/financial",
+      "description": "Ask about financial time series: price trends, biggest movers, volume by symbol and unusual trading days. Data, not advice.",
+      "version": "4.0.0",
+      "category": "data"
+    },
+    {
+      "name": "fbmcp-admin",
+      "source": "./platform/fbmcp-admin",
+      "description": "Configure an fbmcp portal (operators and admins).",
+      "version": "4.0.0",
+      "category": "admin"
+    },
+    {
+      "name": "fbmcp-workflow-authoring",
+      "source": "./platform/fbmcp-workflow-authoring",
+      "description": "Write and check fbmcp-w workflows on local archives (local MCP servers).",
+      "version": "4.0.0",
+      "category": "development"
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "mcpServers": {
+    "fbme-mcp": {
+      "type": "stdio",
+      "command": "${HOME}/.local/share/fbme-mcp/fbme-mcp",
+      "args": [
+        "--root",
+        "${FBMCP_DATA_ROOT:-.}"
+      ],
+      "env": {
+        "FBME_LICENSE_FILE": "${HOME}/.config/fbm/licenses/fbme.lic"
+      }
+    },
+    "fbmp-mcp": {
+      "type": "stdio",
+      "command": "${HOME}/.local/share/fbmp-mcp/fbmp-mcp",
+      "args": [
+        "--root",
+        "${FBMCP_DATA_ROOT:-.}"
+      ],
+      "env": {
+        "FBMP_LICENSE_FILE": "${HOME}/.config/fbm/licenses/fbmp.lic"
+      }
+    },
+    "fbmdr-mcp": {
+      "type": "stdio",
+      "command": "${HOME}/.local/share/fbmdr-mcp/fbmdr-mcp",
+      "args": [
+        "--root",
+        "${FBMCP_DATA_ROOT:-.}"
+      ],
+      "env": {
+        "FBMDR_LICENSE_FILE": "${HOME}/.config/fbm/licenses/fbmdr.lic"
+      }
+    },
+    "fbmcp-w-mcp": {
+      "type": "stdio",
+      "command": "${HOME}/.local/share/fbmcp-w-mcp/fbmcp-w-mcp",
+      "args": [
+        "--root",
+        "${FBMCP_DATA_ROOT:-.}",
+        "--license-dir",
+        "${HOME}/.config/fbm/licenses"
+      ]
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "id": "monitoring",
+  "title": "Monitoring",
+  "order": 1,
+  "description": "Fleets of terminals, ATMs, kiosks and services whose logs fbmcp reads: errors, faults, reboots and business flows.",
+  "starters": [
+    "What needs attention right now?",
+    "Which terminals had the most errors this week?",
+    "Are any terminals quiet that are usually busy?"
+  ]
+}

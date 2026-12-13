@@ -1,0 +1,13 @@
+{
+  "name": "fbmcp-monitoring",
+  "version": "4.0.0",
+  "description": "Ask about fleets of terminals, ATMs, kiosks and services: what needs attention, worst terminals, errors and business flows, and date-range reports as Markdown, Word or PDF.",
+  "author": {
+    "name": "Ioannis Brant-Ioannidis"
+  },
+  "license": "MIT",
+  "keywords": [
+    "fbmcp",
+    "monitoring"
+  ]
+}

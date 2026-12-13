@@ -23,6 +23,9 @@ McpOptions mcp = builder.Configuration.GetSection(McpOptions.Section).Get<McpOpt
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<PortalLinks>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<DomainScope>();
+builder.Services.Configure<RouteOptions>(o => o.SetParameterPolicy<DomainRouteConstraint>(DomainRouteConstraint.Name));
 
 // fbmcp-a checks the caller's token and exchanges it for fbmcp-c; every call to fbmcp-c carries that token.
 builder.Services.AddFbmcpAuth(builder.Configuration, o =>
@@ -49,6 +52,21 @@ builder.Services.AddAuthentication().AddMcp(options =>
             ScopesSupported = ["openid"],
             ResourceName = "fbmcp query",
         };
+        // /mcp/{domain} is its own resource (RFC 9728): its metadata, at /.well-known/oauth-protected-resource/mcp/{domain}, names it.
+        options.Events.OnResourceMetadataRequest = ctx =>
+        {
+            string prefix = "/.well-known/oauth-protected-resource" + mcp.PublicUrl.AbsolutePath.TrimEnd('/') + "/";
+            string path = ctx.HttpContext.Request.Path.Value ?? "";
+            string? domain = path.StartsWith(prefix, StringComparison.Ordinal) ? path[prefix.Length..] : null;
+            ctx.ResourceMetadata = new ProtectedResourceMetadata
+            {
+                Resource = DomainScope.IsKnown(domain) ? mcp.PublicUrl.AbsoluteUri.TrimEnd('/') + "/" + domain : mcp.PublicUrl.AbsoluteUri,
+                AuthorizationServers = { keycloak.Authority },
+                ScopesSupported = ["openid"],
+                ResourceName = DomainScope.IsKnown(domain) ? $"fbmcp query ({domain})" : "fbmcp query",
+            };
+            return Task.CompletedTask;
+        };
     });
 
 builder.Services.AddMcpServer(options =>
@@ -61,7 +79,16 @@ builder.Services.AddMcpServer(options =>
             "count_matches, top_categories, category_trend, measure_stats and query_analytics over raw row tools. Use query_analytics for arbitrary sums, quantiles, time buckets, filters and 0-2D groupings. Time ranges are UTC; " +
             "'last week' means last_7d. Every answer repeats the resolved range or states when all rows were queried.";
     })
-    .WithHttpTransport()
+    .WithHttpTransport(t => t.ConfigureSessionOptions = (http, options, _) =>
+    {
+        // /mcp/{domain}: say so in the instructions, so the model does not look for other domains' workflows.
+        if (http.GetRouteValue(DomainScope.RouteKey) is string domain)
+        {
+            options.ServerInstructions += $" This endpoint serves the {domain} domain only: list_workflows lists its workflows, " +
+                "a workflow of another domain is not found, and 'every workflow' means every workflow of this domain.";
+        }
+        return Task.CompletedTask;
+    })
     .WithTools<SummaryTools>()
     .WithTools<QueryAnalyticsTools>()
     .WithTools<RowTools>()
@@ -76,7 +103,11 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
-app.MapMcp(mcp.PublicUrl.AbsolutePath).RequireAuthorization();
+string mcpPath = mcp.PublicUrl.AbsolutePath.TrimEnd('/');
+app.MapMcp(mcpPath).RequireAuthorization();
+
+// One domain's workflows only (docs/domains.md). The route takes only known domains, so any other path is 404.
+app.MapMcp(mcpPath + "/{" + DomainScope.RouteKey + ":" + DomainRouteConstraint.Name + "}").RequireAuthorization();
 
 await app.RunAsync().ConfigureAwait(false);
 

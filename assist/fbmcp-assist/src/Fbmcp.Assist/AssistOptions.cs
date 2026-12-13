@@ -25,6 +25,18 @@ internal sealed class QueryOptions
     public string Audience { get; set; } = "fbmcp-mcp";
 
     /// <summary>
+    /// Read through fbmcp-query's endpoint of the dashboard's domain (<c>{McpUrl}/{domain}</c>), so a hotels chat never
+    /// sees monitoring workflows. A mixed (<c>general</c>) dashboard, or false here, uses <c>McpUrl</c> itself.
+    /// </summary>
+    public bool ScopeByDomain { get; set; } = true;
+
+    /// <summary>The endpoint for one answer: the domain's own when <paramref name="preset"/> is a domain.</summary>
+    public Uri EndpointFor(string? preset) =>
+        ScopeByDomain && preset is not null && preset != "general" && Chat.Verticals.IsKnown(preset)
+            ? new Uri(McpUrl.AbsoluteUri.TrimEnd('/') + "/" + preset)
+            : McpUrl;
+
+    /// <summary>
     /// The fbmcp-query tools the model may use. Empty: all of them. The row tools return log lines, which cost many
     /// tokens; leave them out for small local models.
     /// </summary>

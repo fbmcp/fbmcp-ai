@@ -1,0 +1,11 @@
+{
+  "id": "hotels",
+  "title": "Hotels",
+  "order": 3,
+  "description": "Hotels: bookings, stays, rooms, rates, revenue and profit.",
+  "starters": [
+    "How did occupancy change compared with last month?",
+    "Which channel brings the most revenue?",
+    "Is the cancellation rate going up?"
+  ]
+}

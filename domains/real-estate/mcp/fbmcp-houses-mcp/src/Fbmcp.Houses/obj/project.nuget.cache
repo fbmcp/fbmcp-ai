@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "dgSpecHash": "DhwBqgkNWoI=",
+  "success": true,
+  "projectFilePath": "/Users/ioannis/Documents/GitHub/fbmcp-ai/domains/real-estate/mcp/fbmcp-houses-mcp/src/Fbmcp.Houses/Fbmcp.Houses.csproj",
+  "expectedPackageFiles": [
+    "/Users/ioannis/.nuget/packages/microsoft.extensions.ai.abstractions/10.11.0/microsoft.extensions.ai.abstractions.10.11.0.nupkg.sha512",
+    "/Users/ioannis/.nuget/packages/modelcontextprotocol/2.4.0/modelcontextprotocol.2.4.0.nupkg.sha512",
+    "/Users/ioannis/.nuget/packages/modelcontextprotocol.aspnetcore/2.4.0/modelcontextprotocol.aspnetcore.2.4.0.nupkg.sha512",
+    "/Users/ioannis/.nuget/packages/modelcontextprotocol.core/2.4.0/modelcontextprotocol.core.2.4.0.nupkg.sha512"
+  ],
+  "logs": []
+}

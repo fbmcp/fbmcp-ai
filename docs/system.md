@@ -22,6 +22,8 @@ flowchart LR
     assist["fbmcp-assist"]
     query["fbmcp-query"]
     admin["fbmcp-admin"]
+    crud["fbmcp-crud"]
+    houses["fbmcp-houses-mcp<br/>(real-estate)"]
   end
   daph["daph (browser)"]
   mcpc["MCP clients"]
@@ -41,7 +43,10 @@ flowchart LR
   query -- "GET /api/v1" --> c
   admin -- "/api/v1" --> c
   admin -- "/v1/settings" --> assist
-  mcpc -- MCP --> query
+  mcpc -- "MCP /mcp or /mcp/{domain}" --> query
+  mcpc -- MCP --> houses
+  houses -- "GET /api/v1" --> crud
+  houses -. "token check, exchange" .-> a
   mcpc -- MCP --> admin
   mcpc -- "MCP stdio" --> local
   local --> files
@@ -58,12 +63,14 @@ flowchart LR
 | Part | What fbmcp-ai uses | Pinned by |
 |---|---|---|
 | fbmcp-c | The operator API `/api/v1/` (reads, `reports`, configs, agents, licenses, sandbox, `tiles/check`, `assistant/prompts`) | Contract tests against `fbmcp-c/docs/api/operator.openapi.json` |
-| fbmcp-a | Token checks, token exchange for fbmcp-c and fbmcp-assist, and the signed-in user's roles | fbmcp-a's `/internal/v1` (pinned by each service's settings) |
+| fbmcp-c | A workflow's domain (`preset` on `/api/v1/workflows`, and `?preset=`) | The same contract tests |
+| fbmcp-crud | The real-estate API, for fbmcp-houses-mcp (GET only) | Contract tests against `fbmcp-crud/real-estate/docs/api/real-estate.openapi.json` |
+| fbmcp-a | Token checks, token exchange for fbmcp-c, fbmcp-assist and fbmcp-crud, and the signed-in user's roles | fbmcp-a's `/internal/v1` (pinned by each service's settings) |
 | Keycloak | Sign-in for daph and MCP clients; it owns users and the `fbmcp-a` client's roles | The realm in `fbmcp-docker/keycloak/fbmcp-realm.json` |
 | daph | Calls fbmcp-assist's `/v1/` API | `assist/fbmcp-assist/docs/api.md` |
 | fbme, fbmp, fbmdr | Their C APIs through their own C# bindings, for the local MCP servers | Each server's `--check` |
 | fbmcp-w | Its pipeline, for fbmcp-w-mcp only | fbmcp-w-mcp's tests |
-| fbmcp-docker | Builds and runs the three services beside fbmcp-c | `docker-compose.yml` |
+| fbmcp-docker | Builds and runs the services beside fbmcp-c and fbmcp-crud | `docker-compose.yml` |
 
 ## Boundaries
 
@@ -75,5 +82,6 @@ flowchart LR
   the configured `Llm:BaseUrl`), and limits each user to `RateLimit:ChatPerMinute` turns a minute.
 - The model only proposes tile specs. daph reads every number from fbmcp-c with the user's own token.
 - The local MCP servers are not part of an installation. They run where the AI agent runs, on its files.
+- A domain endpoint narrows what the user sees; it never widens it. fbmcp-c still checks every call.
 
 See [architecture.md](architecture.md) for the inside of fbmcp-ai.

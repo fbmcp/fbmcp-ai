@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: MIT
 
 # Tests and packages every program in this repository (uploaded as dist-* artifacts):
-#   services  fbmcp-query, fbmcp-admin and fbmcp-assist, the web services beside fbmcp-c. Pure .NET, so every
-#             platform is published from one Linux runner.
+#   services  fbmcp-query, fbmcp-admin and fbmcp-assist, the web services beside fbmcp-c, and the real-estate domain's
+#             fbmcp-houses-mcp beside fbmcp-crud. Pure .NET, so every platform is published from one Linux runner.
+#             fbmcp-assist compiles in the domain packs (domains/*/domain.json and assistant/).
 #   mcp       fbme-mcp, fbmp-mcp, fbmdr-mcp and fbmcp-w-mcp, the local (stdio) MCP servers. They
 #             carry native libraries, so each platform builds on its own runner, against the sibling
 #             repositories at the tags pinned in .github/dependencies.env.
@@ -53,6 +54,14 @@ jobs:
           ref: ${{ env.FBMCP_A_REF }}
           path: fbmcp-a
           token: ${{ secrets.FBMCP_REPOS_TOKEN || github.token }}
+      # fbmcp-houses-mcp's contract test reads fbmcp-crud's real-estate OpenAPI document from here.
+      - uses: actions/checkout@v5
+        with:
+          repository: fbmcp/fbmcp-crud
+          ref: ${{ env.FBMCP_CRUD_REF }}
+          path: fbmcp-crud
+          sparse-checkout: real-estate/docs/api
+          token: ${{ secrets.FBMCP_REPOS_TOKEN || github.token }}
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: mcp/fbmcp-query/global.json
@@ -61,6 +70,11 @@ jobs:
           dotnet test mcp/fbmcp-query/fbmcp-query.slnx -c Release
           dotnet test mcp/fbmcp-admin/fbmcp-admin.slnx -c Release
           dotnet test assist/fbmcp-assist/fbmcp-assist.slnx -c Release
+          dotnet test domains/real-estate/mcp/fbmcp-houses-mcp/fbmcp-houses-mcp.slnx -c Release
+      # The domain skills' own tests (standard library only).
+      - name: Test the skills
+        working-directory: domains/monitoring/skills/fbmcp-report
+        run: python3 -m unittest discover -s tests
       - name: Publish
         env:
           INTEGRITY_SIGNING_KEY: ${{ secrets.INTEGRITY_SIGNING_KEY }}
@@ -92,6 +106,7 @@ jobs:
           publish fbmcp-query mcp/fbmcp-query Fbmcp.Query
           publish fbmcp-admin mcp/fbmcp-admin Fbmcp.Admin
           publish fbmcp-assist assist/fbmcp-assist Fbmcp.Assist
+          publish fbmcp-houses-mcp domains/real-estate/mcp/fbmcp-houses-mcp Fbmcp.Houses
       - uses: actions/upload-artifact@v5
         with:
           name: dist-services

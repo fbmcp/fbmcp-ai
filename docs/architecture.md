@@ -3,8 +3,9 @@
 
 # fbmcp-ai architecture
 
-fbmcp-ai gives AI access to the fbmcp system. It holds seven independent .NET 10 projects, each with its own solution
-and tests. None of them references another one. They are released together, with one version (`.github/workflows/release.yml`). They fall into two groups:
+fbmcp-ai gives AI access to the fbmcp system, per domain. It holds eight independent .NET 10 projects, each with its
+own solution and tests. None of them references another one. They are released together, with one version
+(`.github/workflows/release.yml`). They fall into three groups:
 
 - **Services beside fbmcp-c** (ASP.NET Core, Streamable HTTP). They act as the signed-in user and keep no data.
   - `assist/fbmcp-assist`: the backend of daph's AI mode.
@@ -13,6 +14,12 @@ and tests. None of them references another one. They are released together, with
 - **Local MCP servers** (stdio, on the AI agent's own machine). They run the native libraries on local files.
   - `mcp/fbme-mcp`, `mcp/fbmp-mcp`, `mcp/fbmdr-mcp`: one library each.
   - `mcp/fbmcp-w-mcp`: fbmcp-w's whole workflow pipeline.
+- **Domain servers** (ASP.NET Core, Streamable HTTP), for a domain with its own backend.
+  - `domains/real-estate/mcp/fbmcp-houses-mcp`: a user's own houses, read from fbmcp-crud (read-only).
+
+The shared projects know no domain. What is about one domain lives in `domains/<id>/`: its texts for the chat, its
+skills, its own servers and its Claude Code plugin ([domains/README.md](../domains/README.md)). `platform/` holds the
+plugins for the shared servers. `.claude-plugin/marketplace.json` lists every plugin.
 
 For the system around it see [system.md](system.md).
 
@@ -25,13 +32,18 @@ flowchart LR
   kc["Keycloak"]
   a["fbmcp-a<br/>token checks, exchanges,<br/>users and roles"]
   c["fbmcp-c<br/>/api/v1"]
+  crud["fbmcp-crud real-estate<br/>/api/v1"]
   llm["Model<br/>OpenAI-compatible or Claude API"]
 
   subgraph ai["fbmcp-ai"]
     subgraph svc["Services (HTTP)"]
       assist["fbmcp-assist :5100<br/>/v1/info, /v1/chat, /v1/settings,<br/>/v1/verticals, /v1/usage"]
-      query["fbmcp-query :5090<br/>/mcp (read-only)"]
+      query["fbmcp-query :5090<br/>/mcp, /mcp/{domain} (read-only)"]
       admin["fbmcp-admin :5110<br/>/mcp (configure)"]
+    end
+    subgraph dom["Domains (domains/)"]
+      packs["domain packs<br/>domain.json, assistant/, skills/,<br/>plugin"]
+      houses["fbmcp-houses-mcp :5140<br/>/mcp (real-estate, read-only)"]
     end
     subgraph local["Local (stdio)"]
       memcp["fbme-mcp"]
@@ -49,6 +61,10 @@ flowchart LR
   mcpc -- "MCP (token aud fbmcp-mcp)" --> query
   mcpc -- "MCP (token aud fbmcp-admin)" --> admin
   mcpc -- "MCP over stdio" --> local
+  mcpc -- "MCP (token aud fbmcp-mcp)" --> houses
+  houses -- "GET /api/v1" --> crud
+  houses -. "token check, exchange" .-> a
+  packs -. "compiled in" .-> assist
 
   assist -- "MCP, per answer" --> query
   assist -- "POST /api/v1/tiles/check,<br/>GET /api/v1/assistant/prompts" --> c
@@ -80,11 +96,13 @@ flowchart LR
 | fbmp-mcp | `mcp/fbmp-mcp/fbmp-mcp.slnx` | `src/Fbmcp.FbmpMcp` | `tests/Fbmcp.FbmpMcp.Tests` |
 | fbmdr-mcp | `mcp/fbmdr-mcp/fbmdr-mcp.slnx` | `src/Fbmcp.FbmdrMcp` | `tests/Fbmcp.FbmdrMcp.Tests` |
 | fbmcp-w-mcp | `mcp/fbmcp-w-mcp/fbmcp-w-mcp.slnx` | `src/Fbmcp.WorkerMcp` | `tests/Fbmcp.WorkerMcp.Tests` |
+| fbmcp-houses-mcp | `domains/real-estate/mcp/fbmcp-houses-mcp/fbmcp-houses-mcp.slnx` | `src/Fbmcp.Houses` | `tests/Fbmcp.Houses.Tests` (fbmcp-crud API contract) |
 
 Each project's own documentation: [fbmcp-assist](../assist/fbmcp-assist/README.md) ([api](../assist/fbmcp-assist/docs/api.md)),
 [fbmcp-query](../mcp/fbmcp-query/docs/architecture.md), [fbmcp-admin](../mcp/fbmcp-admin/README.md) ([tools](../mcp/fbmcp-admin/docs/tools.md)),
 [fbme-mcp](../mcp/fbme-mcp/docs/architecture.md), [fbmp-mcp](../mcp/fbmp-mcp/docs/architecture.md),
-[fbmdr-mcp](../mcp/fbmdr-mcp/docs/architecture.md), [fbmcp-w-mcp](../mcp/fbmcp-w-mcp/docs/architecture.md).
+[fbmdr-mcp](../mcp/fbmdr-mcp/docs/architecture.md), [fbmcp-w-mcp](../mcp/fbmcp-w-mcp/docs/architecture.md),
+[fbmcp-houses-mcp](../domains/real-estate/mcp/fbmcp-houses-mcp/docs/architecture.md).
 
 ## The services
 
@@ -159,8 +177,11 @@ flowchart TB
   is (`scope`), with each question. It writes two files: the model settings an admin chose (`Llm:SettingsFile`) and
   token counts per day and user (`Llm:UsageFile`), never questions or answers.
 - **Fits the model.** A model profile (`small`, `medium`, `large`) sets the rules, tools and history the model gets, so
-  small local models work too. Each vertical has a shipped description, and the installation's notes come from
-  fbmcp-c ([verticals-and-profiles.md](../assist/fbmcp-assist/docs/verticals-and-profiles.md)).
+  small local models work too. Each vertical is a domain: its shipped description is compiled in from
+  `domains/<id>/assistant/`, and the installation's notes come from fbmcp-c
+  ([verticals-and-profiles.md](../assist/fbmcp-assist/docs/verticals-and-profiles.md)).
+- **Reads one domain.** On a domain's dashboard the chat reads through fbmcp-query's `/mcp/{domain}`, so the model sees
+  only that domain's workflows (`Query:ScopeByDomain`).
 - **Drafts reports.** In `outline` and `section` mode the model proposes a report outline and writes one section at a
   time, with tiles fbmcp-c accepted; daph builds and exports the report.
 - **Changes nothing.** The data tools are fbmcp-query's read-only tools, and the tile check stores nothing.
@@ -176,6 +197,17 @@ Read-only MCP tools over fbmcp-c's operator API. Answers are kept small for the 
 lists are capped and say when they were cut. `build_report` passes on fbmcp-c's date-range report (`/api/v1/reports`)
 with portal links, and on request the worst day hour by hour. A contract test checks every call against fbmcp-c's
 `docs/api/operator.openapi.json`. See [its architecture](../mcp/fbmcp-query/docs/architecture.md).
+
+`/mcp/{domain}` serves the same tools over one domain's workflows. A workflow's domain is fbmcp-c's `preset` of it.
+Every call goes through one client (`Api/OperatorClient.cs`), which keeps other domains' workflows out of lists and
+answers 404 for them. This is a filter, not a permission: the user's roles are the same on every endpoint
+([domains.md](../mcp/fbmcp-query/docs/domains.md)).
+
+### fbmcp-houses-mcp
+
+Read-only MCP tools over fbmcp-crud's real-estate API: a user's houses, bookings, maintenance and ledger. It takes the
+same tokens as fbmcp-query (audience `fbmcp-mcp`) and exchanges them for `fbmcp-crud`, so fbmcp-crud shows each user
+only their own houses. See [its architecture](../domains/real-estate/mcp/fbmcp-houses-mcp/docs/architecture.md).
 
 ### fbmcp-admin
 
@@ -274,5 +306,6 @@ sequenceDiagram
   RFC 8693 exchange with Keycloak.
 - No service keeps data about users or their questions.
 - No project references another project in this repository. Shared ideas (path guards) are copied, not shared, so
-  each project builds alone. The three services do share fbmcp-a's client library, which is a sibling repository.
+  each project builds alone. The services do share fbmcp-a's client library, which is a sibling repository.
+- Shared projects name no domain. A domain's words, skills and servers live in `domains/<id>/`.
 - Contract tests pin each service to fbmcp-c's `operator.openapi.json`.

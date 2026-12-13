@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "fbmcp-real-estate": {
+      "type": "http",
+      "url": "${FBMCP_QUERY_URL:-http://localhost:5090}/mcp/real-estate",
+      "oauth": {
+        "clientId": "fbmcp-mcp-client",
+        "callbackPort": 33418
+      }
+    },
+    "fbmcp-houses": {
+      "type": "http",
+      "url": "${FBMCP_HOUSES_URL:-http://localhost:5140}/mcp",
+      "oauth": {
+        "clientId": "fbmcp-mcp-client",
+        "callbackPort": 33418
+      }
+    }
+  }
+}

@@ -15,28 +15,29 @@ internal sealed record ToolSet(IReadOnlyList<AIFunction> Tools, IAsyncDisposable
     public ValueTask DisposeAsync() => Connection?.DisposeAsync() ?? ValueTask.CompletedTask;
 }
 
-/// <summary>Opens the read-only data tools for one answer, as the user.</summary>
+/// <summary>Opens the read-only data tools for one answer, as the user, for the dashboard's domain (null: every domain).</summary>
 internal interface IQueryTools
 {
-    Task<ToolSet> OpenAsync(AssistTurn turn, CancellationToken ct);
+    Task<ToolSet> OpenAsync(AssistTurn turn, string? domain, CancellationToken ct);
 }
 
 /// <summary>
 /// fbmcp-query's MCP tools, over Streamable HTTP with a token of the user for fbmcp-query. One connection per answer:
-/// the token is the user's, so connections are never shared.
+/// the token is the user's, so connections are never shared. A domain's dashboard reads through the domain's endpoint
+/// (fbmcp-query docs/domains.md).
 /// </summary>
 internal sealed class McpQueryTools(IOptions<QueryOptions> options, IAuthTokenService tokens, IHttpClientFactory http, ILoggerFactory logs) : IQueryTools
 {
     public const string HttpClientName = "fbmcp-query";
 
-    public async Task<ToolSet> OpenAsync(AssistTurn turn, CancellationToken ct)
+    public async Task<ToolSet> OpenAsync(AssistTurn turn, string? domain, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(turn);
         QueryOptions o = options.Value;
         string token = await tokens.ForAudienceAsync(turn.SubjectToken, o.Audience, ct).ConfigureAwait(false);
         var transport = new HttpClientTransport(new HttpClientTransportOptions
         {
-            Endpoint = o.McpUrl,
+            Endpoint = o.EndpointFor(domain),
             TransportMode = HttpTransportMode.StreamableHttp,
             AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = "Bearer " + token },
         }, http.CreateClient(HttpClientName), logs);

@@ -11,7 +11,7 @@ It keeps no data of its own: fbmcp-c stays the only source of truth, and fbmcp-c
 MCP client ──MCP over HTTP (Keycloak token for fbmcp-mcp)──▶ fbmcp-query ──/api/v1 (exchanged token for fbmcp-c)──▶ fbmcp-c
 ```
 
-ASP.NET Core on .NET 10 with the official C# MCP SDK. Stateless Streamable HTTP at `/mcp`. All tools are read-only.
+ASP.NET Core on .NET 10 with the official C# MCP SDK. Stateless Streamable HTTP at `/mcp`, and at `/mcp/{domain}` for one domain's workflows only ([docs/domains.md](docs/domains.md)). All tools are read-only.
 
 ## Tools
 

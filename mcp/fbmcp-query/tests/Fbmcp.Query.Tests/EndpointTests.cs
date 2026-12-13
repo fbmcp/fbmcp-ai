@@ -54,6 +54,36 @@ public sealed class EndpointTests : IClassFixture<EndpointTests.Factory>
     }
 
     [Fact]
+    public async Task A_domain_endpoint_asks_for_sign_in_like_the_main_one()
+    {
+        using HttpClient http = _factory.CreateClient();
+        using var body = new StringContent("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""", Encoding.UTF8, "application/json");
+
+        using HttpResponseMessage response = await http.PostAsync(new Uri("/mcp/hotels", UriKind.Relative), body);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        string challenge = string.Join(" ", response.Headers.WwwAuthenticate.Select(h => h.ToString()));
+        Assert.Contains("resource_metadata=", challenge, StringComparison.Ordinal);
+        string metadata = challenge[(challenge.IndexOf("resource_metadata=\"", StringComparison.Ordinal) + 19)..].Split('"')[0];
+        string json = await http.GetStringAsync(new Uri(new Uri(metadata).PathAndQuery, UriKind.Relative));
+        Assert.Equal("http://localhost:5090/mcp/hotels", JsonDocument.Parse(json).RootElement.GetProperty("resource").GetString());
+    }
+
+    [Theory]
+    [InlineData("/mcp/general")]
+    [InlineData("/mcp/Hotels")]
+    [InlineData("/mcp/crypto")]
+    public async Task An_unknown_domain_is_not_found(string path)
+    {
+        using HttpClient http = _factory.CreateClient();
+        using var body = new StringContent("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""", Encoding.UTF8, "application/json");
+
+        using HttpResponseMessage response = await http.PostAsync(new Uri(path, UriKind.Relative), body);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Health_needs_no_sign_in()
     {
         using HttpClient http = _factory.CreateClient();

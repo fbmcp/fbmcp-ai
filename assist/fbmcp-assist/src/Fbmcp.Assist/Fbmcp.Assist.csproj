@@ -24,6 +24,19 @@
   <ItemGroup>
     <ProjectReference Include="$(FbmcpARoot)/src/Fbmcp.Auth.Client/Fbmcp.Auth.Client.csproj" />
   </ItemGroup>
+  <!--
+    The domain packs' assistant texts (fbmcp-ai/domains/<id>/domain.json and assistant/*), compiled in as resources named
+    domains/<id>/... (Chat/Verticals.cs). Data files, not a project reference: each project still builds alone. In Docker
+    the domains folder comes in as its own build context, at /domains.
+  -->
+  <PropertyGroup>
+    <FbmcpDomainsDir Condition="'$(FbmcpDomainsDir)' == ''">$(MSBuildThisFileDirectory)../../../../domains/</FbmcpDomainsDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(FbmcpDomainsDir)*/domain.json;$(FbmcpDomainsDir)*/assistant/**/*">
+      <LogicalName>domains/$([MSBuild]::MakeRelative('$(FbmcpDomainsDir)', '%(FullPath)').Replace('\', '/'))</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Fbmcp.Assist.Tests" />
   </ItemGroup>

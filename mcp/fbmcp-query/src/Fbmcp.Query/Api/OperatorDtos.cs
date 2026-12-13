@@ -12,7 +12,8 @@ internal sealed record PageOf<T>(IReadOnlyList<T> Items, int Page, int PageSize,
 
 /// <summary><c>Thresholds</c>: the attention thresholds this workflow overrides (null: the portal's defaults).</summary>
 /// <summary><c>Dataset</c>: the config's <c>dataset</c> section (shape, key, field roles, source label); null when it has none.</summary>
-internal sealed record WorkflowDto(string Id, long LatestRevision, string? Description, DateTimeOffset UpdatedAt, JsonObject? Thresholds = null, JsonObject? Dataset = null, SnapshotDto? Snapshot = null);
+/// <summary><c>Preset</c>: the workflow's domain (monitoring, schools, hotels, financial, real-estate); null from a fbmcp-c before 4.1.</summary>
+internal sealed record WorkflowDto(string Id, long LatestRevision, string? Description, DateTimeOffset UpdatedAt, JsonObject? Thresholds = null, JsonObject? Dataset = null, SnapshotDto? Snapshot = null, string? Preset = null);
 
 /// <summary>A snapshot workflow's current data: the committed run, when it committed, and its rows.</summary>
 internal sealed record SnapshotDto(string RunId, DateTimeOffset At, long Rows);

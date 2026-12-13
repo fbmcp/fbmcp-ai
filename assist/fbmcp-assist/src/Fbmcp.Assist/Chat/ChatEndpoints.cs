@@ -174,7 +174,7 @@ internal static partial class ChatEndpoints
         try
         {
             // A rewrite reads no data: it gets no tools at all.
-            await using ToolSet data = mode == ChatModes.Rewrite ? new ToolSet([], null) : await queryTools.OpenAsync(turn, ct).ConfigureAwait(false);
+            await using ToolSet data = mode == ChatModes.Rewrite ? new ToolSet([], null) : await queryTools.OpenAsync(turn, vertical?.Preset, ct).ConfigureAwait(false);
             List<AITool> tools = [.. data.Tools.Where(t => profile.Tools is null || profile.Tools.Contains(t.Name, StringComparer.Ordinal))];
             switch (mode)
             {

@@ -11,7 +11,8 @@ namespace Fbmcp.Query.Tools;
 
 internal sealed record WorkflowOut(
     string Id, string? Description, long LatestRevision, string UpdatedAt,
-    IReadOnlyList<string> Categories, IReadOnlyList<string> SummaryGroupBy, JsonObject? Thresholds, JsonObject? Dataset, SnapshotOut? Snapshot);
+    IReadOnlyList<string> Categories, IReadOnlyList<string> SummaryGroupBy, JsonObject? Thresholds, JsonObject? Dataset, SnapshotOut? Snapshot,
+    string? Domain = null);
 
 internal sealed record SnapshotOut(string RunId, string At, long Rows);
 
@@ -84,11 +85,12 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
             JsonObject? config = configs[i]?.Config;
             result.Add(new WorkflowOut(w.Id, w.Description, w.LatestRevision, TimeRange.Iso(w.UpdatedAt),
                 CategoryNames(config), GroupBy(config), w.Thresholds, w.Dataset,
-                w.Snapshot is { } s ? new SnapshotOut(s.RunId, TimeRange.Iso(s.At), s.Rows) : null));
+                w.Snapshot is { } s ? new SnapshotOut(s.RunId, TimeRange.Iso(s.At), s.Rows) : null, w.Preset));
         }
         result.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
         return new WorkflowsOut(result,
-            "Pick the workflow whose description matches the question. 'errors' usually means a workflow whose " +
+            "Pick the workflow whose description matches the question. domain is the dashboard the workflow belongs to " +
+            "(monitoring, schools, hotels, financial or real-estate). 'errors' usually means a workflow whose " +
             "description says errors; ask the user when several fit. updatedAt is when the workflow's config last " +
             "changed, not when its data was found: it says nothing about which days have data. thresholds are the " +
             "attention thresholds the workflow overrides for workflow_overview (null: the defaults). dataset says " +
