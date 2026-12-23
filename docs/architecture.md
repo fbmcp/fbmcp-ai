@@ -214,7 +214,8 @@ only their own houses. See [its architecture](../domains/real-estate/mcp/fbmcp-h
 MCP tools that change what daph's Settings change: workflow configs and rules (tried in the sandbox first), attention
 thresholds, agents and credentials, licenses, and AI mode. It checks no roles itself: fbmcp-c and fbmcp-assist check
 them on every call. Tools that change something are marked `readOnlyHint: false`; those that cannot be undone are
-marked destructive.
+marked destructive. `save_workflow_config` saves only after a confirmation (`Tools/ConfigChange.cs`), and
+`workflow_help` answers from a copy of fbmcp-w's workflow schema (`Schema/`).
 
 ## The local MCP servers
 
@@ -293,6 +294,9 @@ sequenceDiagram
   X->>AD: test_workflow_config (sample lines)
   AD->>C: sandbox run, nothing stored
   X->>AD: save_workflow_config (eTag)
+  AD->>C: GET /api/v1/workflows/{id}, to work out the changes
+  AD-->>X: the changes, to confirm
+  X->>AD: save_workflow_config again, with the user's yes
   AD->>C: PUT /api/v1/workflows/{id}/config (If-Match)
   C-->>AD: new revision, or 403 / 412
   X->>AD: set_ai_model

@@ -31,7 +31,7 @@ claude plugin install fbmcp-hotels@fbmcp
 | Server | What it answers | Runs beside |
 |---|---|---|
 | [fbmcp-query](mcp/fbmcp-query) | Questions about what fbmcp found, for example "errors per terminal last week", and top-down reports of a date range. Read-only, as the signed-in user. `/mcp` sees every domain; `/mcp/{domain}` only that domain's workflows. | fbmcp-c |
-| [fbmcp-admin](mcp/fbmcp-admin) | Configuring the portal: workflow configs and their rules (tried in the sandbox first), attention thresholds, agents and credentials, licenses, and daph's AI mode (on or off, and its model). As the signed-in user; fbmcp-c and fbmcp-assist check the roles. | fbmcp-c and fbmcp-assist |
+| [fbmcp-admin](mcp/fbmcp-admin) | Configuring the portal: workflow configs and their rules (tried in the sandbox first), attention thresholds, agents and credentials, licenses, and daph's AI mode (on or off, and its model). Enough on its own to make a rule from pasted log lines. As the signed-in user; fbmcp-c and fbmcp-assist check the roles. | fbmcp-c and fbmcp-assist |
 | [fbme-mcp](mcp/fbme-mcp) | Listing, reading and extracting files in ZIP and CAB archives (also nested), to look into log archives or to write a workflow's `extract` section. Local (stdio); writes only with `--output`. | The agent's own machine |
 | [fbmp-mcp](mcp/fbmp-mcp) | Trying fbmp parsers and filters on local log files, to write a workflow's `parse` section or to count what is in the logs. Read-only, local (stdio). | The agent's own machine |
 | [fbmdr-mcp](mcp/fbmdr-mcp) | Checking and previewing fbmdr configs on local JSON and NDJSON, to write a workflow's `report` section, and writing CSV, JSON, Excel or SQLite reports. Local (stdio); writes only with `--output`. | The agent's own machine |

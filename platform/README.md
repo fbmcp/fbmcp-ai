@@ -8,7 +8,7 @@ Claude Code plugins for the parts of fbmcp that belong to no single domain. The 
 
 | Plugin | MCP servers | For |
 |---|---|---|
-| [fbmcp-admin](fbmcp-admin) | `fbmcp-admin` ([../mcp/fbmcp-admin](../mcp/fbmcp-admin)) at `${FBMCP_ADMIN_URL:-http://localhost:5110}/mcp` | Operators and admins configuring a portal: workflows and rules, thresholds, agents, licenses, AI mode |
+| [fbmcp-admin](fbmcp-admin) | `fbmcp-admin` ([../mcp/fbmcp-admin](../mcp/fbmcp-admin)) at `${FBMCP_ADMIN_URL:-http://localhost:5110}/mcp` | Operators and admins configuring a portal: workflows and rules, thresholds, agents, licenses, AI mode. Skill `fbmcp-rule-from-logs`: a rule from pasted log lines, tested in the sandbox |
 | [fbmcp-workflow-authoring](fbmcp-workflow-authoring) | `fbme-mcp`, `fbmp-mcp`, `fbmdr-mcp`, `fbmcp-w-mcp` (local, stdio) | Writing and checking fbmcp-w workflows for any domain on local archives |
 
 ## fbmcp-workflow-authoring

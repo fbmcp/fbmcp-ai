@@ -5,13 +5,19 @@ using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Fbmcp.Admin.Api;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using static Fbmcp.Admin.Tools.ToolSupport;
 
 namespace Fbmcp.Admin.Tools;
 
-/// <summary>A saved revision, without its config: what save_workflow_config needs and what changed.</summary>
-internal sealed record SavedOut(string WorkflowId, JsonNode? Revision, string? ETag, IReadOnlyList<string> Warnings, string Note);
+/// <summary>
+/// What save_workflow_config did. Saved: the new revision and its eTag, without the config. Not saved yet: the changes
+/// to show the user, and the confirmation code that saves exactly them.
+/// </summary>
+internal sealed record SavedOut(
+    string WorkflowId, bool Saved, JsonNode? Revision, string? ETag, IReadOnlyList<string> Warnings, string Note,
+    IReadOnlyList<string>? Changes = null, string? Confirmation = null);
 
 /// <summary>Workflow configs (the extract, parse, report and rules sections), with revisions and diffs.</summary>
 [McpServerToolType]
@@ -97,11 +103,16 @@ internal sealed class WorkflowTools(OperatorClient api)
         "Saves a workflow's whole config as a new revision; agents pick it up at their next config sync. To change an " +
         "existing workflow (its rules too), call get_workflow, change the config, and pass the eTag it returned: the " +
         "save only lands on top of that revision. Without eTag, it creates a new workflow and fails if one exists. " +
-        "Needs fbmcp-c's operator role. Show the user the change (or diff_revisions afterwards) before saving.")]
+        "The user must confirm. Where the client can ask them, this server does, and saves on their yes. Elsewhere the " +
+        "first call saves nothing (saved false) and returns the changes and a confirmation code: show the user the " +
+        "changes, wait for their yes, then call again with the same arguments and the code. Never use the code without " +
+        "that yes. Needs fbmcp-c's operator role.")]
     public Task<SavedOut> SaveWorkflowConfig(
         [Description("Workflow id. For a new workflow: letters, digits and dashes.")] string workflowId,
         [Description("The whole config, a JSON object (not only the changed part). Passwords and tokens of a source are ${env:NAME}, never values: the config is stored and shown.")] JsonElement config,
         [Description("The eTag from get_workflow. Empty only to create a new workflow.")] string? eTag = null,
+        [Description("The code from the first call, only after the user said yes to its changes. Empty at the first call.")] string? confirmation = null,
+        RequestContext<CallToolRequestParams>? context = null,
         CancellationToken ct = default) => Run(async () =>
     {
         string id = Required(workflowId, "workflowId", "Call list_workflows to find one.");
@@ -111,11 +122,62 @@ internal sealed class WorkflowTools(OperatorClient api)
         }
         JsonObject body = JsonNode.Parse(config.GetRawText())!.AsObject();
         string? tag = Blank(eTag);
+        string code = ConfigChange.Code(id, tag, body);
+
+        // A client that can ask its user is always asked through; the code alone is not enough there.
+        bool canAsk = context is { Server: { IsMrtrSupported: true, ClientCapabilities.Elicitation: not null } };
+        if (canAsk && context!.Params is { InputResponses: { } answers } p && p.RequestState == code
+            && answers.TryGetValue(ConfirmKey, out InputResponse? answer))
+        {
+            if (answer.Deserialize(InputResponse.ElicitResultJsonTypeInfo) is not { IsAccepted: true })
+            {
+                return new SavedOut(id, false, null, tag, [], "The user did not agree. Nothing was saved. Ask them what to change.");
+            }
+        }
+        else if (canAsk || Blank(confirmation) != code)
+        {
+            IReadOnlyList<string> changes = await ChangesAsync(id, tag, body, ct).ConfigureAwait(false);
+            if (canAsk)
+            {
+                throw new InputRequiredException(
+                    new Dictionary<string, InputRequest> { [ConfirmKey] = InputRequest.ForElicitation(Question(id, tag, changes)) }, code);
+            }
+            return new SavedOut(id, false, null, tag, [],
+                "Nothing is saved yet. Show the user these changes. After their yes, call save_workflow_config again with the same arguments and this confirmation.",
+                changes, code);
+        }
+
         JsonNode? saved = await api.StoreConfigAsync(id, body, tag, ct).ConfigureAwait(false);
-        return new SavedOut(id, saved?["revision"]?.DeepClone(), saved?["eTag"]?.ToString(),
+        return new SavedOut(id, true, saved?["revision"]?.DeepClone(), saved?["eTag"]?.ToString(),
             [.. (saved?["warnings"]?.AsArray() ?? []).Select(w => w?.ToString() ?? "")],
             tag is null ? "Created. Agents that run it pick it up at their next config sync." : "Saved as a new revision. Agents pick it up at their next config sync.");
     });
+
+    private const string ConfirmKey = "confirm";
+
+    /// <summary>What the save would change. Refuses at once when the workflow has a newer revision than the one read.</summary>
+    private async Task<IReadOnlyList<string>> ChangesAsync(string id, string? tag, JsonObject body, CancellationToken ct)
+    {
+        if (tag is null)
+        {
+            return ConfigChange.Describe(new JsonObject(), body);
+        }
+        JsonNode? current = await api.GetWorkflowAsync(id, ct).ConfigureAwait(false);
+        if (current?["eTag"]?.ToString() is { } latest && latest != tag)
+        {
+            throw new ArgumentException($"'{id}' has a newer revision than the one you read. Call get_workflow to read it again and make the change on top of it.");
+        }
+        IReadOnlyList<string> changes = ConfigChange.Describe(current?["config"], body);
+        return changes.Count > 0 ? changes : throw new ArgumentException($"The config is the same as the latest revision of '{id}'. There is nothing to save.");
+    }
+
+    private static ElicitRequestParams Question(string id, string? tag, IReadOnlyList<string> changes) => new()
+    {
+        Message = (tag is null ? $"Create the workflow '{id}'?" : $"Save these changes to the workflow '{id}'?") +
+            " Agents will use it at their next config sync.\n\n" + string.Join("\n", changes),
+        // No fields: accepting is the yes.
+        RequestedSchema = new ElicitRequestParams.RequestSchema(),
+    };
 
     [McpServerTool(Name = "set_attention_thresholds", Title = "Set a workflow's attention thresholds", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description(

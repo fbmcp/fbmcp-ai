@@ -70,13 +70,15 @@ public sealed class EndpointTests(EndpointTests.Factory factory) : IClassFixture
             ["diff_revisions", "disable_agent", "enable_agent", "get_agent", "get_ai_mode", "get_revision", "get_workflow",
              "issue_credential", "list_agents", "list_ai_models", "list_credentials", "list_licenses", "list_revisions", "list_rules",
              "list_workflows", "preview_rule", "register_agent", "revoke_credential", "sandbox_status", "save_workflow_config", "set_ai_model",
-             "set_attention_thresholds", "switch_ai_off", "test_ai_model", "test_workflow_config", "upload_license", "whoami"],
+             "set_attention_thresholds", "switch_ai_off", "test_ai_model", "test_workflow_config", "upload_license", "whoami", "workflow_help"],
             tools.Keys.Order(StringComparer.Ordinal));
         foreach (string destructive in new[] { "disable_agent", "revoke_credential", "switch_ai_off" })
         {
             Assert.True(tools[destructive].ProtocolTool.Annotations!.DestructiveHint);
         }
         Assert.Contains("\"config\"", tools["save_workflow_config"].ProtocolTool.InputSchema.GetRawText(), StringComparison.Ordinal);
+        // The request context is filled in by the server, not by the model.
+        Assert.DoesNotContain("\"context\"", tools["save_workflow_config"].ProtocolTool.InputSchema.GetRawText(), StringComparison.Ordinal);
         Assert.True(tools["test_workflow_config"].ProtocolTool.Annotations!.ReadOnlyHint);
         Assert.False(tools["set_attention_thresholds"].ProtocolTool.Annotations!.ReadOnlyHint);
     }

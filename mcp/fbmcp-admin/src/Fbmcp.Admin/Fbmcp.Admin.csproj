@@ -16,6 +16,10 @@
     <Compile Include="../../../../shared/StartupIntegrity.cs" Link="Integrity/StartupIntegrity.cs" />
   </ItemGroup>
   <ItemGroup>
+    <!-- A copy of fbmcp-w's docs/schema/workflow.schema.json; HelpToolTests compares the two. -->
+    <EmbeddedResource Include="Schema/workflow.schema.json" LogicalName="workflow.schema.json" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="ModelContextProtocol.AspNetCore" Version="$(McpSdkVersion)" />
   </ItemGroup>
   <ItemGroup>

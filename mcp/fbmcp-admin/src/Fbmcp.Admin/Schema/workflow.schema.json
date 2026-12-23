@@ -1,0 +1,2134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "fbmcp-w workflow config (workflows/<id>.json)",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Optional link to the JSON Schema, for editors. Ignored by fbmcp-w."
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "description": "The config format version. Must be 9."
+    },
+    "id": {
+      "type": "string",
+      "description": "The workflow id. Must match the file name."
+    },
+    "revision": {
+      "type": "integer",
+      "description": "Set by fbmcp-w when it writes the file. The history is authoritative. Not part of the hash."
+    },
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "api",
+            "db"
+          ],
+          "description": "api (fbma reads a JSON API) or db (fbmq reads a database)."
+        },
+        "terminal": {
+          "type": "string",
+          "description": "The terminal reported on every row, for example the API's or the database's name. 1-128 characters."
+        },
+        "api": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "url": {
+              "type": "string",
+              "description": "The first page's URL (https; http only for hosts in the instance's runtime.allowedHttpApiHosts). Put secrets in headers, not in the URL."
+            },
+            "query": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Query parameters added to every request."
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Headers sent with every request, for example Authorization. In remote mode a header value that is a secret must be ${env:NAME}."
+            },
+            "format": {
+              "enum": [
+                "json",
+                "ndjson"
+              ],
+              "description": "json (one JSON document per page) or ndjson (one record per line)."
+            },
+            "records": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "format json: a JSON pointer to the array of records, for example /data. Null: the body is the array."
+            },
+            "paging": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "none",
+                    "pageNumber",
+                    "offset",
+                    "nextToken",
+                    "nextUrl",
+                    "linkHeader"
+                  ],
+                  "description": "none, pageNumber, offset, nextToken, nextUrl or linkHeader."
+                },
+                "param": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "pageNumber, offset, nextToken: the query parameter that carries the page, offset or token."
+                },
+                "first": {
+                  "type": "integer",
+                  "description": "pageNumber: the first page's number. Default 1."
+                },
+                "sizeParam": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The query parameter that carries the page size."
+                },
+                "size": {
+                  "type": "integer",
+                  "description": "The page size. pageNumber and offset need it to know the last page; 0: a short page is not detected, an empty page ends."
+                },
+                "tokenPointer": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "nextToken and nextUrl: a JSON pointer to the next token or URL in the body."
+                }
+              },
+              "additionalProperties": false
+            },
+            "fields": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "The attributes to read: name to JSON pointer, for example {\"customer\": \"/customer/id\"}. Empty: every top-level field."
+            },
+            "timeField": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The field with the record's time. Null: records have no time."
+            },
+            "timeUnit": {
+              "enum": [
+                "seconds",
+                "milliseconds",
+                "microseconds",
+                "nanoseconds"
+              ],
+              "description": "For a time stored as a number."
+            },
+            "timeOffsetMinutes": {
+              "type": "integer",
+              "description": "For times written without a zone: minutes east of UTC."
+            },
+            "cursorField": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "A field that only grows (a time or a number). Each read then starts after the last one. Needs idField."
+            },
+            "idField": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The field that identifies a record, so records at the last cursor value are not read twice."
+            },
+            "cursorParam": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "A query parameter that sends the cursor value to the API, so it filters on its side."
+            },
+            "caFile": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "A PEM file of certificate authorities to trust instead of the system's."
+            },
+            "limits": {
+              "type": "object",
+              "properties": {
+                "maxPages": {
+                  "type": "integer"
+                },
+                "maxPageMb": {
+                  "type": "integer"
+                },
+                "maxRecords": {
+                  "type": "integer"
+                },
+                "connectTimeoutMs": {
+                  "type": "integer"
+                },
+                "requestTimeoutMs": {
+                  "type": "integer"
+                },
+                "maxTries": {
+                  "type": "integer"
+                },
+                "maxRetryWaitMs": {
+                  "type": "integer"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false,
+          "description": "kind api: the API to read."
+        },
+        "db": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "driver": {
+              "type": "string",
+              "description": "duckdb, mysql (MySQL and MariaDB), postgres, sqlite or sqlserver."
+            },
+            "connection": {
+              "type": "string",
+              "description": "postgres: a libpq connection string that names its host (\"host=db dbname=shop user=reader password=${env:SHOP_DB_PASSWORD}\"). mysql: \"host=db port=3306 user=reader password=${env:SHOP_DB_PASSWORD} database=shop\". sqlserver: ODBC settings without a driver (\"Server=db,1433;Database=shop;UID=reader;PWD=${env:SHOP_DB_PASSWORD}\"). sqlite and duckdb: the database file. In remote mode a password must be ${env:NAME}. Use a read-only database user; for sqlserver it is required, as fbmq cannot keep a SQL Server query from writing."
+            },
+            "table": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "A table to read (schema.table). Exactly one of table and query."
+            },
+            "columns": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "With table: the columns to read. Empty: every column."
+            },
+            "query": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "One read-only SELECT statement. Exactly one of table and query."
+            },
+            "timeColumn": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "timeUnit": {
+              "enum": [
+                "seconds",
+                "milliseconds",
+                "microseconds",
+                "nanoseconds"
+              ]
+            },
+            "timeOffsetMinutes": {
+              "type": "integer"
+            },
+            "cursorColumn": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "A column that only grows, such as an id. Each read then starts after the last value read."
+            },
+            "maxRows": {
+              "type": "integer",
+              "description": "The most rows one read takes. 0: no limit. With a cursor column the next read goes on from there."
+            }
+          },
+          "additionalProperties": false,
+          "description": "kind db: the database to read."
+        },
+        "schedule": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "intervalSec": {
+              "type": "integer",
+              "description": "Seconds between reads, at least 60."
+            }
+          },
+          "additionalProperties": false,
+          "description": "How often fbmcp serve and the agent read the source. Null: only when run by hand or by the portal."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Where the records come from when it is not archives or files: an API (fbma) or a database (fbmq). Null: archives and files (extract and parse.parser)."
+    },
+    "extract": {
+      "type": "object",
+      "properties": {
+        "context": {
+          "type": "object",
+          "properties": {
+            "threads": {
+              "type": "integer"
+            },
+            "maxOpenArchives": {
+              "type": "integer"
+            },
+            "maxActiveArchives": {
+              "type": "integer"
+            },
+            "maxInnerArchives": {
+              "type": "integer"
+            },
+            "memoryBudgetMb": {
+              "type": "integer",
+              "description": "0 means memoryBudgetPercent of RAM, at most maxMemoryBudgetMb. A whole file (callback.chunked false) may be at most this divided by threads."
+            },
+            "memoryBudgetPercent": {
+              "type": "integer",
+              "description": "Used when memoryBudgetMb is 0: the share of RAM for the budget, 1-100. 0 means 75."
+            },
+            "maxMemoryBudgetMb": {
+              "type": "integer",
+              "description": "Used when memoryBudgetMb is 0: the upper bound of the budget. 0 means 16 GB."
+            },
+            "maxCpuPercent": {
+              "type": "integer",
+              "description": "1-100; 0 means no limit."
+            }
+          },
+          "additionalProperties": false
+        },
+        "kind": {
+          "enum": [
+            "zip",
+            "cab",
+            "zipWithCab",
+            "cabWithZip",
+            "cabWithCab",
+            "file",
+            "xlsx"
+          ],
+          "description": "zip, cab or a nested kind for archives; file when each input is the file to parse; xlsx for Excel workbooks."
+        },
+        "sheets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "kind xlsx: globs on the sheet names to read. Empty: every sheet."
+        },
+        "format": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Instead of kind: the inputs' format name (\"zip\", \"cab\")."
+        },
+        "innerFormat": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Instead of kind: the inner archives' format name, for nested archives."
+        },
+        "folder": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The folder in the archive to look in. Null or \"\" is the root."
+        },
+        "match": {
+          "type": "object",
+          "properties": {
+            "extensions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "File extensions, for example \".log\"."
+            },
+            "globs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Globs on the file name."
+            },
+            "pathGlobs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Globs on the path below folder."
+            },
+            "recursive": {
+              "type": "boolean",
+              "description": "Include sub-folders."
+            },
+            "caseSensitive": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "nested": {
+          "type": "object",
+          "properties": {
+            "innerDetect": {
+              "enum": [
+                "extension",
+                "magic"
+              ]
+            },
+            "innerFolder": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The folder of the outer archive to look for inner archives in. Null is anywhere."
+            },
+            "innerZipMode": {
+              "enum": [
+                "stream",
+                "materialize"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "strategy": {
+          "enum": [
+            "auto",
+            "locations",
+            "callback",
+            "folder"
+          ]
+        },
+        "callback": {
+          "type": "object",
+          "properties": {
+            "serial": {
+              "type": "boolean",
+              "description": "One thread, in archive order."
+            },
+            "chunked": {
+              "type": "boolean",
+              "description": "Hand files over in pieces of chunkSizeKb (default). false: whole files, at most fbme's memory budget divided by its threads each."
+            },
+            "chunkSizeKb": {
+              "type": "integer",
+              "description": "0 means 1024 (1 MB)."
+            },
+            "skipCrcCheck": {
+              "type": "boolean",
+              "description": "Skip CRC checks: in fbme (callback, folder) and in fbmp for files read in place. Stored files are then read zero-copy."
+            }
+          },
+          "additionalProperties": false
+        },
+        "folderOutput": {
+          "type": "object",
+          "properties": {
+            "layout": {
+              "enum": [
+                "perArchive",
+                "relativeToFolder",
+                "flat"
+              ]
+            },
+            "overwrite": {
+              "enum": [
+                "replace",
+                "skip",
+                "error",
+                "rename"
+              ]
+            },
+            "skipTimestamps": {
+              "type": "boolean"
+            },
+            "skipAttributes": {
+              "type": "boolean"
+            },
+            "durable": {
+              "type": "boolean",
+              "description": "Flush each file to the disk."
+            }
+          },
+          "additionalProperties": false,
+          "description": "Settings for the folder strategy. Files go to a temporary run folder that is deleted afterwards."
+        },
+        "ioMode": {
+          "enum": [
+            "auto",
+            "read",
+            "map"
+          ]
+        },
+        "hints": {
+          "type": "object",
+          "properties": {
+            "archiveCount": {
+              "type": "integer"
+            },
+            "totalBytes": {
+              "type": "integer"
+            },
+            "expectedEntries": {
+              "type": "integer"
+            }
+          },
+          "additionalProperties": false
+        },
+        "skipRows": {
+          "type": "integer",
+          "description": "kind file or xlsx: number of leading rows to skip before parsing (0-1000)."
+        }
+      },
+      "additionalProperties": false,
+      "description": "fbme: which archives and files to extract, and how."
+    },
+    "parse": {
+      "type": "object",
+      "properties": {
+        "context": {
+          "type": "object",
+          "properties": {
+            "threads": {
+              "type": "integer",
+              "description": "0 means the number of performance cores."
+            },
+            "memoryBudgetMb": {
+              "type": "integer",
+              "description": "0 means memoryBudgetPercent of RAM, at most maxMemoryBudgetMb."
+            },
+            "memoryBudgetPercent": {
+              "type": "integer",
+              "description": "Used when memoryBudgetMb is 0: the share of RAM for the budget, 1-100. 0 means 75."
+            },
+            "maxMemoryBudgetMb": {
+              "type": "integer",
+              "description": "Used when memoryBudgetMb is 0: the upper bound of the budget. 0 means 16 GB."
+            },
+            "maxCpuPercent": {
+              "type": "integer",
+              "description": "1-100; 0 means 100."
+            }
+          },
+          "additionalProperties": false
+        },
+        "parser": {
+          "type": "string",
+          "description": "lines, pattern, jsonl, syslog, logfmt, csv, xml, or a plugin's parser name."
+        },
+        "settings": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": "The parser's settings. Values may be strings, numbers, booleans or lists of strings."
+        },
+        "options": {
+          "type": "object",
+          "properties": {
+            "copyStrings": {
+              "type": "boolean"
+            },
+            "lineNumbers": {
+              "type": "boolean"
+            },
+            "multiline": {
+              "type": "boolean"
+            },
+            "keepMalformed": {
+              "type": "boolean"
+            },
+            "assumeSorted": {
+              "type": "boolean"
+            },
+            "defaultYear": {
+              "type": "integer",
+              "description": "Year for timestamps without one. 0 means the current year."
+            },
+            "maxRecords": {
+              "type": "integer",
+              "description": "0 means no limit."
+            },
+            "encoding": {
+              "enum": [
+                "auto",
+                "utf8",
+                "utf16le",
+                "utf16be",
+                "windows1250",
+                "windows1251",
+                "windows1252",
+                "windows1253",
+                "windows1254",
+                "windows1255",
+                "windows1256",
+                "windows1257",
+                "windows1258",
+                "iso88591",
+                "iso88592",
+                "iso88597",
+                "iso885915"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "decimal": {
+          "type": "string",
+          "enum": [
+            ".",
+            ","
+          ],
+          "default": ".",
+          "description": "How the files write decimals: \".\" (1,234.50) or \",\" (1.234,50 or 1 234,50). Stored text is not changed."
+        },
+        "filter": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "all": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "description": "true: keep every record."
+            },
+            "none": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "description": "true: keep no record."
+            },
+            "timeRange": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "from": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                },
+                "to": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "description": "Records with a time in [from, to). ISO 8601 strings or nanoseconds since 1970."
+            },
+            "contains": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "equals": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "prefix": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "exists": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "description": "true: the attribute exists. Needs attribute."
+            },
+            "regex": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "A PCRE2 regular expression."
+            },
+            "and": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object",
+                "properties": {
+                  "all": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ],
+                    "description": "true: keep every record."
+                  },
+                  "none": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ],
+                    "description": "true: keep no record."
+                  },
+                  "timeRange": {
+                    "$ref": "#/properties/parse/properties/filter/properties/timeRange",
+                    "description": "Records with a time in [from, to). ISO 8601 strings or nanoseconds since 1970.",
+                    "additionalProperties": false
+                  },
+                  "contains": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "equals": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "prefix": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "exists": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ],
+                    "description": "true: the attribute exists. Needs attribute."
+                  },
+                  "regex": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "A PCRE2 regular expression."
+                  },
+                  "and": {
+                    "$ref": "#/properties/parse/properties/filter/properties/and"
+                  },
+                  "or": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "$ref": "#/properties/parse/properties/filter/properties/and/items",
+                      "additionalProperties": false
+                    }
+                  },
+                  "not": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "all": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ],
+                        "description": "true: keep every record."
+                      },
+                      "none": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ],
+                        "description": "true: keep no record."
+                      },
+                      "timeRange": {
+                        "$ref": "#/properties/parse/properties/filter/properties/timeRange",
+                        "description": "Records with a time in [from, to). ISO 8601 strings or nanoseconds since 1970.",
+                        "additionalProperties": false
+                      },
+                      "contains": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "equals": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "prefix": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "exists": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ],
+                        "description": "true: the attribute exists. Needs attribute."
+                      },
+                      "regex": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "A PCRE2 regular expression."
+                      },
+                      "and": {
+                        "$ref": "#/properties/parse/properties/filter/properties/and"
+                      },
+                      "or": {
+                        "$ref": "#/properties/parse/properties/filter/properties/and/items/properties/or"
+                      },
+                      "not": {
+                        "$ref": "#/properties/parse/properties/filter/properties/and/items/properties/not",
+                        "additionalProperties": false
+                      },
+                      "attribute": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "For contains, equals, prefix, exists, regex: the attribute to test. Left out: the raw record."
+                      },
+                      "caseInsensitive": {
+                        "type": "boolean",
+                        "description": "For contains, equals, prefix, regex."
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "attribute": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "For contains, equals, prefix, exists, regex: the attribute to test. Left out: the raw record."
+                  },
+                  "caseInsensitive": {
+                    "type": "boolean",
+                    "description": "For contains, equals, prefix, regex."
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "or": {
+              "$ref": "#/properties/parse/properties/filter/properties/and/items/properties/or"
+            },
+            "not": {
+              "$ref": "#/properties/parse/properties/filter/properties/and/items/properties/not",
+              "additionalProperties": false
+            },
+            "attribute": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For contains, equals, prefix, exists, regex: the attribute to test. Left out: the raw record."
+            },
+            "caseInsensitive": {
+              "type": "boolean",
+              "description": "For contains, equals, prefix, regex."
+            }
+          },
+          "additionalProperties": false,
+          "description": "Which records to keep. Null keeps all."
+        },
+        "plugins": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "fbmp parser plugin files or folders. Relative to the workflow file."
+        }
+      },
+      "additionalProperties": false,
+      "description": "fbmp: how to parse the extracted files."
+    },
+    "report": {
+      "type": "object",
+      "description": "fbmdr: its own config schema, passed through, plus attributes: the parsed attributes to report, one text column each. fbmcp-w sets input."
+    },
+    "bridge": {
+      "type": "object",
+      "properties": {
+        "duplicateAttributes": {
+          "enum": [
+            "first",
+            "last",
+            "array"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "description": "How fbmp records become fbmdr NDJSON lines."
+    },
+    "terminal": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "enum": [
+            "none",
+            "machineName",
+            "archiveName",
+            "archiveFile"
+          ],
+          "description": "none, machineName (this computer), archiveName (regex on the archive's file name), archiveFile (regex on a file inside an archive)."
+        },
+        "pattern": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "archiveName and archiveFile: the regex. The terminal is its group 'terminal', or group 1."
+        },
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "archiveFile: the file inside the archive. With '/' it is a path glob below the root; without, a file name glob matched in every folder."
+        },
+        "archive": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "match": {
+              "type": "string",
+              "description": "A regex on the log archive's file name. Its named groups fill the {placeholders} of name."
+            },
+            "name": {
+              "type": "string",
+              "description": "The holding archive's file name, in the log archive's folder, for example \"{set}_CONFIG FOLDER.cab\"."
+            }
+          },
+          "additionalProperties": false,
+          "description": "archiveFile: the archive that holds the file, when it is not the log archive itself."
+        },
+        "kind": {
+          "enum": [
+            "zip",
+            "cab",
+            "zipWithCab",
+            "cabWithZip",
+            "cabWithCab",
+            "file",
+            "xlsx",
+            null
+          ],
+          "description": "archiveFile: the holding archive's kind. Null uses extract.kind with its nested settings."
+        },
+        "encoding": {
+          "enum": [
+            "auto",
+            "utf8",
+            "utf16le",
+            "utf16be",
+            "latin1"
+          ]
+        },
+        "maxFileKb": {
+          "type": "integer",
+          "description": "archiveFile: files larger than this count as missing."
+        },
+        "onMissing": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "enum": [
+                "fail",
+                "empty",
+                "value"
+              ]
+            },
+            "value": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The terminal reported with action 'value'."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "description": "How the terminal of each archive is found. Reported on every row."
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "groupBy": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The group columns: terminal, archive, file, day, or attrs.<key> for a parsed attribute. Default: terminal, day."
+        },
+        "reporters": {
+          "type": "array",
+          "description": "fbmdr reporters for the summary rows, in fbmdr's own schema. Empty: the summary is only in the run result."
+        }
+      },
+      "additionalProperties": false,
+      "description": "The aggregation of the matched rows, reported apart from them."
+    },
+    "categories": {
+      "type": "object",
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The category's name. It is also the row attribute that holds the derived value."
+              },
+              "attr": {
+                "type": "string",
+                "description": "The parsed attribute to derive the value from."
+              },
+              "regex": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "A regex on the attribute's value. The value is group 'value', or group 1. Empty: the attribute as it is."
+              },
+              "rules": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "string",
+                      "description": "The category value of a matching row."
+                    },
+                    "regex": {
+                      "type": "string",
+                      "description": "The regex that selects the rows with this value."
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "description": "Labels for the value: the first rule whose regex matches the attribute (or the regex capture) gives the value."
+              },
+              "fallback": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The value when the attribute is missing or no regex or rule matches. Empty: such a row is not counted."
+              },
+              "maxLength": {
+                "type": "integer",
+                "description": "The most characters kept of a value. 0 means 128; at most 512."
+              }
+            },
+            "additionalProperties": false
+          },
+          "description": "The categories to count. Each row's value of the chosen attribute (or a regex on it) is counted per UTC day."
+        },
+        "reporters": {
+          "type": "array",
+          "description": "fbmdr reporters for the category rows, in fbmdr's own schema. Empty: the categories are only in the run result."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Workflow-defined categories of findings: a value derived per row is counted per UTC day and reported apart from the rows."
+    },
+    "rules": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Unique within the workflow: lower-case letters, digits, '_' and '-', at most 64, starting with a letter."
+              },
+              "kind": {
+                "enum": [
+                  "duration",
+                  "sequence"
+                ],
+                "description": "duration: the time from a start step to an end step. sequence: 2-32 steps in order."
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Shown in the portal."
+              },
+              "by": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The correlation key: which lines belong to the same instance. terminal, archive, file, or attrs.<key>. A line without an attrs key is not used (counted as unkeyed)."
+              },
+              "within": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The longest an instance may stay open, for example \"30s\" or \"5m\" (units ms, s, m, h). Past it, the instance ends as timeout. Null: no limit."
+              },
+              "onRestart": {
+                "enum": [
+                  "restart",
+                  "parallel",
+                  "ignore"
+                ],
+                "description": "When step 1 comes again while an instance is open for the same key. restart: the open one is abandoned. parallel: both stay open; the next step goes to the oldest. ignore: the new start is ignored."
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Unique within the rule; same pattern as rule names. Default: step1, step2, …."
+                    },
+                    "filter": {
+                      "type": "object",
+                      "properties": {
+                        "all": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ],
+                          "description": "true: keep every record."
+                        },
+                        "none": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ],
+                          "description": "true: keep no record."
+                        },
+                        "timeRange": {
+                          "$ref": "#/properties/parse/properties/filter/properties/timeRange",
+                          "description": "Records with a time in [from, to). ISO 8601 strings or nanoseconds since 1970.",
+                          "additionalProperties": false
+                        },
+                        "contains": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "equals": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "prefix": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "exists": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ],
+                          "description": "true: the attribute exists. Needs attribute."
+                        },
+                        "regex": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "A PCRE2 regular expression."
+                        },
+                        "and": {
+                          "$ref": "#/properties/parse/properties/filter/properties/and"
+                        },
+                        "or": {
+                          "$ref": "#/properties/parse/properties/filter/properties/and/items/properties/or"
+                        },
+                        "not": {
+                          "$ref": "#/properties/parse/properties/filter/properties/and/items/properties/not",
+                          "additionalProperties": false
+                        },
+                        "attribute": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "For contains, equals, prefix, exists, regex: the attribute to test. Left out: the raw record."
+                        },
+                        "caseInsensitive": {
+                          "type": "boolean",
+                          "description": "For contains, equals, prefix, regex."
+                        }
+                      },
+                      "additionalProperties": false,
+                      "description": "The fbmp filter of the step's line, in the same format as parse.filter."
+                    },
+                    "mode": {
+                      "enum": [
+                        "required",
+                        "expected",
+                        "forbidden"
+                      ],
+                      "description": "required: the instance waits for this line. expected: missing when the next required step comes → failed. forbidden: seen before the next required step → failed."
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "description": "The steps, in order. The first and the last must be required."
+              },
+              "capture": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "step": {
+                      "type": "string",
+                      "description": "The step whose line the attribute is read from."
+                    },
+                    "attr": {
+                      "type": "string",
+                      "description": "The parsed attribute to copy."
+                    },
+                    "as": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The column name. Default: <step>_<attr>."
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "description": "Attributes copied from a step's line into the rule row."
+              },
+              "rows": {
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "description": "Whether each instance becomes a rule row. Null: true."
+              },
+              "keepStepText": {
+                "type": "boolean",
+                "description": "Whether the rule row keeps each step line's text (at most 512 characters each)."
+              },
+              "maxHits": {
+                "type": "integer",
+                "description": "The most step lines kept for this rule in one run. Past it, further lines are dropped and the result says truncated."
+              },
+              "reportOpen": {
+                "type": "boolean",
+                "description": "Whether an instance still open when the run ends is reported, as outcome open with its length so far (open_ms). False: it is dropped."
+              },
+              "display": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "question": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The section's title, as a question, for example \"When were terminals out of service?\"."
+                  },
+                  "caseOne": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "What one case is called, for example \"outage\"."
+                  },
+                  "caseMany": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "What several cases are called, for example \"outages\"."
+                  },
+                  "outcomes": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The outcome in plain words, for example \"Repeated\"."
+                        },
+                        "tone": {
+                          "enum": [
+                            "good",
+                            "bad",
+                            "neutral",
+                            null
+                          ],
+                          "description": "What the outcome means. Alerts and reports count the bad ones. Null: failed and timeout are bad, open is as completed, the others neutral."
+                        },
+                        "hide": {
+                          "type": "boolean",
+                          "description": "Leave cases with this outcome out of the section, alerts and reports."
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "description": "A name and a meaning per outcome (completed, failed, timeout, abandoned, open)."
+                  },
+                  "splitBy": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The field results are grouped by: terminal, or a field of the rule's rows. A personal field is refused."
+                  },
+                  "impact": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "description": "The impact in plain words, for example \"Room revenue\"."
+                      },
+                      "kind": {
+                        "enum": [
+                          "sum",
+                          "change"
+                        ],
+                        "description": "sum: the field added up over the case. change: from one captured number to another, in percent."
+                      },
+                      "field": {
+                        "type": "string",
+                        "description": "sum: the field to add up. change: the column with the later number."
+                      },
+                      "from": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "change: the column with the earlier number."
+                      },
+                      "lastYear": {
+                        "type": "boolean",
+                        "description": "sum, on condition rules: also show the same dates a year earlier."
+                      },
+                      "unit": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Shown after the number, for example \"EUR\"."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "A number shown beside each case."
+                  },
+                  "layout": {
+                    "enum": [
+                      "periods",
+                      "groups",
+                      "trend",
+                      "change",
+                      null
+                    ],
+                    "description": "periods: cases on a timeline. groups: results per value of splitBy. trend: change over time. change: before and after. Null: chosen from the rule."
+                  },
+                  "show": {
+                    "enum": [
+                      "always",
+                      "problems",
+                      "never"
+                    ],
+                    "description": "always; problems: only while a bad result is in the range; never."
+                  },
+                  "minLength": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Cases shorter than this are left out of the section, for example \"1h\". Same units as within."
+                  }
+                },
+                "additionalProperties": false,
+                "description": "How the portal shows the rule. Everything in it is optional."
+              }
+            },
+            "additionalProperties": false
+          },
+          "description": "The rules. Each rule's steps are fbmp filters tested on every line next to parse.filter."
+        },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Unique among the workflow's rules and conditions: lower-case letters, digits, '_' and '-', at most 64, starting with a letter."
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Shown in the portal."
+              },
+              "field": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The numeric field to watch. Null only with agg count, which counts rows."
+              },
+              "agg": {
+                "enum": [
+                  "avg",
+                  "sum",
+                  "min",
+                  "max",
+                  "count"
+                ],
+                "description": "How the rows of one bucket become one value."
+              },
+              "by": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The field each case belongs to, for example property_id: every value is watched on its own. '@source' is the terminal. Null: one series for the whole workflow."
+              },
+              "bucket": {
+                "enum": [
+                  "hour",
+                  "day",
+                  "month"
+                ],
+                "description": "The width of one step in time."
+              },
+              "weekdays": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "mon",
+                    "tue",
+                    "wed",
+                    "thu",
+                    "fri",
+                    "sat",
+                    "sun"
+                  ]
+                },
+                "description": "Only these days of the week (UTC) are watched. Empty: every day. Needs bucket hour or day."
+              },
+              "where": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Only rows with these field values are watched, for example { \"channel\": \"Direct\" }."
+              },
+              "start": {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "enum": [
+                      "below",
+                      "above"
+                    ],
+                    "description": "Whether the value must be below or above the limit."
+                  },
+                  "value": {
+                    "type": "number",
+                    "description": "The limit. With compareTo usual or lastYear it is a factor: 2 is twice the usual value."
+                  },
+                  "compareTo": {
+                    "enum": [
+                      "fixed",
+                      "usual",
+                      "lastYear"
+                    ],
+                    "description": "What value is compared with: fixed is the number itself, usual the median of the days before, lastYear the same dates a year earlier."
+                  }
+                },
+                "additionalProperties": false,
+                "description": "The limit that starts a case."
+              },
+              "end": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "op": {
+                    "enum": [
+                      "below",
+                      "above"
+                    ],
+                    "description": "Whether the value must be below or above the limit."
+                  },
+                  "value": {
+                    "type": "number",
+                    "description": "The limit. With compareTo usual or lastYear it is a factor: 2 is twice the usual value."
+                  },
+                  "compareTo": {
+                    "enum": [
+                      "fixed",
+                      "usual",
+                      "lastYear"
+                    ],
+                    "description": "What value is compared with: fixed is the number itself, usual the median of the days before, lastYear the same dates a year earlier."
+                  }
+                },
+                "additionalProperties": false,
+                "description": "The limit that ends it. Null: the case ends when the start limit no longer holds."
+              },
+              "usualDays": {
+                "type": "integer",
+                "description": "With compareTo usual: how many earlier days the usual value (their median) is taken from."
+              },
+              "minBuckets": {
+                "type": "integer",
+                "description": "The fewest buckets a case must last to count."
+              },
+              "display": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "question": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The section's title, as a question, for example \"When were terminals out of service?\"."
+                  },
+                  "caseOne": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "What one case is called, for example \"outage\"."
+                  },
+                  "caseMany": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "What several cases are called, for example \"outages\"."
+                  },
+                  "outcomes": {
+                    "$ref": "#/properties/rules/properties/entries/items/properties/display/properties/outcomes",
+                    "description": "A name and a meaning per outcome (completed, failed, timeout, abandoned, open)."
+                  },
+                  "splitBy": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The field results are grouped by: terminal, or a field of the rule's rows. A personal field is refused."
+                  },
+                  "impact": {
+                    "$ref": "#/properties/rules/properties/entries/items/properties/display/properties/impact",
+                    "description": "A number shown beside each case.",
+                    "additionalProperties": false
+                  },
+                  "layout": {
+                    "enum": [
+                      "periods",
+                      "groups",
+                      "trend",
+                      "change",
+                      null
+                    ],
+                    "description": "periods: cases on a timeline. groups: results per value of splitBy. trend: change over time. change: before and after. Null: chosen from the rule."
+                  },
+                  "show": {
+                    "enum": [
+                      "always",
+                      "problems",
+                      "never"
+                    ],
+                    "description": "always; problems: only while a bad result is in the range; never."
+                  },
+                  "minLength": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Cases shorter than this are left out of the section, for example \"1h\". Same units as within."
+                  }
+                },
+                "additionalProperties": false,
+                "description": "How the portal shows the rule. Everything in it is optional."
+              }
+            },
+            "additionalProperties": false
+          },
+          "description": "Condition rules: when a stored value was outside its limits. fbmcp-c works them out from the rows it keeps; the agent only checks their settings."
+        },
+        "rowReporters": {
+          "type": "array",
+          "description": "fbmdr reporters for the rule rows (one per instance), in fbmdr's own schema. Empty: no rule rows are reported."
+        },
+        "summaryReporters": {
+          "type": "array",
+          "description": "fbmdr reporters for the rule summaries, in fbmdr's own schema. Empty: the summaries are only in the run result."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Business rules: counts, durations and sequences of step lines, found next to parse.filter."
+    },
+    "dataset": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "shape": {
+          "enum": [
+            "events",
+            "records",
+            "measurements"
+          ],
+          "description": "events (something happened at a time; the default), records (one thing as it is, no time axis) or measurements (a value measured at a time or for a period)."
+        },
+        "dedupe": {
+          "type": "boolean",
+          "description": "true: fbmcp-c stores a row only once. A row read again unchanged is not added, and with key, only the latest version of each key counts; older versions are kept for as-of reads. fbmcp-c then computes the summaries, categories and measures itself. Needs a report reporter to fbmcp-c's /ingest/rows."
+        },
+        "key": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What identifies one thing: a field (for example a student id, with role id), or a list of fields that together identify it (for example [\"@source\", \"property_id\", \"@time\"]). @source is the row's terminal and @time its time. With dedupe, a newer row of the same key replaces the older one."
+        },
+        "fields": {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "id",
+                  "dimension",
+                  "measure",
+                  "time",
+                  "text",
+                  "personal"
+                ]
+              },
+              {
+                "type": "object",
+                "required": [
+                  "role"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "id",
+                      "dimension",
+                      "measure",
+                      "time",
+                      "text",
+                      "personal"
+                    ]
+                  },
+                  "label": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "unit": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "format": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "plain",
+                      "currency",
+                      "percent",
+                      "integer",
+                      "compact",
+                      "durationMs",
+                      null
+                    ]
+                  },
+                  "defaultAgg": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "avg",
+                      "sum",
+                      "min",
+                      "max",
+                      "p50",
+                      "p90",
+                      "p95",
+                      "count",
+                      null
+                    ]
+                  },
+                  "polarity": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "higherBetter",
+                      "lowerBetter",
+                      "neutral",
+                      null
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "description": "Report or derived attributes and their role (shorthand string or object with role, label, unit, format, defaultAgg, polarity). Personal fields are masked by fbmcp-c and may not be counted."
+        },
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Optional logical group name (1-64 characters)."
+        },
+        "source": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "label": {
+              "type": "string",
+              "description": "The name shown instead of \"Terminal\", for example School. 1-32 characters."
+            }
+          },
+          "additionalProperties": false,
+          "description": "How the portal names the source of each row (the terminal column)."
+        },
+        "labels": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "one": {
+              "type": "string",
+              "description": "One row, for example grade. 1-32 characters."
+            },
+            "many": {
+              "type": "string",
+              "description": "Many rows, for example grades. 1-32 characters."
+            }
+          },
+          "additionalProperties": false,
+          "description": "What the portal calls one row and many rows, for example grade and grades. Without it the portal says event and events."
+        },
+        "subject": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "field": {
+              "type": "string",
+              "description": "The report attribute that names the subject, for example student_id. Its role must be id or dimension, never personal. It must hold the same values in every linked workflow."
+            },
+            "label": {
+              "type": "string",
+              "description": "What one subject is called, for example Student. 1-32 characters."
+            }
+          },
+          "additionalProperties": false,
+          "description": "Who or what the rows are about, for example a student. Workflows with the same subject field are linked: the portal shows one subject across all of them."
+        },
+        "views": {
+          "type": "array",
+          "description": "The charts the portal shows for this workflow: tile specs in fbmcp-c's dashboard format, without workflow and range (a view follows the portal's range). fbmcp-c checks them when the config is stored; fbmcp-w only keeps them. At most 20."
+        },
+        "order": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": "The order of a dimension's values, lowest first, for example mother_education: [none, primary, secondary, higher]. The portal lists those values in that order instead of by size. A field that is not here keeps the value order of the data (numbers in names such as \"2-5 h\" are ordered by the portal). Each field must have role dimension; at most 64 values per field."
+        },
+        "dashboard": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "preset": {
+              "enum": [
+                "monitoring",
+                "schools",
+                "hotels",
+                "financial",
+                "real-estate"
+              ],
+              "description": "The dedicated dashboard preset for this workspace: monitoring, schools, hotels, financial, or real-estate."
+            },
+            "role": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Semantic role of this workflow inside its workspace, e.g. errors, crashes, directory, assessments, pnl, operations, transactions, ohlcv. 1-32 characters."
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Optional display title for the workspace. Defaults to dataset.group or workflow id. 1-64 characters."
+            },
+            "defaultRange": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Default time window when opening the dashboard, e.g. 24h, 7d, 30d, 90d, 12m, or all."
+            },
+            "severity": {
+              "enum": [
+                "critical",
+                "high",
+                "medium",
+                "low",
+                "info",
+                null
+              ],
+              "description": "Visual severity tier for monitoring workflows (critical, high, medium, low, info)."
+            },
+            "currency": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Currency code or unit for company/financial dashboards, e.g. EUR, USD, USDT. 1-12 characters."
+            },
+            "slots": {
+              "type": "object",
+              "description": "Preset-specific semantic column bindings mapping dataset fields into dashboard widgets."
+            }
+          },
+          "additionalProperties": false,
+          "description": "Dedicated dashboard preset and semantic slot bindings configured at data ingestion setup (monitoring, schools, hotels, financial, real-estate)."
+        }
+      },
+      "additionalProperties": false,
+      "description": "What the rows are and what each field is for, so the portal shows charts that fit. Null: events."
+    },
+    "derive": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Derived attribute name."
+          },
+          "fromAttr": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Source parsed or earlier derived attribute name."
+          },
+          "fromFile": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Regex with (?<value>...) or capture group 1 applied to the file name."
+          },
+          "fromArchive": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Regex with (?<value>...) or capture group 1 applied to the outer archive file name."
+          },
+          "fromPath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Regex with (?<value>...) or capture group 1 applied to the inner path inside the archive."
+          },
+          "fromSheet": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Regex with (?<value>...) or capture group 1 applied to the XLSX sheet name."
+          },
+          "regex": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional regex capture (?<value>...) or group 1 applied after reading the source value."
+          },
+          "map": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Exact lookup map replacing matched keys with display values."
+          },
+          "rules": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/properties/categories/properties/entries/items/properties/rules/items",
+              "additionalProperties": false
+            },
+            "description": "Ordered regex classification rules (first match wins)."
+          },
+          "buckets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "min": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Inclusive lower bound."
+                },
+                "max": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Exclusive upper bound."
+                },
+                "label": {
+                  "type": "string",
+                  "description": "Label assigned to numbers in this bucket."
+                }
+              },
+              "additionalProperties": false
+            },
+            "description": "Numeric range buckets [min, max) assigning a band label."
+          },
+          "expr": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Safe arithmetic expression over numeric attributes, e.g. \"(close - open) / open * 100\"."
+          },
+          "dateDiffDays": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "from": {
+                "type": "string",
+                "description": "Start date attribute name (e.g. arrival_date or booking_date)."
+              },
+              "to": {
+                "type": "string",
+                "description": "End date attribute name (e.g. departure_date or arrival_date)."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Whole-day difference between two date attributes (to - from), e.g. nights or lead_time."
+          },
+          "fallback": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Fallback value when missing or unmatched. Empty drops the derived value."
+          },
+          "maxLength": {
+            "type": "integer",
+            "description": "Maximum length kept (0 means 128; at most 512)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "description": "Unified row-level derivations evaluated during ingestion: filename/path/sheet captures, lookups, regex rules, numeric bucketing, or arithmetic expressions."
+    },
+    "expand": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "startAttr": {
+          "type": "string",
+          "description": "Inclusive start date attribute (e.g. arrival_date)."
+        },
+        "endAttr": {
+          "type": "string",
+          "description": "Exclusive end date attribute (e.g. departure_date)."
+        },
+        "nightAttr": {
+          "type": "string",
+          "description": "Output attribute name for each expanded night date (ISO YYYY-MM-DD). Default: stay_date."
+        },
+        "splitAttrs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Numeric attributes divided evenly across expanded nights (e.g. room_revenue, total_revenue)."
+        },
+        "maxNights": {
+          "type": "integer",
+          "description": "Safety cap on nights expanded per row (1-366, default 365)."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Optional stay-night / date-range row expansion (explodes [startAttr, endAttr) into one row per night)."
+    },
+    "audit": {
+      "type": "object",
+      "properties": {
+        "hashFiles": {
+          "type": "boolean",
+          "description": "Also compute SHA-256 of files read in place (locations strategy). Reads them twice."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

@@ -17,14 +17,16 @@ ASP.NET Core on .NET 10 with the official C# MCP SDK. Stateless Streamable HTTP 
 - It acts as the signed-in user and keeps nothing. It lets in only users with the fbmcp-c role operator or admin (the token's `resource_access.fbmcp-c.roles`); viewers get 403. fbmcp-c and fbmcp-assist still check the user's roles on every call, exactly as they do for daph.
 - It changes the same things daph's Settings pages change, through the same APIs. So a change made here shows in daph, with the same revisions and audit.
 - It does not change dashboards, start runs, or read matched rows. For questions about the data, use [fbmcp-query](../fbmcp-query).
-- The tools that change something say so in their MCP annotations (`readOnlyHint: false`), and the ones that cannot be undone or that cut something off are marked destructive. The server's instructions ask the assistant to confirm those with the user first.
+- The tools that change something say so in their MCP annotations (`readOnlyHint: false`), and the ones that cannot be undone or that cut something off are marked destructive. The server's instructions ask the assistant to confirm those with the user first. Saving a config goes further: the server itself asks the user, or answers with the changes first ([docs/tools.md](docs/tools.md#confirming-a-save)).
+- It is enough on its own to make a rule from pasted log lines: `workflow_help` explains the format and `test_workflow_config` tries it. The skill [fbmcp-rule-from-logs](../../platform/fbmcp-admin/skills/fbmcp-rule-from-logs/SKILL.md) has the steps. Whole archives on a user's disk need the local servers.
 
 ## Tools
 
 | Tool | Does | Role (checked by) |
 |---|---|---|
 | `list_workflows`, `get_workflow`, `list_revisions`, `get_revision`, `diff_revisions`, `list_rules` | Read workflows, their configs (with the rules section) and attention thresholds, revisions and diffs | viewer (fbmcp-c) |
-| `save_workflow_config` | Saves a whole config as a new revision, only on top of the revision read (`eTag`), or creates a new workflow | operator (fbmcp-c) |
+| `workflow_help` | How a config or a rule is written: a guide, and the JSON Schema of one section | operator (the door) |
+| `save_workflow_config` | Saves a whole config as a new revision, only on top of the revision read (`eTag`), or creates a new workflow. The user confirms first ([how](docs/tools.md#confirming-a-save)) | operator (fbmcp-c) |
 | `set_attention_thresholds` | Replaces the thresholds that make the Overview call a workflow unusual | operator (fbmcp-c) |
 | `preview_rule` | Tries a rule about a value on the stored data: how many cases it would find; nothing stored | operator (fbmcp-c) |
 | `sandbox_status`, `test_workflow_config` | Runs a config on pasted log lines in fbmcp-c's sandbox: what it matches, counts and why; nothing stored | operator (fbmcp-c) |
@@ -62,6 +64,7 @@ dotnet run --project src/Fbmcp.Admin     # http://localhost:5110/mcp
 
 - `dotnet run` needs fbmcp-a, Keycloak, fbmcp-c and (for the AI mode tools) fbmcp-assist, for example from [fbmcp-docker](../../../fbmcp-docker).
 - Put the shared secret in `src/Fbmcp.Admin/appsettings.Local.json` (not committed): `{"Auth":{"ServiceSecret":"..."}}`.
+- `src/Fbmcp.Admin/Schema/workflow.schema.json` is a copy of fbmcp-w's `docs/schema/workflow.schema.json`. A test compares them when fbmcp-w is next to this repository; copy it again when the config format changes.
 - The contract test checks every fbmcp-c call against `fbmcp-c/docs/api/operator.openapi.json` in the sibling repository (or in `$FBMCP_SRC`).
 - In Docker, fbmcp-docker runs it as the `fbmcp-admin` service on port 5110.
 

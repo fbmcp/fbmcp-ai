@@ -69,12 +69,14 @@ builder.Services.AddMcpServer(options =>
             "the Overview's attention thresholds per workflow, agents and their credentials, licenses, and daph's AI " +
             "mode (on or off, and its model). fbmcp-c and fbmcp-assist check the user's roles for every change. Read " +
             "before you write: get_workflow before save_workflow_config (pass its eTag), get_ai_mode before " +
-            "set_ai_model. Try a changed config on sample lines with test_workflow_config before saving it. Tell the " +
-            "user what will change and get a yes before disable_agent, revoke_credential, switch_ai_off, " +
-            "set_attention_thresholds and saving a config.";
+            "set_ai_model. Call workflow_help before writing a config or a rule. Try a changed config on sample lines with " +
+            "test_workflow_config before saving it. save_workflow_config never saves at the first call: the user is asked, " +
+            "or it answers with the changes to show them. Tell the user what will change and get a yes before " +
+            "disable_agent, revoke_credential, switch_ai_off and set_attention_thresholds.";
     })
     .WithHttpTransport()
     .WithTools<WorkflowTools>()
+    .WithTools<HelpTools>()
     .WithTools<AgentTools>()
     .WithTools<LicenseTools>()
     .WithTools<AiModeTools>()

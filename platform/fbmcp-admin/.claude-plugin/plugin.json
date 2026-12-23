@@ -1,7 +1,7 @@
 {
   "name": "fbmcp-admin",
   "version": "4.0.0",
-  "description": "Configure an fbmcp portal: workflow configs and rules (tried in the sandbox first), attention thresholds, agents and credentials, licenses, and daph's AI mode. For operators and admins.",
+  "description": "Configure an fbmcp portal: workflow configs and rules (tried in the sandbox first), attention thresholds, agents and credentials, licenses, and daph's AI mode. Includes a skill that makes a rule from sample log lines. For operators and admins.",
   "author": {
     "name": "Ioannis Brant-Ioannidis"
   },

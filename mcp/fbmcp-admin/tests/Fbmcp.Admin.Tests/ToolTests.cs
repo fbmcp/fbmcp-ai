@@ -19,18 +19,19 @@ public class WorkflowToolTests
     [Fact]
     public async Task Saving_a_config_sends_the_etag_so_it_lands_only_on_that_revision()
     {
-        (OperatorClient api, FakeHandler h) = Fake.Operator(_ => (HttpStatusCode.OK,
-            """{"workflowId":"atm-errors","revision":"8","eTag":"\"r8\"","warnings":["rules[0]: unknown outcome"]}"""));
+        (OperatorClient api, FakeHandler h) = Fake.Operator(r => (HttpStatusCode.OK, r.Method == HttpMethod.Get
+            ? """{"eTag":"\"r7\"","config":{"parse":{}}}"""
+            : """{"workflowId":"atm-errors","revision":"8","eTag":"\"r8\"","warnings":["rules[0]: unknown outcome"]}"""));
         var tools = new WorkflowTools(api);
 
-        SavedOut saved = await tools.SaveWorkflowConfig("atm-errors", Config("""{"parse":{},"rules":[]}"""), "\"r7\"");
+        SavedOut asked = await tools.SaveWorkflowConfig("atm-errors", Config("""{"parse":{},"rules":[]}"""), "\"r7\"");
+        SavedOut saved = await tools.SaveWorkflowConfig("atm-errors", Config("""{"rules":[],"parse":{}}"""), "\"r7\"", asked.Confirmation);
 
-        HttpRequestMessage r = Assert.Single(h.Requests);
-        Assert.Equal(HttpMethod.Put, r.Method);
+        HttpRequestMessage r = Assert.Single(h.Requests, r => r.Method == HttpMethod.Put);
         Assert.Equal("/api/v1/workflows/atm-errors/config", r.RequestUri!.AbsolutePath);
         Assert.Equal("\"r7\"", Assert.Single(r.Headers.GetValues("If-Match")));
         Assert.False(r.Headers.Contains("If-None-Match"));
-        Assert.Equal("""{"config":{"parse":{},"rules":[]}}""", h.Bodies[0]);
+        Assert.Equal("""{"config":{"rules":[],"parse":{}}}""", h.Bodies[^1]);
         Assert.Equal("8", saved.Revision!.ToString());
         Assert.Equal("\"r8\"", saved.ETag);
         Assert.Equal(["rules[0]: unknown outcome"], saved.Warnings);
@@ -40,10 +41,12 @@ public class WorkflowToolTests
     public async Task Without_an_etag_it_only_creates_a_new_workflow()
     {
         (OperatorClient api, FakeHandler h) = Fake.Operator(_ => (HttpStatusCode.OK, """{"revision":1,"eTag":"\"r1\"","warnings":[]}"""));
+        var tools = new WorkflowTools(api);
 
-        await new WorkflowTools(api).SaveWorkflowConfig("new-wf", Config("{}"));
+        SavedOut asked = await tools.SaveWorkflowConfig("new-wf", Config("""{"id":"new-wf"}"""));
+        await tools.SaveWorkflowConfig("new-wf", Config("""{"id":"new-wf"}"""), confirmation: asked.Confirmation);
 
-        Assert.Equal("*", Assert.Single(h.Requests[0].Headers.GetValues("If-None-Match")));
+        Assert.Equal("*", Assert.Single(Assert.Single(h.Requests).Headers.GetValues("If-None-Match")));
     }
 
     [Fact]
