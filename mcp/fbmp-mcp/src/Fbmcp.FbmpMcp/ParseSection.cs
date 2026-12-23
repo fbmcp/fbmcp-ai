@@ -18,6 +18,19 @@ internal enum TextEncoding
     [JsonStringEnumMemberName("utf8")] Utf8,
     [JsonStringEnumMemberName("utf16le")] Utf16Le,
     [JsonStringEnumMemberName("utf16be")] Utf16Be,
+    [JsonStringEnumMemberName("windows1250")] Windows1250,
+    [JsonStringEnumMemberName("windows1251")] Windows1251,
+    [JsonStringEnumMemberName("windows1252")] Windows1252,
+    [JsonStringEnumMemberName("windows1253")] Windows1253,
+    [JsonStringEnumMemberName("windows1254")] Windows1254,
+    [JsonStringEnumMemberName("windows1255")] Windows1255,
+    [JsonStringEnumMemberName("windows1256")] Windows1256,
+    [JsonStringEnumMemberName("windows1257")] Windows1257,
+    [JsonStringEnumMemberName("windows1258")] Windows1258,
+    [JsonStringEnumMemberName("iso88591")] Iso88591,
+    [JsonStringEnumMemberName("iso88592")] Iso88592,
+    [JsonStringEnumMemberName("iso88597")] Iso88597,
+    [JsonStringEnumMemberName("iso885915")] Iso885915,
 }
 
 internal sealed record ParseConfig
@@ -220,6 +233,7 @@ internal static class ParserCatalog
             ["logfmt"] = ["time_keys"],
             ["syslog"] = ["year"],
             ["csv"] = ["delimiter", "quote", "header", "quoted_newlines", "columns", "time_keys"],
+            ["xml"] = ["record_path", "inherit", "max_depth", "time_keys"],
         };
 
     /// <summary>Keys whose value fbmp reads as a boolean.</summary>
@@ -253,6 +267,19 @@ internal static class ParseMapping
                 TextEncoding.Utf8 => FbmpEncoding.Utf8,
                 TextEncoding.Utf16Le => FbmpEncoding.Utf16Le,
                 TextEncoding.Utf16Be => FbmpEncoding.Utf16Be,
+                TextEncoding.Windows1250 => FbmpEncoding.Windows1250,
+                TextEncoding.Windows1251 => FbmpEncoding.Windows1251,
+                TextEncoding.Windows1252 => FbmpEncoding.Windows1252,
+                TextEncoding.Windows1253 => FbmpEncoding.Windows1253,
+                TextEncoding.Windows1254 => FbmpEncoding.Windows1254,
+                TextEncoding.Windows1255 => FbmpEncoding.Windows1255,
+                TextEncoding.Windows1256 => FbmpEncoding.Windows1256,
+                TextEncoding.Windows1257 => FbmpEncoding.Windows1257,
+                TextEncoding.Windows1258 => FbmpEncoding.Windows1258,
+                TextEncoding.Iso88591 => FbmpEncoding.Iso8859_1,
+                TextEncoding.Iso88592 => FbmpEncoding.Iso8859_2,
+                TextEncoding.Iso88597 => FbmpEncoding.Iso8859_7,
+                TextEncoding.Iso885915 => FbmpEncoding.Iso8859_15,
                 _ => FbmpEncoding.Auto,
             },
         };

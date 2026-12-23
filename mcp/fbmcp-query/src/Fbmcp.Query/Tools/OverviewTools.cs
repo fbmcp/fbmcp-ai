@@ -14,7 +14,7 @@ namespace Fbmcp.Query.Tools;
 internal sealed record SignalOut(string Kind, string Text, double Score, string? Terminal = null, string? Rule = null);
 
 internal sealed record RuleNowOut(
-    string Rule, string? Kind, long Last24h, long Failures24h, double? FailShare24h, double? UsualFailShare, long? P95Ms24h, long? UsualP95Ms);
+    string Rule, string Question, string? Kind, long Last24h, long Problems24h, double? ProblemShare24h, double? UsualProblemShare, long? P95Ms24h, long? UsualP95Ms);
 
 internal sealed record WorkflowNowOut(
     string Workflow, string? Description, long Last24h, double UsualDay, double? TimesUsual, string? NewestData,
@@ -42,7 +42,7 @@ internal sealed class OverviewTools(OperatorClient api, PortalLinks links, TimeP
     [Description(
         "Compares the last 24 hours of every workflow (or one) with its usual day (the average of the days before) and " +
         "lists the ones that look unusual, worst first, with the reasons: far more events than usual, one terminal far " +
-        "above its own usual day, rule flows failing more often, or rule flows slower (p95). Use it first for 'is " +
+        "above its own usual day, a rule's problems happening more often or lasting longer, or its cases being slower. Use it first for 'is " +
         "anything wrong', 'what needs attention' or 'anything unusual today'. Fast: one request.")]
     public Task<OverviewOut> WorkflowOverview(
         [Description("Only this workflow id. Empty: every workflow.")] string? workflow = null,
@@ -71,8 +71,9 @@ internal sealed class OverviewTools(OperatorClient api, PortalLinks links, TimeP
         return new OverviewOut(TimeRange.Iso(o.At), moved, o.BaselineDays, all.Count, unusual, usual, links.Overview(),
             when + "usualDay is the average of the baseline days before the 24 hours. A workflow is unusual when a signal " +
             "passes its thresholds (the portal's defaults, or the workflow's own in thresholds): events at least 2x the " +
-            "usual day and 100 more; a terminal at least 4x its usual day and 200 more; failed and timed-out flows at " +
-            "least 2x their usual share and 20 or more; p95 at least 1.5x the usual p95 over 20 or more timed flows. " +
+            "usual day and 100 more; a terminal at least 4x its usual day and 200 more; a rule's problems at " +
+            "least 2x their usual share and 20 or more (or, when every case is a problem, lasting 2x the usual time a day); " +
+            "the slowest 5% of its cases 1.5x as slow as usual, over 20 or more. " +
             "Agents offline and failed runs are not here: see list_agents and list_runs.");
     });
 
@@ -124,29 +125,44 @@ internal sealed class OverviewTools(OperatorClient api, PortalLinks links, TimeP
                 ratio, x.Terminal));
         }
 
-        // Rule flows that fail more often, or take longer, than usual.
+        // Rules whose problems happen more often or last longer, or whose cases take longer, than usual.
         var rules = new List<RuleNowOut>();
         foreach (OverviewRuleDto r in w.Rules)
         {
             OverviewRuleWindowDto now = r.Last24h;
             OverviewRuleWindowDto b = r.Baseline;
+            RuleDisplayDto d = r.Display;
             double? share = now.Count > 0 ? (double)now.Failures / now.Count : null;
             double? usualShare = b.Count > 0 ? (double)b.Failures / b.Count : null;
-            rules.Add(new RuleNowOut(r.Rule, r.Kind, now.Count, now.Failures, Round(share), Round(usualShare), now.P95, b.P95));
+            rules.Add(new RuleNowOut(r.Rule, d.Question, r.Kind, now.Count, now.Failures, Round(share), Round(usualShare), now.P95, b.P95));
 
+            if (d.CaseIsProblem)
+            {
+                // Every case is a problem, so a share says nothing: compare how long they lasted together.
+                double usualMs = (double)b.BadMs / days;
+                if (now.Failures > 0 && now.BadMs > 0 && now.BadMs >= t.FailRatio * usualMs)
+                {
+                    signals.Add(new SignalOut("failures",
+                        $"{d.Question} {now.Failures} {(now.Failures == 1 ? d.CaseOne : d.CaseMany)}, {Length(now.BadMs)} in 24 hours, " +
+                        (usualMs > 0 ? $"usually {Length(usualMs)} a day" : "usually none"),
+                        usualMs > 0 ? now.BadMs / usualMs : t.FailRatio * 2, Rule: r.Rule));
+                }
+                continue;
+            }
             if (share is { } s && now.Failures >= t.FailMin && (usualShare is not > 0 || s >= t.FailRatio * usualShare.Value))
             {
-                string what = now.Failed == 0 ? "timed out" : now.Failed == now.Failures ? "failed" : "failed or timed out";
-                double score = usualShare is > 0 ? s / usualShare.Value : t.FailRatio * 2;
+                string what = string.Join(" or ", d.Outcomes.Values.Where(o => o is { Tone: "bad", Hide: false }).Select(o => o.Label));
                 signals.Add(new SignalOut("failures",
-                    $"{r.Rule}: {Pct(s)} {what} ({now.Failures} of {now.Count})" + (usualShare is > 0 ? $", usually {Pct(usualShare.Value)}" : ", usually none"),
-                    score, Rule: r.Rule));
+                    $"{d.Question} {Pct(s)} of {d.CaseMany}: {what} ({now.Failures} of {now.Count})" +
+                    (usualShare is > 0 ? $", usually {Pct(usualShare.Value)}" : ", usually none"),
+                    usualShare is > 0 ? s / usualShare.Value : t.FailRatio * 2, Rule: r.Rule));
             }
             if (now.P95 is { } p95 && b.P95 is > 0 && now.Timed >= t.SlowMin && (double)p95 / b.P95.Value >= t.SlowRatio)
             {
                 double ratio = (double)p95 / b.P95.Value;
                 signals.Add(new SignalOut("slow",
-                    $"{r.Rule}: 95% of flows took up to {p95} ms, usually up to {b.P95} ms ({Times(ratio)})", ratio, Rule: r.Rule));
+                    $"{d.Question} The slowest 5% of {d.CaseMany} took over {Length(p95)}, usually over {Length(b.P95.Value)} ({Times(ratio)})",
+                    ratio, Rule: r.Rule));
             }
         }
 
@@ -164,6 +180,14 @@ internal sealed class OverviewTools(OperatorClient api, PortalLinks links, TimeP
     private static string Times(double ratio) => ratio.ToString("0.#", CultureInfo.InvariantCulture) + "x";
 
     private static string Num(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+
+    private static string Length(double ms) => ms switch
+    {
+        < 1000 => Num(ms) + " ms",
+        < 60_000 => Num(ms / 1000) + " s",
+        < 3_600_000 => Num(ms / 60_000) + " min",
+        _ => Num(ms / 3_600_000) + " h",
+    };
 
     private static string Pct(double share) => (share * 100).ToString("0.#", CultureInfo.InvariantCulture) + "%";
 

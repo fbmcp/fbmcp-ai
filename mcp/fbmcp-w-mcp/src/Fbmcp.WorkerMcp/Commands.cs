@@ -52,7 +52,7 @@ internal static class Commands
             string rows = Path.Combine(temp, "rows.ndjson");
             var workflow = new JsonObject
             {
-                ["schemaVersion"] = 1,
+                ["schemaVersion"] = 10,
                 ["id"] = "check",
                 ["extract"] = new JsonObject { ["kind"] = "zip", ["match"] = new JsonObject { ["extensions"] = new JsonArray(".log"), ["recursive"] = true } },
                 ["parse"] = new JsonObject

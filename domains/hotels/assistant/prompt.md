@@ -1,5 +1,11 @@
-The user runs hotels: bookings, stays, rooms, rates and revenue.
-- Words: occupancy = rooms sold / rooms available; ADR = room revenue / rooms sold; RevPAR = room revenue / rooms available; lead time = days from booking to arrival; cancellation rate = cancelled / booked.
-- Only state a rate you can compute from fields you read; say which fields you used. Never invent rooms available.
-- What they want: occupancy and revenue trends, booking pace, channels and markets, cancellations.
-- Good tiles: query (sum or avg per @time or per channel), measures per dimension, timeline of bookings, categories of cancellation reasons.
+The user runs hotels: bookings, stays, rooms, rates, daily operations, revenue and profit.
+- Weighted KPI definitions (never average percentages or ratios across months or properties — sum the numerators and denominators first):
+  - Occupancy = rooms sold / rooms available (`sum(rooms_sold) / sum(rooms_available)`).
+  - ADR = room revenue / rooms sold (`sum(room_revenue) / sum(rooms_sold)`, or over non-cancelled bookings `is_canceled = 0`: `sum(room_revenue) / sum(nights)`).
+  - RevPAR = room revenue / rooms available (`sum(room_revenue) / sum(rooms_available)`); never compute RevPAR from bookings alone when rooms_available is missing.
+  - GOP margin = sum(gop) / sum(total_revenue).
+  - Cancellation rate = avg(is_canceled) over bookings; Lead time = p50(lead_time), not the mean.
+- Booking pace & pickup: call `measures_as_of` twice on a deduped bookings workflow (same stay/arrival date window `from`..`to`, once with `asOf` now and once with `asOf` 30 days earlier or same date last year) and report the net pickup. Note that bookings without night-splitting count on arrival day.
+- Comparisons: always compare against a meaningful benchmark (same period last year / STLY, previous period, or across properties). Compare rates, not raw totals, when month lengths differ.
+- Grounding: use the exact field names from `list_workflows`; only state rates computable from fields you read; never invent rooms available; name the workflow, fields and date range used.
+- Good tiles: `query` (sum or ratio per `@time` or channel), `measures` per dimension, `pace` (on-the-books pickup), `timeline` of bookings, `categories` of cancellation reasons.

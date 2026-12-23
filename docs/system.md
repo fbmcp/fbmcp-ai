@@ -3,7 +3,7 @@
 
 # The fbmcp system, seen from fbmcp-ai
 
-fbmcp finds events in log files that sit inside archives on many machines, and shows them to people. The whole
+fbmcp finds events in log files that sit inside archives on many machines, and records in APIs and databases, and shows them to people. The whole
 system, with every repository and every flow, is described in daph's
 [system architecture](../../daph/docs/system.md). This page shows where fbmcp-ai fits in it.
 
@@ -12,7 +12,7 @@ system, with every repository and every flow, is described in daph's
 ```mermaid
 flowchart LR
   subgraph agents["Agent machines"]
-    w["fbmcp-w + libfbme, libfbmp, libfbmdr"]
+    w["fbmcp-w + libfbme, libfbmp,<br/>libfbma, libfbmq, libfbmdr"]
   end
   subgraph server["Server side"]
     c["fbmcp-c<br/>operator API /api/v1"]
@@ -81,7 +81,8 @@ flowchart LR
 - fbmcp-assist sends questions only to model hosts the operator listed (`Llm:AllowedHosts`, plus OpenAI, Anthropic and
   the configured `Llm:BaseUrl`), and limits each user to `RateLimit:ChatPerMinute` turns a minute.
 - The model only proposes tile specs. daph reads every number from fbmcp-c with the user's own token.
-- The local MCP servers are not part of an installation. They run where the AI agent runs, on its files.
+- The local MCP servers are not part of an installation. They run where the AI agent runs, on its files. fbmcp-w-mcp checks workflows that read an API or a database, but never runs
+  them.
 - A domain endpoint narrows what the user sees; it never widens it. fbmcp-c still checks every call.
 
 See [architecture.md](architecture.md) for the inside of fbmcp-ai.

@@ -11,10 +11,10 @@ namespace Fbmcp.Assist.Tools;
 /// </summary>
 internal static class TileSchema
 {
-    public static readonly string[] Kinds = ["total", "timeline", "terminals", "categories", "categoryTrend", "attribute", "ruleOutcomes", "ruleDurations", "workflows", "attention", "runs", "agents", "note", "measures", "measureSpread", "query"];
+    public static readonly string[] Kinds = ["total", "timeline", "terminals", "categories", "categoryTrend", "attribute", "ruleOutcomes", "ruleDurations", "workflows", "attention", "runs", "agents", "note", "measures", "measureSpread", "query", "pace"];
     public static readonly string[] Splits = ["terminal", "workflow", "archive", "file"];
-    public static readonly string[] Compares = ["previousPeriod"];
-    public static readonly string[] Aggs = ["avg", "min", "max", "last", "n", "sum", "median", "p90"];
+    public static readonly string[] Compares = ["previousPeriod", "samePeriodLastYear"];
+    public static readonly string[] Aggs = ["avg", "min", "max", "last", "n", "sum", "median", "p90", "ratio"];
     public static readonly string[] Charts = ["number", "bar", "line", "area", "pie", "donut", "spread", "histogram", "heatmap", "table"];
 
     /// <summary>The model's widths, in columns of fbmcp-c's 12-column dashboard grid.</summary>
@@ -32,8 +32,8 @@ internal static class TileSchema
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["total", "timeline", "terminals", "categories", "categoryTrend", "attribute", "ruleOutcomes", "ruleDurations", "workflows", "attention", "runs", "agents", "note", "measures", "measureSpread", "query"],
-          "description": "total: one number, the matches in the range, with a daily sparkline. timeline: matches over time. terminals: the sources/terminals with the most matches. categories: the most frequent values of one category. categoryTrend: the values of one category per day. attribute: a numeric attribute over time (supports agg avg, sum, min, max, last and optional seriesBy). ruleOutcomes: a business rule's instances per outcome over time. ruleDurations: how long a rule's instances took over time. workflows: every workflow (or workflows set) over time against its usual. Status tiles: attention, runs, agents, note. Dataset tiles: measures (value per dimension), measureSpread (value bands). query: arbitrary multi-dimensional analytical query (count/sum/avg/min/max/median/p90) with filters and 0-2 groupBy dimensions across any timed or dateless workflow."
+          "enum": ["total", "timeline", "terminals", "categories", "categoryTrend", "attribute", "ruleOutcomes", "ruleDurations", "workflows", "attention", "runs", "agents", "note", "measures", "measureSpread", "query", "pace"],
+          "description": "total: one number, the events in the range, with a daily sparkline. timeline: events over time. terminals: the sources/terminals with the most events. categories: the most frequent values of one category. categoryTrend: the values of one category per day. attribute: a numeric attribute over time (supports agg avg, sum, min, max, last and optional seriesBy). ruleOutcomes: how often a duration or sequence rule found something over time, by result. ruleDurations: how long its cases took over time. workflows: every workflow (or workflows set) over time against its usual. Status tiles: attention, runs, agents, note. Dataset tiles: measures (value per dimension), measureSpread (value bands). query: arbitrary multi-dimensional analytical query (count/sum/avg/min/max/median/p90) with filters and 0-2 groupBy dimensions across any timed or dateless workflow. pace: a measure as it stands now against how it stood lookbackDays ago (booking pace); needs workflow."
         },
         "title": { "type": "string", "description": "1-80 characters, at most 6 words: what is counted and for what, without dates." },
         "note": { "type": "string", "description": "Optional, at most 200 characters: one line on what to look at. No numbers. Required for kind note (1-2000 chars)." },
@@ -42,15 +42,17 @@ internal static class TileSchema
         "to": { "type": "string", "description": "A fixed end, exclusive, ISO 8601, only with from." },
         "workflow": { "type": "string", "description": "One workflow id from list_workflows. Leave out for every workflow. Required for ruleOutcomes, ruleDurations, measures and measureSpread. Allowed on query." },
         "workflows": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 20, "description": "Several workflow ids from list_workflows (2-20, no repeats), on total, timeline, terminals, workflows, attention, runs, or query." },
-        "rule": { "type": "string", "description": "Required for ruleOutcomes and ruleDurations: the rule name from list_rules, with its workflow." },
+        "rule": { "type": "string", "description": "Required for ruleOutcomes and ruleDurations: the rule name from list_rules, with its workflow. Never a condition rule: it has its own section on the dashboard." },
         "terminal": { "type": "string", "description": "Only this terminal/source. Not for categories, categoryTrend, measures, measureSpread, query (use filters instead), attention, runs, agents or note." },
-        "compare": { "type": "string", "enum": ["previousPeriod"], "description": "Only total and terminals: compare with the period just before." },
+        "compare": { "type": "string", "enum": ["previousPeriod", "samePeriodLastYear"], "description": "Only total and terminals: compare with the period just before, or with the same dates a year earlier." },
         "by": { "type": "string", "enum": ["terminal", "workflow", "archive", "file"], "description": "Only timeline: one series per terminal, workflow, archive or file." },
         "limit": { "type": "integer", "minimum": 1, "maximum": 20, "description": "Only terminals, categories, workflows, measures, query (how many, default 10), timeline, attention and runs (default 8)." },
         "category": { "type": "string", "description": "Required for categories and categoryTrend: the category name from the workflow." },
         "attr": { "type": "string", "description": "Required for attribute: the numeric attribute name." },
-        "agg": { "type": "string", "enum": ["avg", "min", "max", "last", "n", "sum", "median", "p90"], "description": "attribute: avg (default), sum, min, max or last. measures/query: n (rows), sum, avg (default), min, max, median or p90." },
+        "agg": { "type": "string", "enum": ["avg", "min", "max", "last", "n", "sum", "median", "p90", "ratio"], "description": "attribute: avg (default), sum, min, max or last. measures/query: n (rows), sum, avg (default), min, max, median or p90. query also: ratio (sum of measure / sum of denominator, for rates such as occupancy)." },
+        "lookbackDays": { "type": "integer", "minimum": 1, "maximum": 366, "description": "Only pace: how many days back to compare with (default 30)." },
         "measure": { "type": "string", "description": "measures, measureSpread and query: a numeric measure field of the workflow's dataset. Empty counts rows." },
+        "denominator": { "type": "string", "description": "Only query with agg ratio, and then required: the measure field to divide by." },
         "dimension": { "type": "string", "description": "measures, measureSpread and query: a dimension field or @source. Never a personal field." },
         "dimensionWorkflow": { "type": "string", "description": "measures/query: a second workflow sharing dataset.subject.field whose dimension groups workflow's measure." },
         "dimension2": { "type": "string", "description": "measures/query: a second dimension field (never @source) for a two-factor grid." },

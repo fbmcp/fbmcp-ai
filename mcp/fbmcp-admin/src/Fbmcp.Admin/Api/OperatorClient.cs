@@ -99,6 +99,10 @@ internal sealed class OperatorClient(HttpClient http) : JsonApi(http, "fbmcp-c")
     public Task<JsonNode?> RulesAsync(string? workflow, CancellationToken ct) =>
         SendAsync(HttpMethod.Get, workflow is null ? "/api/v1/rules" : $"/api/v1/rules?workflow={Path(workflow)}", null, ct);
 
+    /// <summary>Tries a condition rule on the stored rows. Nothing is stored.</summary>
+    public Task<JsonNode?> PreviewRuleAsync(string workflow, JsonObject condition, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, "/api/v1/rules/preview", new JsonObject { ["workflow"] = workflow, ["condition"] = condition }, ct);
+
     public Task<JsonNode?> AgentsAsync(CancellationToken ct) => SendAsync(HttpMethod.Get, "/api/v1/agents", null, ct);
 
     public Task<JsonNode?> AgentAsync(string agentId, CancellationToken ct) =>

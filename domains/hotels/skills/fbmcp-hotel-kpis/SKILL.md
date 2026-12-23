@@ -18,8 +18,9 @@ Call `list_workflows` first. Read each workflow's `dataset`:
   `property_id`.
 - **Monthly P&L** (shape `measurements`, a `time` field like `month`): one row per property and month. Typical fields:
   `rooms_available`, `rooms_sold`, `occupancy`, `adr`, `revpar`, `total_revenue`, `gop`, `gop_margin`, `ebitda`.
-- **Daily operations** or **flows**: use them when the question is about a day-to-day process or a business rule
-  (`list_rules`, `rule_totals`).
+- **Daily operations** (shape `measurements`): one row per property and day, with occupancy and revenue.
+- **Rules**: "When were we quiet?" and "Which months lost money?" are answered already (`list_rules`, then
+  `rule_results`). Use the rule's answer instead of working it out again.
 
 Use the field names the dataset gives, not the typical ones above. If two workflows could answer, say which you used.
 
@@ -40,6 +41,13 @@ Use the field names the dataset gives, not the typical ones above. If two workfl
   `[{"field":"rooms_sold","agg":"sum"},{"field":"rooms_available","agg":"sum"}]`, grouped by `property_id` or by
   `{"field":"@time","bucket":"month"}`.
 - Use `measure_stats` for one measure per value of one dimension (ADR per channel).
+- **Pace** (bookings on the books for future stay days, against the same point earlier) comes from
+  `measures_as_of` on the bookings workflow, whose dataset has `dedupe` true: the arrival days as `from`..`to`
+  (a booking counts once, on its arrival day; its nights are not spread over the stay), once
+  with `asOf` now and once with `asOf` the comparison time (for example 30 days earlier, or the same date last
+  year). With `measure` `is_canceled`, `n` is the bookings and `n - sum` the ones not cancelled at that time;
+  `room_revenue` gives revenue on the books. A booking cancelled later still counts at the earlier time, as it
+  did then.
 - Leave `range` empty for P&L workflows when the question covers all their months.
 
 ## 3. Compare

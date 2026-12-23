@@ -3,6 +3,7 @@
 
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Fbmcp.Config.Json;
 using Fbmcp.Config.Loading;
 using Fbmcp.Config.Model;
@@ -18,7 +19,7 @@ namespace Fbmcp.WorkerMcp;
 /// checking them against what this server allows, validating them as `fbmcp validate` does, and running them with
 /// fbmcp-w's own <see cref="WorkflowRunner"/>. Runs go one at a time.
 /// </summary>
-internal sealed class WorkerEngine : IDisposable
+internal sealed partial class WorkerEngine : IDisposable
 {
     /// <summary>Reporters that only write files. http needs --allow-http; anything else is refused.</summary>
     public static readonly IReadOnlySet<string> FileReporters = new HashSet<string>(StringComparer.Ordinal)
@@ -86,7 +87,7 @@ internal sealed class WorkerEngine : IDisposable
             if (workflow!.Value.ValueKind != JsonValueKind.Object)
             {
                 throw new ArgumentException(
-                    "'workflow' must be an fbmcp-w workflow object: {\"schemaVersion\":1, \"id\":\"...\", \"extract\":{...}, " +
+                    "'workflow' must be an fbmcp-w workflow object: {\"schemaVersion\":10, \"id\":\"...\", \"extract\":{...}, " +
                     "\"parse\":{...}, \"report\":{...}}. See workflow_help.");
             }
             obj = (JsonObject)JsonNode.Parse(workflow.Value.GetRawText(), ConfigJson.NodeOptions, ConfigJson.DocumentOptions)!;
@@ -111,6 +112,21 @@ internal sealed class WorkerEngine : IDisposable
         return obj;
     }
 
+    /// <summary>
+    /// A workflow with a <c>source</c> reads an API or a database, which no allowed folder limits: this server checks
+    /// such a workflow and never runs it.
+    /// </summary>
+    public static bool ReadsSource(JsonObject workflow) => workflow["source"] is not null;
+
+    public const string SourceNotRun =
+        "The workflow has a 'source': it reads an API or a database. This server only reads files in its allowed folders, " +
+        "so it checks such a workflow (validate_workflow) but does not run it. Ask the user to run it with `fbmcp run`.";
+
+    public static void RefuseSource(JsonObject workflow)
+    {
+        if (ReadsSource(workflow)) throw new ArgumentException(SourceNotRun);
+    }
+
     public WorkflowStore RequireStore() => Store ?? throw new InvalidOperationException(
         "This server has no workflows folder: give the workflow inline as 'workflow', or ask the user to start the " +
         "server with --workflows <folder>.");
@@ -125,7 +141,7 @@ internal sealed class WorkerEngine : IDisposable
     public LoadedConfig<WorkflowConfig> Load(JsonObject workflow, string folder, string? fileId = null) =>
         ConfigLoader.LoadWorkflow(
             Path.Combine(folder, (string.IsNullOrWhiteSpace(fileId) ? IdOf(workflow) : fileId.Trim()) + ".json"),
-            new LoadOptions { Environment = _options.AllowEnv ? LoadOptions.ProcessEnvironment() : new Dictionary<string, string>() },
+            new LoadOptions { Environment = _options.AllowEnv ? LoadOptions.ProcessEnvironment() : SourceNames(workflow) },
             workflow);
 
     /// <summary>
@@ -153,6 +169,7 @@ internal sealed class WorkerEngine : IDisposable
         IReadOnlyList<string>? roots = null)
     {
         ArgumentNullException.ThrowIfNull(workflow);
+        if (workflow.Config?.Source is not null) throw new ArgumentException(SourceNotRun);
         Licenses.RequireWorker();
         _ = Versions;
         _gate.Wait(token);
@@ -228,6 +245,26 @@ internal sealed class WorkerEngine : IDisposable
         }
     }
 
+    /// <summary>
+    /// The variables a source names, with a stand-in value: such a workflow is only checked here, never run, so its
+    /// passwords can stay ${env:NAME} and no real value is read.
+    /// </summary>
+    private static Dictionary<string, string> SourceNames(JsonObject workflow)
+    {
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (workflow["source"] is { } source)
+        {
+            foreach (Match m in EnvName().Matches(source.ToJsonString()))
+            {
+                names[m.Groups[1].Value] = "not-read";
+            }
+        }
+        return names;
+    }
+
+    [GeneratedRegex(@"\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}")]
+    private static partial Regex EnvName();
+
     private static string? FindEnv(JsonNode? node, string path)
     {
         switch (node)
@@ -235,6 +272,7 @@ internal sealed class WorkerEngine : IDisposable
             case JsonObject o:
                 foreach ((string key, JsonNode? value) in o)
                 {
+                    if (path.Length == 0 && key == "source") continue; // See SourceNames.
                     if (FindEnv(value, path.Length == 0 ? key : $"{path}.{key}") is { } found) return found;
                 }
                 return null;

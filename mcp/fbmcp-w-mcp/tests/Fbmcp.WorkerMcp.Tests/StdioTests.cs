@@ -34,7 +34,7 @@ public sealed class StdioTests
         CallToolResult result = await client.CallToolAsync("validate_workflow", new Dictionary<string, object?>
         {
             ["workflow"] = Json.Of("""
-                {"schemaVersion":1,"id":"stdio-check","extract":{"kind":"zip"},"parse":{"parser":"lines"},
+                {"schemaVersion":10,"id":"stdio-check","extract":{"kind":"zip"},"parse":{"parser":"lines"},
                  "report":{"reporters":[{"type":"csv","path":"out.csv"}]}}
                 """),
         }, cancellationToken: ct);

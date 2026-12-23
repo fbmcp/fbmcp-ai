@@ -14,7 +14,7 @@ namespace Fbmcp.Admin.Tools;
 internal sealed class LicenseTools(OperatorClient api)
 {
     [McpServerTool(Name = "list_licenses", Title = "List licenses", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Shows every license: fbmcp-c's and daph's (state, expiry, days left) and each agent's fbmcp-w, fbme, fbmp and fbmdr licenses.")]
+    [Description("Shows every license: fbmcp-c's and daph's (state, expiry, days left) and each agent's fbmcp-w, fbme, fbmp and fbmdr licenses, and fbma and fbmq, which an agent needs only for workflows that read an API or a database.")]
     public Task<JsonNode?> ListLicenses(CancellationToken ct = default) => Run(() => api.LicensesAsync(ct));
 
     [McpServerTool(Name = "upload_license", Title = "Upload a license", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]

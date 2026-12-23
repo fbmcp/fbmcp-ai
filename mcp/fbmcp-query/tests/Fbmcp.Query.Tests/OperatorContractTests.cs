@@ -36,6 +36,7 @@ public class OperatorContractTests(ITestOutputHelper output)
         var ct = CancellationToken.None;
 
         await client.ListWorkflowsAsync(ct);
+        await client.EveryWorkflowAsync(ct);
         await client.GetWorkflowAsync("w", ct);
         await client.SummaryTotalsAsync("w", "T1", From, To, "terminal,day", ct);
         await client.CategoriesAsync("w", "symptom", "time", From, To, 2, 20, ct);
@@ -52,10 +53,11 @@ public class OperatorContractTests(ITestOutputHelper output)
         await client.RuleTotalsAsync("w", "payment", "T1", "failed", From, To, "terminal,outcome", ct);
         await client.RuleDurationsAsync("w", "payment", "T1", "completed", From, To, 48, ct);
         await client.RuleHistogramAsync("w", "payment", "T1", "failed", From, To, 48, "outcome", 8, ct);
+        await client.RuleResultsAsync("w", "payment", "T1", "[]", From, To, 10, 10, ct);
         await client.OverviewAsync(To, "w", ct);
         await client.ReportAsync("w,v", new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31), "week", 10, ct);
 
-        Assert.Equal(19, handler.Requests.Count);
+        Assert.Equal(21, handler.Requests.Count);
         foreach (HttpRequestMessage request in handler.Requests)
         {
             Assert.Equal(HttpMethod.Get, request.Method);
@@ -77,6 +79,7 @@ public class OperatorContractTests(ITestOutputHelper output)
         "/api/v1/rows/series" => """{"start":"2026-12-01T00:00:00Z","bucketSeconds":60,"buckets":0,"total":0,"counts":[],"min":[],"max":[],"avg":[]}""",
         "/api/v1/rows/attrs" => "[]",
         "/api/v1/rules/durations" => """{"start":"2026-12-01T00:00:00Z","bucketSeconds":60,"buckets":0,"points":[]}""",
+        "/api/v1/rules/results" => """{"from":null,"to":null,"total":{"key":null,"cases":0,"outcomes":{},"totalMs":0,"badMs":0},"groups":[],"groupCount":0,"items":[]}""",
         "/api/v1/overview" => """{"at":"2026-12-01T00:00:00Z","baselineDays":14,"workflows":[]}""",
         "/api/v1/reports" => "{}",
         "/api/v1/me" => """{"id":"u","name":"viewer","roles":["viewer"]}""",

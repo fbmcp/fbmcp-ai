@@ -45,7 +45,7 @@ internal sealed class RowTools(OperatorClient api, PortalLinks links, TimeProvid
     private const string AttrsHelp = "Exact attribute values as a JSON object, for example {\"level\":\"12\",\"module\":\"CEH\"}.";
     private const string WorkflowHelp = WorkflowsHelp + " Empty: all workflows.";
     private const string RuleHelp =
-        "A rule name from list_rules (needs workflow): read that rule's flows instead of matched lines. Each flow row has " +
+        "A rule name from list_rules (needs workflow): read that rule's cases instead of matched lines (not for condition rules: use rule_results). Each case has " +
         "outcome, duration_ms and the steps' attributes, so attrs={\"outcome\":\"failed\"} finds the failed ones.";
 
     [McpServerTool(Name = "match_timeline", Title = "Matches over time", ReadOnly = true, Idempotent = true, OpenWorld = false)]
@@ -79,7 +79,9 @@ internal sealed class RowTools(OperatorClient api, PortalLinks links, TimeProvid
 
         List<TimelineSeriesOut> series = [.. h.Series.Select(x => new TimelineSeriesOut(x.Key, x.Total, Peak(h, x.Counts), x.Counts))];
         return new TimelineOut(RangeOut.Of(r), TimeRange.Iso(h.Start), h.BucketSeconds, h.Buckets, h.Total, split, series,
-            Link(f, r),
+            f.Rule is null
+                ? await links.Look(f.Workflow, r, ct, f.Terminal, f.Text, f.Attrs, dim: "@time", dim2: split == "terminal" ? "@source" : null).ConfigureAwait(false)
+                : await links.Dashboard(f.Workflow, r, f.Terminal, ct).ConfigureAwait(false),
             (f.Rule is null ? "Bucket i starts at start + i * bucketSeconds. Counts are matched log lines." :
                 "Bucket i starts at start + i * bucketSeconds. Counts are the rule's flows, by the time of their first step.") + " A series without a key adds up everything outside the top maxSeries.");
     });
@@ -114,7 +116,12 @@ internal sealed class RowTools(OperatorClient api, PortalLinks links, TimeProvid
             : "total is exact.";
         if (anyTime) note += " anyTime: rows of every time, and rows with none; range is not applied.";
         if (rows.Any(x => x.Masked is not null)) note += " ••• is a personal value hidden from this user; masked names the fields.";
-        return new RowsOut(RangeOut.Of(r), page.Total, rows.Count, rows, Link(f, r, rows: true), note);
+        // A rule's cases have fields of their own (outcome), which are no filters of the portal's rows.
+        TimeRange? shown = anyTime ? null : r;
+        string? link = f.Rule is null
+            ? await links.Look(f.Workflow, shown, ct, f.Terminal, f.Text, f.Attrs).ConfigureAwait(false)
+            : await links.Dashboard(f.Workflow, shown, f.Terminal, ct).ConfigureAwait(false);
+        return new RowsOut(RangeOut.Of(r), page.Total, rows.Count, rows, link, note);
     });
 
     [McpServerTool(Name = "get_row", Title = "Get one log line", ReadOnly = true, Idempotent = true, OpenWorld = false)]
@@ -177,10 +184,6 @@ internal sealed class RowTools(OperatorClient api, PortalLinks links, TimeProvid
         }
         return name;
     }
-
-    private string? Link(RowFilter f, TimeRange r, bool rows = false) => f.Rule is { } rule
-        ? links.Rule(f.Workflow!, rule, r, f.Terminal)
-        : links.Graphs(f.Workflow, r, f.Terminal, f.Text, rows);
 
     private static RowOut Row(RowDto x, int rawMax) => new(
         x.Id, x.Ts is { } t ? TimeRange.Iso(t) : null, x.Workflow, x.Terminal,

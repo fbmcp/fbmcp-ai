@@ -10,9 +10,9 @@ Every tool that parses takes `parse`, the same object as a workflow config's `"p
 
 | Key | Meaning |
 |---|---|
-| `parser` | `lines`, `pattern`, `jsonl`, `syslog`, `logfmt`, `csv`, or a plugin's parser. Required. |
+| `parser` | `lines`, `pattern`, `jsonl`, `syslog`, `logfmt`, `csv`, `xml`, or a plugin's parser. Required. |
 | `settings` | The parser's settings ([fbmp's parsers](../../../../fbmp/docs/features/parsers.md)). Values may be strings, numbers, booleans or lists. |
-| `options` | `multiline`, `keepMalformed`, `defaultYear`, `lineNumbers`, `maxRecords`, `encoding`, `assumeSorted`, `copyStrings`. |
+| `options` | `multiline`, `keepMalformed`, `defaultYear`, `lineNumbers`, `maxRecords`, `encoding` (`auto`, `utf8`, `utf16le`, `utf16be`, `windows1250`-`windows1258`, `iso88591`, `iso88592`, `iso88597`, `iso885915`), `assumeSorted`, `copyStrings`. |
 | `filter` | Which records to keep. Left out: all. One operator per node: `all`, `none`, `timeRange`, `contains`, `equals`, `prefix`, `exists`, `regex`, `and`, `or`, `not`. Text operators test the raw record, or the attribute named in `attribute`. |
 | `context` | Ignored here, with a warning: the server uses one shared fbmp context. It still applies in a workflow run. |
 | `plugins` | Refused. Plugins run native code, so only `--plugin` can load them. |

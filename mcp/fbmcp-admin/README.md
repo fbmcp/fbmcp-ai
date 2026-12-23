@@ -26,6 +26,7 @@ ASP.NET Core on .NET 10 with the official C# MCP SDK. Stateless Streamable HTTP 
 | `list_workflows`, `get_workflow`, `list_revisions`, `get_revision`, `diff_revisions`, `list_rules` | Read workflows, their configs (with the rules section) and attention thresholds, revisions and diffs | viewer (fbmcp-c) |
 | `save_workflow_config` | Saves a whole config as a new revision, only on top of the revision read (`eTag`), or creates a new workflow | operator (fbmcp-c) |
 | `set_attention_thresholds` | Replaces the thresholds that make the Overview call a workflow unusual | operator (fbmcp-c) |
+| `preview_rule` | Tries a rule about a value on the stored data: how many cases it would find; nothing stored | operator (fbmcp-c) |
 | `sandbox_status`, `test_workflow_config` | Runs a config on pasted log lines in fbmcp-c's sandbox: what it matches, counts and why; nothing stored | operator (fbmcp-c) |
 | `list_agents`, `get_agent` | Agents: online, disabled, version, workflows | viewer (fbmcp-c) |
 | `register_agent`, `enable_agent`, `disable_agent` | Register, enable or disable an agent | admin (fbmcp-c) |

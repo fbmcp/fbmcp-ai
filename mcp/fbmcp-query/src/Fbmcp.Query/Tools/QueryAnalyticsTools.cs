@@ -17,7 +17,7 @@ internal sealed class QueryAnalyticsTools(OperatorClient api, TimeProvider clock
     [McpServerTool(Name = "query_analytics", Title = "Query multi-dimensional analytics", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(
         "Runs an arbitrary multi-dimensional analytical query (count, sum, avg, min, max, p10, p50, p90, p95, first, last) " +
-        "over any workflow—both time-series and dateless tabular/snapshot datasets. Supports 0-2 groupBy dimensions " +
+        "over any workflow—both time-series and dateless tabular datasets. Supports 0-2 groupBy dimensions " +
         "(field names, @source, @time, or cross-workflow dimensions sharing a subject field) and structured filters " +
         "(eq, neq, in, range, contains, isNull, notNull). Personal fields are always refused.")]
     public Task<JsonObject> QueryAnalytics(

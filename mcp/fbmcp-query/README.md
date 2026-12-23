@@ -24,10 +24,12 @@ ASP.NET Core on .NET 10 with the official C# MCP SDK. Stateless Streamable HTTP 
 | `top_categories` | Most frequent symptoms, exceptions, ... | `/categories` |
 | `category_trend` | Category values per day | `/categories/totals` |
 | `measure_stats` | A dataset measure per value of a field (average grade per subject, students per school) | `/measures` |
+| `measures_as_of` | A dedupe workflow's measure per day as it stood at an earlier time (booking pace) | `/measures/asof` |
 | `compare_subjects` | Linked workflows side by side per subject, with stats per group (one student against their school, classroom, everyone) | `/measures/join` |
-| `list_rules` | A workflow's business rules (durations, sequences) | `/rules` |
-| `rule_totals` | Rule instances per outcome, terminal or day, with p50/p95/p99 | `/rules/totals` |
-| `rule_outcomes` | A rule's instances over time, per outcome or terminal | `/rules/histogram` |
+| `list_rules` | A workflow's rules and the question each one answers | `/rules` |
+| `rule_results` | One rule's answer: cases, hours, groups, impact and dates, for every kind of rule | `/rules/results` |
+| `rule_totals` | Rule cases per outcome, terminal or day, with p50/p95/p99 | `/rules/totals` |
+| `rule_outcomes` | A rule's cases over time, per outcome or terminal | `/rules/histogram` |
 | `rule_durations` | A rule's duration percentiles over time | `/rules/durations` |
 | `match_timeline` | Matches per time bucket, with peaks | `/rows/histogram` |
 | `search_rows`, `get_row` | The matched log lines | `/rows`, `/rows/{id}` |
@@ -36,7 +38,7 @@ ASP.NET Core on .NET 10 with the official C# MCP SDK. Stateless Streamable HTTP 
 | `list_agents` | Which agents are online | `/agents` |
 | `whoami` | The signed-in user and roles | fbmcp-a `/v1/me` |
 
-Tools that take `workflow` accept several ids separated by commas (a set of workflows), except the rule tools. The row tools take `rule` to read a business rule's flows instead of matched lines. Details: [docs/tools.md](docs/tools.md).
+Tools that take `workflow` accept several ids separated by commas (a set of workflows), except the rule tools. The row tools take `rule` to read a rule's cases instead of matched lines. Details: [docs/tools.md](docs/tools.md).
 
 ## Time ranges
 

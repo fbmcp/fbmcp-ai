@@ -17,7 +17,7 @@ Call `list_workflows`. Typical datasets:
 
 - **OHLCV bars** (shape `measurements`): one row per symbol and time, with `open`, `high`, `low`, `close`, `volume`,
   and sometimes `return_pct` or `spread`. `symbol` is the dimension.
-- **Trading flows**: orders through their steps, with business rules (`list_rules`, `rule_totals`, `rule_durations`).
+- **Unusual trading**: a rule finds when volume was far above the symbol's own usual (`list_rules`, then `rule_results`).
 - **Ledgers**: entries with amounts and accounts.
 
 Say the currency when a field or the dataset names one.

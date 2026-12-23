@@ -13,10 +13,15 @@ internal sealed record PageOf<T>(IReadOnlyList<T> Items, int Page, int PageSize,
 /// <summary><c>Thresholds</c>: the attention thresholds this workflow overrides (null: the portal's defaults).</summary>
 /// <summary><c>Dataset</c>: the config's <c>dataset</c> section (shape, key, field roles, source label); null when it has none.</summary>
 /// <summary><c>Preset</c>: the workflow's domain (monitoring, schools, hotels, financial, real-estate); null from a fbmcp-c before 4.1.</summary>
-internal sealed record WorkflowDto(string Id, long LatestRevision, string? Description, DateTimeOffset UpdatedAt, JsonObject? Thresholds = null, JsonObject? Dataset = null, SnapshotDto? Snapshot = null, string? Preset = null);
+internal sealed record WorkflowDto(string Id, long LatestRevision, string? Description, DateTimeOffset UpdatedAt, JsonObject? Thresholds = null, JsonObject? Dataset = null, DedupeDto? Dedupe = null, string? Preset = null);
 
-/// <summary>A snapshot workflow's current data: the committed run, when it committed, and its rows.</summary>
-internal sealed record SnapshotDto(string RunId, DateTimeOffset At, long Rows);
+/// <summary>A dedupe workflow's stored data: its last deduped run, when, and the rows stored now.</summary>
+internal sealed record DedupeDto(string RunId, DateTimeOffset At, long Rows);
+
+/// <summary>One UTC day's measure of one dimension value as it stood at a time (fbmcp-c docs/features/measures.md).</summary>
+internal sealed record MeasureAsOfDto(string Day, string Value, long N, double Sum, double? Mean);
+
+internal sealed record MeasuresAsOfDto(DateTimeOffset AsOf, IReadOnlyList<MeasureAsOfDto> Items);
 
 internal sealed record RevisionDto(string WorkflowId, long Revision, JsonObject? Config, DateTimeOffset UpdatedAt);
 
@@ -81,7 +86,37 @@ internal sealed record RuleStepDto(string Name, string Mode);
 
 internal sealed record RuleDto(
     string Workflow, string Name, string? Kind, string? Description, string? Within, IReadOnlyList<RuleStepDto>? Steps,
-    bool InConfig, bool HasResults);
+    bool InConfig, bool HasResults, RuleDisplayDto Display, RuleConditionDto? Condition);
+
+/// <summary>What a rule calls an outcome, and whether it is <c>good</c>, <c>bad</c> or <c>neutral</c>.</summary>
+internal sealed record RuleOutcomeDto(string Label, string Tone, bool Hide);
+
+internal sealed record RuleImpactDto(string Label, string Kind, bool LastYear, string? Unit);
+
+/// <summary>How a rule reads on the dashboards: the question it answers and its own words.</summary>
+internal sealed record RuleDisplayDto(
+    string Question, string CaseOne, string CaseMany, IReadOnlyDictionary<string, RuleOutcomeDto> Outcomes, string? SplitBy,
+    RuleImpactDto? Impact, bool CaseIsProblem);
+
+internal sealed record RuleLimitDto(string Op, double Value, string CompareTo);
+
+/// <summary>Set for a rule about a value outside its limits (kind <c>condition</c>).</summary>
+internal sealed record RuleConditionDto(string? Field, string Agg, string? By, string Bucket, RuleLimitDto Start, RuleLimitDto? End, int MinBuckets);
+
+internal sealed record RuleImpactStatsDto(long Count, double Sum, double? Median, double? MedianPct, long Below, double? Before);
+
+internal sealed record RuleGroupDto(
+    string? Key, long Cases, IReadOnlyDictionary<string, long> Outcomes, long TotalMs, long BadMs, long? MedianMs, long? MaxMs,
+    long? CaseBuckets, long? WatchedBuckets, RuleImpactStatsDto? Impact);
+
+internal sealed record RuleCaseDto(
+    DateTimeOffset Start, DateTimeOffset? End, long? DurationMs, string Outcome, string? Group, string? Terminal, long? RowId,
+    double? Impact, double? ImpactFrom, int Missing, IReadOnlyDictionary<string, string> Values);
+
+/// <summary>fbmcp-c's <c>GET /rules/results</c>: one rule's answer in total, per group, and its cases, the newest first.</summary>
+internal sealed record RuleResultDto(
+    DateTimeOffset? From, DateTimeOffset? To, RuleGroupDto Total, IReadOnlyList<RuleGroupDto> Groups, int GroupCount,
+    IReadOnlyList<RuleCaseDto> Items);
 
 /// <summary>Duration statistics in milliseconds; null without a timed instance.</summary>
 internal sealed record RuleDurationsDto(long Count, double? Min, double? Avg, double? Max, double? P50, double? P95, double? P99);
@@ -96,10 +131,10 @@ internal sealed record OverviewDayDto(string Day, long Matched);
 
 internal sealed record OverviewTerminalDto(string Terminal, long Count);
 
-/// <summary>One window of a rule's instances: <c>Failures</c> is failed plus timed out; <c>P95</c> in milliseconds.</summary>
-internal sealed record OverviewRuleWindowDto(long Count, long Completed, long Failures, long Failed, long Timed, long? P95);
+/// <summary>One window of a rule's cases: <c>Failures</c> are the ones the rule calls a problem, <c>BadMs</c> how long they lasted together.</summary>
+internal sealed record OverviewRuleWindowDto(long Count, long Completed, long Failures, long BadMs, long Timed, long? P95);
 
-internal sealed record OverviewRuleDto(string Rule, string? Kind, OverviewRuleWindowDto Last24h, OverviewRuleWindowDto Baseline);
+internal sealed record OverviewRuleDto(string Rule, string? Kind, OverviewRuleWindowDto Last24h, OverviewRuleWindowDto Baseline, RuleDisplayDto Display);
 
 internal sealed record OverviewWorkflowDto(
     string Workflow, string? Description, IReadOnlyList<OverviewDayDto> Days, DateTimeOffset? LastTs, long Last24h,

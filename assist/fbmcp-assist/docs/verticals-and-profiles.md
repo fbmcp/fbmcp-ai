@@ -42,7 +42,7 @@ cloud model does better with everything. The profile sets what the model gets (`
 | For | local models up to about 8B | capable local models | cloud models |
 | Rules | short (`Prompt.Compact`) | full | full |
 | Earlier answers kept | 2 | 6 | 20 |
-| Tools | 10 summary tools: `list_workflows`, `workflow_overview`, `count_matches`, `top_categories`, `category_trend`, `measure_stats`, `compare_subjects`, `query_analytics`, `rule_totals`, `build_report` | all | all |
+| Tools | 11 summary tools: `list_workflows`, `workflow_overview`, `count_matches`, `top_categories`, `category_trend`, `measure_stats`, `measures_as_of`, `compare_subjects`, `query_analytics`, `rule_totals`, `build_report` | all | all |
 | Tool calls in one step | one | several | several |
 
 - The admin picks it in daph's Settings > AI model (`profile` in `PUT /v1/settings`), or in `Llm:Profile`.

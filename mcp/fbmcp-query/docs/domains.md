@@ -35,6 +35,8 @@ Every call to fbmcp-c goes through `Api/OperatorClient.cs`, so the rules sit the
 - **A workflow argument** of another domain is "not found", before fbmcp-c is asked anything. This covers several ids
   separated by commas, and the ids inside request bodies (`query_analytics`, `compare_subjects`).
 - **No workflow** means every workflow of the domain: the row tools get the domain's ids.
+- **Links to daph** are the one exception: `OperatorClient.EveryWorkflowAsync` reads every workflow, because a workspace's
+  address depends on all of them. Nothing else of that list is returned.
 - **Answers that cover every workflow** keep only the domain's: `workflow_overview`, `list_rules`, `list_runs`, and
   `list_agents` (each agent lists only the domain's workflows; agents without any are left out).
 - **A row or run of another domain** (`get_row`, `get_run`) is "not found".

@@ -1,11 +1,9 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-using System.Text;
 using System.Text.Json;
 using Fbmcp.Auth;
 using Fbmcp.Query.Api;
-using Microsoft.Extensions.Options;
 using ModelContextProtocol;
 
 namespace Fbmcp.Query.Tools;
@@ -106,49 +104,4 @@ internal static class ToolSupport
         }
         return a;
     }
-}
-
-/// <summary>Links to the same view in the daph portal, so a person can check an answer.</summary>
-internal sealed class PortalLinks(IOptions<McpOptions> options)
-{
-    private readonly Uri? _portal = options.Value.PortalUrl;
-
-    /// <summary>daph's Explore page (once /graphs). <paramref name="workflow"/> may list several ids separated by commas.</summary>
-    public string? Graphs(string? workflow, TimeRange range, string? terminal = null, string? text = null, bool rows = false)
-    {
-        if (_portal is null)
-        {
-            return null;
-        }
-        return OperatorClient.Url(Base() + "/explore",
-            ("wf", workflow), ("from", TimeRange.Iso(range.From)), ("to", TimeRange.Iso(range.To)),
-            ("t", terminal), ("q", text), ("tab", rows ? "rows" : null));
-    }
-
-    /// <summary>Explore's flows view with the rule open.</summary>
-    public string? Rule(string workflow, string? rule, TimeRange range, string? terminal = null, string? outcome = null)
-    {
-        if (_portal is null)
-        {
-            return null;
-        }
-        return OperatorClient.Url(Base() + "/explore",
-            ("wf", workflow), ("from", TimeRange.Iso(range.From)), ("to", TimeRange.Iso(range.To)),
-            ("t", terminal), ("view", "flows"), ("rule", rule is null ? null : workflow + ":" + rule), ("outcome", outcome));
-    }
-
-    /// <summary>daph's Overview page, where the portal shows the same signals.</summary>
-    public string? Overview() => _portal is null ? null : Base() + "/overview";
-
-    /// <summary>A work item under Settings > Runs.</summary>
-    public string? Run(string? workId)
-    {
-        if (_portal is null || string.IsNullOrEmpty(workId))
-        {
-            return null;
-        }
-        return new StringBuilder(Base()).Append("/settings/runs/").Append(Uri.EscapeDataString(workId)).ToString();
-    }
-
-    private string Base() => _portal!.AbsoluteUri.TrimEnd('/');
 }

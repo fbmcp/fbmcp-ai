@@ -24,10 +24,10 @@ flowchart LR
 
 "Errors per terminal last week":
 
-1. The model calls `list_workflows` and picks `always-on-errors` from the descriptions.
-2. The model calls `count_matches` with `workflow=always-on-errors`, `range=last_week`.
+1. The model calls `list_workflows` and picks `errors` from the descriptions.
+2. The model calls `count_matches` with `workflow=errors`, `range=last_week`.
 3. `TimeRange.Resolve` turns `last_week` into `[00:00 UTC six days ago, now)` (`src/Fbmcp.Query/TimeRange.cs`).
-4. `OperatorClient.SummaryTotalsAsync` asks fbmcp-c for `GET /api/v1/summaries/totals?workflow=always-on-errors&from=...&to=...&by=terminal` (`src/Fbmcp.Query/Api/OperatorClient.cs`).
+4. `OperatorClient.SummaryTotalsAsync` asks fbmcp-c for `GET /api/v1/summaries/totals?workflow=errors&from=...&to=...&by=terminal` (`src/Fbmcp.Query/Api/OperatorClient.cs`).
 5. `ExchangedTokenHandler` puts an fbmcp-c token on the call ([auth.md](auth.md)).
 6. fbmcp-c adds up the summaries in PostgreSQL and returns one row per terminal.
 7. `SummaryTools.CountMatches` sorts by count, keeps the top `limit`, adds the total, the resolved range, a note on how counts work, and a link to the same view in daph (`src/Fbmcp.Query/Tools/SummaryTools.cs`).
@@ -49,7 +49,8 @@ flowchart LR
 | `Tools/RowTools.cs` | Answers from the matched rows: timeline, rows, numeric attributes |
 | `Tools/RuleTools.cs` | Business rules: the rules, their outcomes and durations |
 | `Tools/SystemTools.cs` | Runs, agents, the signed-in user |
-| `Tools/ToolSupport.cs` | Error messages for the model, links to daph, shortening |
+| `Tools/PortalLinks.cs` | Links to the same view in daph, and the workspace each workflow is in |
+| `Tools/ToolSupport.cs` | Error messages for the model, shortening |
 
 ## Keeping answers small
 

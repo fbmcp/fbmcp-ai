@@ -59,6 +59,15 @@ internal sealed class ParserTools(FbmpEngine engine, PathGuard guard)
                 new("time_keys", "Header names that hold the time when columns is not given."),
             ],
             "one per column, named by the header, c0, c1, ... without one, or by columns"),
+        new("xml", "One record per element at a path; the whole document is read at once. No DOCTYPE.",
+            [
+                new("record_path", "The path of the record elements from the root, e.g. /Reservations/Reservation. Required. Namespace prefixes are ignored."),
+                new("inherit", "Comma list of ancestors of the records whose fields every record gets, keyed under the ancestor's name (Reservation.id)."),
+                new("max_depth", "Deepest element read, 1-1024. Default 64."),
+                new("time_keys", "Field names that hold the time, e.g. date or Arrival."),
+            ],
+            "the record's attributes and text by name; descendants by their path below it (Guest.Country, Guest.type); a repeated child gives its key twice",
+            "record_path /Stats/Day reads <Stats><Day date=\"2024-05-01\"><Rooms>40</Rooms></Day></Stats> as date=2024-05-01, Rooms=40"),
     ];
 
     private const string ParseSectionHelp =

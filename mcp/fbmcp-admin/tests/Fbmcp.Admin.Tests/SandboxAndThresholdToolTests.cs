@@ -93,6 +93,20 @@ public class SandboxAndThresholdToolTests
     }
 
     [Fact]
+    public async Task A_condition_rule_is_tried_on_stored_data()
+    {
+        (OperatorClient api, FakeHandler h) = Fake.Operator(_ => (HttpStatusCode.OK, """{"result":{"total":{"cases":2}}}"""));
+
+        JsonNode? result = await new WorkflowTools(api).PreviewRule("daily", Json("""{"name":"quiet"}"""));
+
+        Assert.Equal("/api/v1/rules/preview", Assert.Single(h.Requests).RequestUri!.AbsolutePath);
+        Assert.Equal("""{"workflow":"daily","condition":{"name":"quiet"}}""", h.Bodies[0]);
+        Assert.Equal(2, (int)result!["result"]!["total"]!["cases"]!);
+        await Assert.ThrowsAsync<McpException>(() => new WorkflowTools(api).PreviewRule("daily", Json("[]")));
+        Assert.Single(h.Requests);
+    }
+
+    [Fact]
     public async Task A_busy_sandbox_says_to_wait()
     {
         (OperatorClient api, _) = Fake.Operator(_ => (HttpStatusCode.TooManyRequests, ""));

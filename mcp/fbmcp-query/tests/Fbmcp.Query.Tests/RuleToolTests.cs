@@ -4,7 +4,6 @@
 using System.Net;
 using Fbmcp.Query.Api;
 using Fbmcp.Query.Tools;
-using Microsoft.Extensions.Options;
 using ModelContextProtocol;
 
 namespace Fbmcp.Query.Tests;
@@ -17,7 +16,7 @@ public class RuleToolTests
     {
         var handler = new FakeHandler(_ => (HttpStatusCode.OK, body));
         var api = new OperatorClient(new HttpClient(handler) { BaseAddress = new Uri("http://fbmcp-c:5080") });
-        var links = new PortalLinks(Options.Create(new McpOptions { PortalUrl = new Uri("http://portal:4200") }));
+        var links = Portal.Of("atm");
         return (new RuleTools(api, links, Clock), handler);
     }
 
@@ -31,7 +30,9 @@ public class RuleToolTests
     {
         (RuleTools tools, FakeHandler h) = Create("""
             [{"workflow":"atm","name":"payment","kind":"sequence","description":"A payment","within":"5m",
-              "steps":[{"name":"start","mode":"required"},{"name":"error","mode":"forbidden"}],"inConfig":true,"hasResults":true}]
+              "steps":[{"name":"start","mode":"required"},{"name":"error","mode":"forbidden"}],"inConfig":true,"hasResults":true,
+              "display":{"question":"Do payments go through?","caseOne":"payment","caseMany":"payments","caseIsProblem":false,
+                         "outcomes":{"completed":{"label":"Paid","tone":"good","hide":false},"timeout":{"label":"Late","tone":"bad","hide":true}}}}]
             """);
 
         RulesOut result = await tools.ListRules("atm", CancellationToken.None);
@@ -39,6 +40,55 @@ public class RuleToolTests
         Assert.Equal("atm", Query(Assert.Single(h.Requests))["workflow"]);
         RuleOut rule = Assert.Single(result.Rules);
         Assert.Equal(["start", "error (forbidden)"], rule.Steps);
+        Assert.Equal("Do payments go through?", rule.Question);
+        Assert.Equal("Paid (good)", Assert.Single(rule.Outcomes).Value);
+        Assert.Null(rule.Watches);
+    }
+
+    private const string Quiet = """
+        [{"workflow":"daily","name":"quiet","kind":"condition","description":null,"within":null,"steps":[],"inConfig":true,"hasResults":true,
+          "condition":{"field":"occupancy","agg":"avg","by":"property_id","bucket":"day","start":{"op":"below","value":0.4,"compareTo":"fixed"},
+                       "end":{"op":"above","value":0.9,"compareTo":"usual"},"minBuckets":3},
+          "display":{"question":"When were we quiet?","caseOne":"quiet period","caseMany":"quiet periods","caseIsProblem":true,
+                     "impact":{"label":"Room revenue","kind":"sum","lastYear":true,"unit":"EUR"},
+                     "outcomes":{"completed":{"label":"Quiet","tone":"bad","hide":false},"open":{"label":"Quiet","tone":"bad","hide":false}}}}]
+        """;
+
+    private const string QuietAnswer = """
+        {"from":"2017-01-01T00:00:00Z","to":"2017-02-01T00:00:00Z","groupCount":1,"trendBucket":"day","trend":[],
+         "total":{"key":null,"cases":2,"outcomes":{"completed":1,"open":1},"totalMs":864000000,"badMs":864000000,"medianMs":432000000,"maxMs":"518400000",
+                  "watchedMs":null,"caseBuckets":10,"watchedBuckets":31,"impact":{"count":2,"sum":900.5,"median":450,"medianPct":null,"below":0,"before":1200}},
+         "groups":[{"key":"CITY","cases":2,"outcomes":{"completed":2},"totalMs":1,"badMs":1,"medianMs":1,"maxMs":1,"caseBuckets":10,"watchedBuckets":31,"impact":null}],
+         "items":[{"start":"2017-01-26T00:00:00Z","end":null,"durationMs":null,"outcome":"open","group":"CITY","terminal":null,"rowId":null,
+                   "impact":300,"impactFrom":500,"buckets":6,"missing":2,"worst":0.1,"values":{}}]}
+        """;
+
+    [Fact]
+    public async Task Rule_results_read_everything_stored_in_the_rules_own_words()
+    {
+        var handler = new FakeHandler(r => (HttpStatusCode.OK, r.RequestUri!.AbsolutePath.EndsWith("/results", StringComparison.Ordinal) ? QuietAnswer : Quiet));
+        var api = new OperatorClient(new HttpClient(handler) { BaseAddress = new Uri("http://fbmcp-c:5080") });
+        var tools = new RuleTools(api, Portal.Off, Clock);
+
+        RuleOut rule = Assert.Single((await tools.ListRules("daily", CancellationToken.None)).Rules);
+        Assert.Equal("avg occupancy per day, by property_id, below 0.4 until above 0.9 times its usual, at least 3 days", rule.Watches);
+
+        RuleResultsOut a = await tools.RuleResults("daily", "quiet", ct: CancellationToken.None);
+
+        Dictionary<string, string> q = Query(handler.Requests[^1]);
+        Assert.False(q.ContainsKey("from") || q.ContainsKey("to"));
+        Assert.Equal(("quiet", "10", "10"), (q["rule"], q["items"], q["groups"]));
+        Assert.Equal(("When were we quiet?", "day", "EUR"), (a.Question, a.Bucket, a.ImpactUnit));
+        Assert.Equal((2, 240, 144d), (a.Total.Cases, a.Total.TotalHours, a.Total.LongestHours));
+        // Two outcomes with the same words stay apart.
+        Assert.Equal(["Quiet (completed)", "Quiet (open)"], a.Total.Outcomes.Keys);
+        RuleCaseOut open = Assert.Single(a.Cases);
+        Assert.Equal(((string?)null, (double?)null, 2), (open.End, open.Hours, open.MissingBuckets));
+        Assert.Contains("quiet periods", a.Note, StringComparison.Ordinal);
+
+        await tools.RuleResults("daily", "quiet", range: "today", ct: CancellationToken.None);
+        Assert.Equal("2026-12-03T00:00:00Z", Query(handler.Requests[^1])["from"]);
+        await Assert.ThrowsAsync<McpException>(() => tools.RuleResults("daily", "other", ct: CancellationToken.None));
     }
 
     [Fact]
@@ -60,8 +110,7 @@ public class RuleToolTests
         Assert.Equal(["T2", "T1"], result.Rows.Select(r => r.Terminal));
         Assert.Equal(250, result.Rows[1].Durations.AvgMs);
         Assert.Null(result.Rows[0].Durations.P95Ms);
-        Assert.StartsWith("http://portal:4200/explore?wf=atm&", result.Link, StringComparison.Ordinal);
-        Assert.Contains("view=flows&rule=atm%3Apayment&outcome=failed", result.Link, StringComparison.Ordinal);
+        Assert.Equal("http://portal:4200/w/atm?from=2026-11-27T00%3A00%3A00Z&to=2026-12-03T14%3A30%3A00Z&wf=atm", result.Link);
     }
 
     [Fact]
@@ -73,7 +122,7 @@ public class RuleToolTests
 
         Assert.False(Query(Assert.Single(h.Requests)).ContainsKey("by"));
         Assert.Equal("total", result.By);
-        Assert.Contains("No rule instances", result.Note, StringComparison.Ordinal);
+        Assert.Contains("No rule found anything", result.Note, StringComparison.Ordinal);
     }
 
     [Theory]

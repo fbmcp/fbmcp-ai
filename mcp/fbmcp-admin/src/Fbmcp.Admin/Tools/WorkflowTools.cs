@@ -67,13 +67,30 @@ internal sealed class WorkflowTools(OperatorClient api)
         CancellationToken ct = default) => Run(() =>
             api.DiffAsync(Required(workflowId, "workflowId", "Call list_workflows to find one."), from, to, ct));
 
-    [McpServerTool(Name = "list_rules", Title = "List business rules", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [McpServerTool(Name = "list_rules", Title = "List rules", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(
-        "Lists the business rules (durations, sequences) of one workflow or of all. Rules are part of the workflow " +
-        "config (its rules section): change them with get_workflow and save_workflow_config.")]
+        "Lists the rules of one workflow or of all, each with the question it answers on the dashboard. Rules are part of " +
+        "the workflow config: rules.entries holds the ones about events (duration, sequence), rules.conditions the ones " +
+        "about a value outside its limits. Change them with get_workflow and save_workflow_config.")]
     public Task<JsonNode?> ListRules(
         [Description("Only this workflow's rules. Empty: all workflows.")] string? workflow = null,
         CancellationToken ct = default) => Run(() => api.RulesAsync(Blank(workflow), ct));
+
+    [McpServerTool(Name = "preview_rule", Title = "Try a condition rule on stored data", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description(
+        "Tries one condition rule (an item of rules.conditions) on the data already stored and returns what it would " +
+        "find: cases, groups, impact. Nothing is saved. Use it before save_workflow_config, and tell the user how many " +
+        "cases it finds. A rule about events (rules.entries) is tried with test_workflow_config instead. Needs fbmcp-c's operator role.")]
+    public Task<JsonNode?> PreviewRule(
+        [Description("Workflow id from list_workflows.")] string workflowId,
+        [Description(
+            "The rule, a JSON object: name, field (a measure of the dataset; empty counts records), agg, by (a dimension), " +
+            "bucket (hour, day, month), start {op: below|above, value, compareTo: fixed|usual|lastYear}, end (the same, " +
+            "optional), minBuckets, display {question, caseOne, caseMany, outcomes {completed {label, tone: good|bad|neutral}}, " +
+            "impact {label, field}}. A share stored as 0.4 has the limit 0.4, not 40.")] JsonElement condition,
+        CancellationToken ct = default) => Run(() => condition.ValueKind == JsonValueKind.Object
+            ? api.PreviewRuleAsync(Required(workflowId, "workflowId", "Call list_workflows to find one."), JsonNode.Parse(condition.GetRawText())!.AsObject(), ct)
+            : throw new ArgumentException("'condition' must be a JSON object: one item of rules.conditions."));
 
     [McpServerTool(Name = "save_workflow_config", Title = "Save a workflow's config", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
     [Description(
@@ -83,7 +100,7 @@ internal sealed class WorkflowTools(OperatorClient api)
         "Needs fbmcp-c's operator role. Show the user the change (or diff_revisions afterwards) before saving.")]
     public Task<SavedOut> SaveWorkflowConfig(
         [Description("Workflow id. For a new workflow: letters, digits and dashes.")] string workflowId,
-        [Description("The whole config, a JSON object (not only the changed part).")] JsonElement config,
+        [Description("The whole config, a JSON object (not only the changed part). Passwords and tokens of a source are ${env:NAME}, never values: the config is stored and shown.")] JsonElement config,
         [Description("The eTag from get_workflow. Empty only to create a new workflow.")] string? eTag = null,
         CancellationToken ct = default) => Run(async () =>
     {
@@ -103,7 +120,7 @@ internal sealed class WorkflowTools(OperatorClient api)
     [McpServerTool(Name = "set_attention_thresholds", Title = "Set a workflow's attention thresholds", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description(
         "Replaces the attention thresholds a workflow overrides on the portal's Overview: when its events, a terminal, " +
-        "its failing flows or its slow flows count as unusual. Keys: eventsRatio, eventsMinExtra, terminalRatio, " +
+        "a rule's problems or its slow cases count as unusual. Keys: eventsRatio, eventsMinExtra, terminalRatio, " +
         "terminalMinExtra, failRatio, failMin, slowRatio, slowMin; a key left out uses the portal's default. The " +
         "whole set is replaced: read the current one (thresholds in list_workflows) and keep the keys to keep. {} " +
         "goes back to the defaults. Needs fbmcp-c's operator role. Tell the user what will change first.")]
@@ -132,15 +149,15 @@ internal sealed class WorkflowTools(OperatorClient api)
     [McpServerTool(Name = "test_workflow_config", Title = "Try a config on sample log lines", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(
         "Runs a workflow config on pasted log text through fbmcp-c's sandbox (fbmcp-w's real pipeline) and returns " +
-        "what it would match, count and categorise, the rule flows it would find, and for each line why it did or did " +
+        "what it would match, count and categorise, the rule cases it would find, and for each line why it did or did " +
         "not match. Nothing is stored and agents are not touched. Use it before save_workflow_config. status invalid " +
-        "means the config has errors (issues). Needs fbmcp-c's operator role and the sandbox switched on (sandbox_status).")]
+        "means the config has errors (issues). A config with a source (it reads an API or a database) cannot be tried here. Needs fbmcp-c's operator role and the sandbox switched on (sandbox_status).")]
     public Task<JsonNode?> TestWorkflowConfig(
         [Description("The whole workflow config, a JSON object (as get_workflow returns it in config).")] JsonElement config,
         [Description("The log text to run it on, as it is in the log file.")] string text,
         [Description("The file name the text is read as, for example app.log (some configs pick files by name). Default paste.log.")] string? fileName = null,
         [Description("The terminal name, for a config whose terminal.source is machineName.")] string? machineName = null,
-        [Description("Most line verdicts, rows and flow rows to return each, 1-200 (default 30). The counts always cover everything.")] int maxDetail = 30,
+        [Description("Most line verdicts, rows and rule cases to return each, 1-200 (default 30). The counts always cover everything.")] int maxDetail = 30,
         CancellationToken ct = default) => Run(async () =>
     {
         if (config.ValueKind != JsonValueKind.Object)

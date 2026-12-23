@@ -70,7 +70,7 @@ internal sealed class WorkflowTools(WorkerEngine engine, PathGuard guard)
     private const int MaxText = 500;
 
     private const string WorkflowDescription =
-        "An fbmcp-w workflow object: {\"schemaVersion\":1, \"id\":\"my-logs\", \"extract\":{...}, \"parse\":{...}, " +
+        "An fbmcp-w workflow object: {\"schemaVersion\":10, \"id\":\"my-logs\", \"extract\":{...}, \"parse\":{...}, " +
         "\"report\":{\"attributes\":[...], \"reporters\":[...]}, \"terminal\":{...}, \"summary\":{...}}. See workflow_help. " +
         "Use this or 'workflowId'.";
 
@@ -96,7 +96,23 @@ internal sealed class WorkflowTools(WorkerEngine engine, PathGuard guard)
         - terminal: source (none, machineName, archiveName with a regex "pattern" with a (?<terminal>...) group, archiveFile),
           onMissing {action: fail|value, value}.
         - summary: groupBy (terminal, archive, file, day, attrs.<name>; default terminal and day) and its own reporters.
-        - categories (schemaVersion 2): entries [{name, attr, regex or rules, fallback}] and their own reporters.
+        - source (in place of extract and parse.parser): read an API or a database instead of archives.
+          {"kind":"api"|"db", "terminal":"shop-eu", "schedule":{"intervalSec":300}, "api":{...} or "db":{...}}.
+          api: url, headers, query, records (JSON pointer to the list), paging {kind: none|pageNumber|offset|nextToken|nextUrl|linkHeader, ...},
+          fields {name: pointer}, timeField, cursorField and idField (read only newer records next time).
+          db: driver (postgres, mysql, sqlserver, sqlite, duckdb), connection, table and columns, or query; timeColumn, cursorColumn.
+          Passwords and tokens are written as ${env:NAME}, never as values. For SQL Server use a read-only login.
+          parse.filter, rules, report, summary and categories work as for files. With dataset.dedupe, fbmcp-c stores a row read again once.
+          This server checks such a workflow and does not run it.
+        - categories: entries [{name, attr, regex or rules, fallback}] and their own reporters.
+        - rules: entries [{name, kind: duration|sequence, by, within, reportOpen, steps [{name, filter, mode}], capture, display}]
+          find things between lines while files are read; conditions [{name, field, agg, by, bucket: hour|day|month,
+          start {op: below|above, value, compareTo: fixed|usual|lastYear}, end, minBuckets, display}] find when a stored value was
+          outside its limits (fbmcp-c evaluates them, over past data too). display {question, caseOne, caseMany,
+          outcomes {completed {label, tone: good|bad|neutral}}, splitBy, impact, layout, show} is how it reads on the dashboard.
+        - Exports: extract.skipRows skips a title block; parse.options.encoding reads windows1250-1258 and
+          iso88591/2/7/15 exports; the xml parser reads XML exports (parse.settings.record_path). parse.decimal "," reads
+          amounts written 1.234,50 or 1 234,50 (default ".": 1,234.50); a currency may come before or after.
         Order: write the workflow, validate_workflow until ok, preview_workflow on a few archives until the rows look right,
         then run_workflow (when the server has an output folder) or save the file in the instance's workflows folder.
         """;
@@ -190,6 +206,7 @@ internal sealed class WorkflowTools(WorkerEngine engine, PathGuard guard)
         bool ok = !issues.Any(i => i.Severity == IssueSeverity.Error);
         List<string> problems = RunProblems(obj);
         string note = !ok ? "Fix the errors and check it again."
+            : WorkerEngine.ReadsSource(obj) ? "The workflow is valid. " + WorkerEngine.SourceNotRun
             : problems.Count > 0 ? "The workflow is valid, but run_workflow would refuse it on this server: see runWorkflowProblems. preview_workflow works."
             : "The workflow is valid. Next: preview_workflow on a few archives.";
         return new ValidateOut(ok, WorkerEngine.IdOf(obj), wf.Hash, Issues(issues), problems, note);
@@ -218,6 +235,7 @@ internal sealed class WorkflowTools(WorkerEngine engine, PathGuard guard)
         // Before the checks: without fbme's and fbmp's licenses the native checks fail, and the license is the fix.
         engine.Licenses.RequireWorker();
         JsonObject obj = engine.Read(workflow, workflowId);
+        WorkerEngine.RefuseSource(obj);
         IReadOnlyList<string> inputs = Archives(archives, glob);
 
         string temp = Path.Combine(Path.GetTempPath(), $"fbmcp-w-mcp-preview-{Guid.NewGuid():N}");
@@ -288,6 +306,7 @@ internal sealed class WorkflowTools(WorkerEngine engine, PathGuard guard)
         string outputFolder = guard.OutputFolder(folder);
         engine.Licenses.RequireWorker();
         JsonObject obj = engine.Read(workflow, workflowId);
+        WorkerEngine.RefuseSource(obj);
         if (RunProblems(obj).FirstOrDefault() is { } problem)
         {
             throw new ArgumentException(problem);

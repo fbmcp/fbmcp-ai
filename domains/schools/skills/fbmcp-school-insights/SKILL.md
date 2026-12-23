@@ -24,7 +24,8 @@ Call `list_workflows`. School workflows share a **subject** (usually `student_id
   `mother_education`, `internet_at_home`, ...).
 - **Grades** (shape `measurements`): one row per student, subject and period, with measures (`grade`, `absences`,
   `past_failures`).
-- **Incidents**, **wellbeing**, **incident flows**: events per student; flows have business rules (`list_rules`).
+- **Incidents**, **wellbeing**: events per student. A rule says whether behaviour repeats within 30 days, by the action
+  taken (`list_rules`, then `rule_results`). Always give the counts: groups are small, and it never proves a cause.
 
 Use the field names the datasets give.
 

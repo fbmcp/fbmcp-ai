@@ -18,7 +18,7 @@ Call `list_workflows`. A sales workflow (for example UK Price Paid) has one row 
 - The address fields (house number, street) are `personal`: they show as `•••` and cannot be filtered on. Work at
   postcode district, district or town level.
 
-A resale-flows workflow follows the same homes through repeat sales, with business rules (`list_rules`).
+A resale rule follows the same homes through repeat sales (`list_rules`, then `rule_results`): how many were sold again within a year and how the price changed. Never name an address.
 
 ## 2. Typical price, not average
 

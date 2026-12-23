@@ -22,7 +22,7 @@ public sealed class ToolTests : IDisposable
     /// <summary>A workflow: ERROR lines from logs/*.log in a ZIP, the terminal from the archive name.</summary>
     private static string Workflow(string reporters = """[{"type":"sqlite","path":"out/report.db","mode":"append"}]""", string id = "driver-logs") => $$"""
         {
-          "schemaVersion": 1,
+          "schemaVersion": 10,
           "id": "{{id}}",
           "extract": { "kind": "zip", "folder": "logs", "match": { "extensions": [".log"], "recursive": true } },
           "parse": {
@@ -63,7 +63,7 @@ public sealed class ToolTests : IDisposable
     [Fact]
     public void Validate_reports_config_errors_and_native_errors()
     {
-        ValidateOut unknownKey = _s.Tools.ValidateWorkflow(Json.Of(Workflow().Replace("\"schemaVersion\": 1,", "\"schemaVersion\": 1, \"typo\": true,", StringComparison.Ordinal)));
+        ValidateOut unknownKey = _s.Tools.ValidateWorkflow(Json.Of(Workflow().Replace("\"schemaVersion\": 10,", "\"schemaVersion\": 10, \"typo\": true,", StringComparison.Ordinal)));
         Assert.False(unknownKey.Ok);
 
         ValidateOut noReporters = _s.Tools.ValidateWorkflow(Json.Of(Workflow("[]")));
@@ -95,6 +95,25 @@ public sealed class ToolTests : IDisposable
         ValidateOut env = _s.Tools.ValidateWorkflow(Json.Of(Workflow("""[{"type":"csv","path":"${env:HOME}/x.csv"}]""")));
         Assert.False(env.Ok);
         Assert.Contains("--allow-env", env.Issues[0].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_source_workflow_is_checked_but_never_run()
+    {
+        Archive();
+        JsonElement wf = Json.Of("""
+            {"schemaVersion": 10, "id": "orders",
+             "source": {"kind": "db", "terminal": "shop", "db": {"driver": "mysql",
+               "connection": "host=db user=reader password=${env:SHOP_DB_PASSWORD} database=shop", "table": "orders"}},
+             "report": {"attributes": ["total"], "reporters": [{"type": "csv", "path": "orders.csv"}]}}
+            """);
+
+        ValidateOut v = _s.Tools.ValidateWorkflow(wf);
+        Assert.True(v.Ok, string.Join("; ", v.Issues.Select(i => i.Path + ": " + i.Message)));
+        Assert.Contains("fbmcp run", v.Note, StringComparison.Ordinal);
+
+        Exception e = Assert.ThrowsAny<Exception>(() => _s.Tools.PreviewWorkflow(["T0042_setup.zip"], wf));
+        Assert.Contains("does not run it", e.Message, StringComparison.Ordinal);
     }
 
     [Fact]

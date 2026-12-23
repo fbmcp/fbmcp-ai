@@ -98,9 +98,9 @@ internal sealed class ReportTools(OperatorClient api, PortalLinks links, TimePro
         string partial = endedYesterday ? " The range ends yesterday: today is not over."
             : last >= today ? " The last day is today, so it is not over yet." : "";
         return new ReportOut(RangeOut.Of(days), report, subDay,
-            new ReportLinksOut(links.Graphs(wf, days),
-                worstPeriod is { } p ? links.Graphs(wf, Whole(p.Start, p.End)) : null,
-                worstDay is { } d ? links.Graphs(wf, Whole(d, d)) : null),
+            new ReportLinksOut(await links.Dashboard(wf, days, null, ct).ConfigureAwait(false),
+                worstPeriod is { } p ? await links.Dashboard(wf, Whole(p.Start, p.End), null, ct).ConfigureAwait(false) : null,
+                worstDay is { } d ? await links.Dashboard(wf, Whole(d, d), null, ct).ConfigureAwait(false) : null),
             WriterNote + partial);
     });
 

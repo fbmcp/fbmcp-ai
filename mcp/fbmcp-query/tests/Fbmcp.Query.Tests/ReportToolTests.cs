@@ -4,7 +4,6 @@
 using System.Net;
 using Fbmcp.Query.Api;
 using Fbmcp.Query.Tools;
-using Microsoft.Extensions.Options;
 using ModelContextProtocol;
 
 namespace Fbmcp.Query.Tests;
@@ -17,7 +16,8 @@ public class ReportToolTests
     {
         var handler = new FakeHandler(r => (HttpStatusCode.OK, answer(r)));
         var api = new OperatorClient(new HttpClient(handler) { BaseAddress = new Uri("http://fbmcp-c:5080") });
-        var links = new PortalLinks(Options.Create(new McpOptions { PortalUrl = new Uri("http://portal:4200") }));
+        const string fleet = """{"dashboard":{"preset":"monitoring","title":"Fleet"}}""";
+        PortalLinks links = Portal.With($"{Portal.Workflow("atm", fleet)},{Portal.Workflow("printers", fleet)},{Portal.Workflow("wf-rep-w", fleet)}");
         return (new ReportTools(api, links, Clock), handler);
     }
 
@@ -50,7 +50,7 @@ public class ReportToolTests
         Assert.Equal("2026-11-27T00:00:00Z", result.Range.From);
         Assert.Equal("2026-12-03T00:00:00Z", result.Range.To);
         Assert.Contains("ends yesterday", result.Note, StringComparison.Ordinal);
-        Assert.StartsWith("http://portal:4200/explore?wf=atm%2Cprinters", result.Links.Range, StringComparison.Ordinal);
+        Assert.Equal("http://portal:4200/w/fleet?from=2026-11-27T00%3A00%3A00Z&to=2026-12-03T00%3A00%3A00Z&wf=atm%2Cprinters", result.Links.Range);
         Assert.Null(result.SubDay);
         Assert.Null(result.Links.WorstPeriod);
     }

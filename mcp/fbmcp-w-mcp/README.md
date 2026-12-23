@@ -35,7 +35,7 @@ A workflow is fbmcp-w's own workflow file (fbmcp-w `docs/features/configuration.
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 10,
   "id": "driver-logs",
   "extract": { "kind": "zip", "folder": "logs", "match": { "extensions": [".log"], "recursive": true } },
   "parse": {

@@ -149,7 +149,7 @@ internal static class ModelProfiles
     public static readonly IReadOnlyList<string> SmallTools =
     [
         "list_workflows", "workflow_overview", "count_matches", "top_categories", "category_trend",
-        "measure_stats", "compare_subjects", "query_analytics", "rule_totals", "build_report",
+        "measure_stats", "measures_as_of", "compare_subjects", "query_analytics", "rule_results", "rule_totals", "build_report",
     ];
 
     public static readonly ModelProfile Small = new("small", CompactPrompt: true, HistoryAnswers: 2, SmallTools, ParallelTools: false);

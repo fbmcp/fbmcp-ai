@@ -21,7 +21,7 @@ public class ToolTests
     {
         var handler = new FakeHandler(r => answer(r.RequestUri!.AbsolutePath));
         var api = new OperatorClient(new HttpClient(handler) { BaseAddress = new Uri("http://fbmcp-c:5080") });
-        var links = new PortalLinks(Options.Create(new McpOptions { PortalUrl = new Uri("http://portal:4200") }));
+        var links = Portal.Of("always-on-errors", "w", "atm");
         return (api, links, handler);
     }
 
@@ -59,7 +59,7 @@ public class ToolTests
         Assert.Equal(43, result.TotalMatched);
         Assert.Equal(["T2", "T1", "T3"], result.Rows.Select(r => r.Terminal));
         Assert.Equal("2026-11-27T00:00:00Z", result.Range.From);
-        Assert.StartsWith("http://portal:4200/explore?wf=always-on-errors&from=2026-11-27T00%3A00%3A00Z", result.Link, StringComparison.Ordinal);
+        Assert.Equal("http://portal:4200/w/always-on-errors?from=2026-11-27T00%3A00%3A00Z&to=2026-12-03T14%3A30%3A00Z&wf=always-on-errors", result.Link);
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public class ToolTests
     public async Task An_empty_count_names_the_period_the_stored_data_covers()
     {
         // The ranged call finds nothing; the all-time call per day finds the stored period.
-        var links = new PortalLinks(Options.Create(new McpOptions()));
+        var links = Portal.Off;
         var handler = new FakeHandler(r => r.RequestUri!.Query.Contains("from=", StringComparison.Ordinal)
             ? (HttpStatusCode.OK, "[]")
             : (HttpStatusCode.OK, """
@@ -106,7 +106,7 @@ public class ToolTests
     public async Task Empty_category_answers_name_the_period_the_stored_data_covers()
     {
         // Categories find nothing in the range; the all-time summaries per day give the stored period.
-        var links = new PortalLinks(Options.Create(new McpOptions()));
+        var links = Portal.Off;
         var handler = new FakeHandler(r => r.RequestUri!.AbsolutePath == "/api/v1/categories"
             ? (HttpStatusCode.OK, """{"items":[],"page":1,"pageSize":20,"total":0}""")
             : r.RequestUri!.AbsolutePath == "/api/v1/categories/totals"
@@ -222,11 +222,12 @@ public class ToolTests
         Assert.Equal("workflow", q["by"]);
         Assert.Equal(["b", "a"], result.Rows.Select(r => r.Workflow));
         Assert.Equal(12, result.TotalMatched);
-        Assert.Contains("explore?wf=a%2Cb", result.Link, StringComparison.Ordinal);
+        // Two workflows of two workspaces: no one dashboard shows both.
+        Assert.Equal("http://portal:4200/workspaces", result.Link);
     }
 
     [Fact]
-    public async Task Row_tools_read_a_rules_flows_and_link_to_the_flows_view()
+    public async Task Row_tools_read_a_rules_flows_and_link_to_the_dashboard()
     {
         (OperatorClient api, PortalLinks links, FakeHandler h) = Create(_ => (HttpStatusCode.OK, """{"items":[],"page":1,"pageSize":20,"total":0}"""));
         var tools = new RowTools(api, links, Clock);
@@ -236,7 +237,9 @@ public class ToolTests
         Dictionary<string, string> q = Query(Assert.Single(h.Requests));
         Assert.Equal("payment", q["rule"]);
         Assert.Equal("""{"outcome":"failed"}""", q["attrs"]);
-        Assert.Contains("view=flows&rule=atm%3Apayment", result.Link, StringComparison.Ordinal);
+        // A case's outcome is no filter of the rows.
+        Assert.EndsWith("Z&wf=atm", result.Link, StringComparison.Ordinal);
+        Assert.StartsWith("http://portal:4200/w/atm?from=", result.Link, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -266,6 +269,23 @@ public class ToolTests
         Assert.Equal(("3", "1", "stu"), (q["page"], q["pageSize"], q["search"]));
         Assert.Equal(686, result.TotalValues);
         Assert.Contains("Values 3-3 of 686; ask page=4", result.Note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Measures_as_of_asks_for_a_time_and_days()
+    {
+        (OperatorClient api, PortalLinks links, FakeHandler h) = Create(_ => (HttpStatusCode.OK, """
+            {"asOf":"2026-11-01T00:00:00Z","items":[{"day":"2026-12-24","value":"","n":41,"sum":0,"mean":null}]}
+            """));
+        var tools = new SummaryTools(api, links, Clock);
+
+        MeasuresAsOfOut result = await tools.MeasuresAsOf("hotel-bookings", "2026-11-01T00:00:00Z", "2026-12-24", "2026-12-26", ct: CancellationToken.None);
+
+        Dictionary<string, string> q = Query(h.Requests[0]);
+        Assert.Equal(("hotel-bookings", "2026-12-24", "2026-12-26", ""), (q["workflow"], q["from"], q["to"], q.GetValueOrDefault("measure", "")));
+        Assert.StartsWith("2026-11-01T00:00:00", q["asOf"], StringComparison.Ordinal);
+        Assert.Equal(41, Assert.Single(result.Items).N);
+        await Assert.ThrowsAsync<McpException>(() => tools.MeasuresAsOf("hotel-bookings", "soon", "2026-12-24", "2026-12-26", ct: CancellationToken.None));
     }
 
     [Fact]
@@ -368,6 +388,10 @@ public class ToolTests
         Assert.Contains("more characters", row.Raw, StringComparison.Ordinal);
         Assert.True(row.Attrs!["detail"]!.GetValue<string>().Length < 500);
         Assert.Equal("12", row.Attrs!["level"]!.GetValue<string>());
+        Assert.EndsWith("&wf=w&look=w&m=-&flt=" + Uri.EscapeDataString("""[{"field":"level","op":"eq","value":"12"}]"""), result.Link, StringComparison.Ordinal);
+
+        RowsOut every = await tools.SearchRows(workflow: "w", anyTime: true, ct: CancellationToken.None);
+        Assert.Equal("http://portal:4200/w/w?range=all&wf=w&look=w&m=-", every.Link);
     }
 
     [Theory]
@@ -393,9 +417,10 @@ public class ToolTests
             """));
         var tools = new RowTools(api, links, Clock);
 
-        TimelineOut result = await tools.MatchTimeline(range: "today", splitBy: "terminal", ct: CancellationToken.None);
+        TimelineOut result = await tools.MatchTimeline("w", terminal: "T1", range: "today", splitBy: "terminal", ct: CancellationToken.None);
 
         Assert.Equal(new PeakOut("2026-12-03T02:00:00Z", 7), result.Series[0].Peak);
+        Assert.Contains("&wf=w&entity=T1&look=w&m=-&dim=%40time&dim2=%40source&flt=", result.Link, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -11,10 +11,10 @@ namespace Fbmcp.Query.Tools;
 
 internal sealed record WorkflowOut(
     string Id, string? Description, long LatestRevision, string UpdatedAt,
-    IReadOnlyList<string> Categories, IReadOnlyList<string> SummaryGroupBy, JsonObject? Thresholds, JsonObject? Dataset, SnapshotOut? Snapshot,
+    IReadOnlyList<string> Categories, IReadOnlyList<string> SummaryGroupBy, JsonObject? Thresholds, JsonObject? Dataset, DedupeOut? Dedupe,
     string? Domain = null);
 
-internal sealed record SnapshotOut(string RunId, string At, long Rows);
+internal sealed record DedupeOut(string RunId, string At, long Rows);
 
 internal sealed record WorkflowsOut(IReadOnlyList<WorkflowOut> Workflows, string Note);
 
@@ -40,6 +40,11 @@ internal sealed record MeasureOut(
 internal sealed record MeasureStatsOut(
     string Workflow, string Measure, string Dimension, RangeOut? Range, IReadOnlyList<MeasureOut> Values, int Page, int TotalValues,
     string? Link, string Note);
+
+internal sealed record AsOfOut(string Day, string Value, long N, double Sum, double? Mean);
+
+internal sealed record MeasuresAsOfOut(
+    string Workflow, string AsOf, string Measure, string Dimension, string From, string To, IReadOnlyList<AsOfOut> Items, string Note);
 
 internal sealed record CompareOut(
     string SubjectField, IReadOnlyList<JoinColumnDto> Columns, IReadOnlyList<JoinRowDto> Items, int Page, int Total, long Matched,
@@ -85,7 +90,7 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
             JsonObject? config = configs[i]?.Config;
             result.Add(new WorkflowOut(w.Id, w.Description, w.LatestRevision, TimeRange.Iso(w.UpdatedAt),
                 CategoryNames(config), GroupBy(config), w.Thresholds, w.Dataset,
-                w.Snapshot is { } s ? new SnapshotOut(s.RunId, TimeRange.Iso(s.At), s.Rows) : null, w.Preset));
+                w.Dedupe is { } s ? new DedupeOut(s.RunId, TimeRange.Iso(s.At), s.Rows) : null, w.Preset));
         }
         result.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
         return new WorkflowsOut(result,
@@ -98,8 +103,9 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
             "search_rows without a range, not counts over time) or 'measurements' (values read at a time); fields " +
             "give each attribute's role, and 'personal' fields are shown as ••• and cannot be filtered on; " +
             "source.label is what a terminal is called in this workflow (null dataset: ATM-style events). " +
-            "dataset.mode 'snapshot' means each successful run replaced all earlier data: counts describe the data as " +
-            "of snapshot.at, not a history, and there is no data from before it. dataset.views are the charts the " +
+            "dataset.dedupe true means a row read again is stored once and, with dataset.key, a newer version of the " +
+            "same thing replaces the old one: counts describe each thing once, as of the last read (dedupe.at, " +
+            "dedupe.rows); measures as they stood at an earlier time come from measures_as_of. dataset.views are the charts the " +
             "workflow's owners chose (tile specs without workflow and range): prefer them when the user asks what to " +
             "look at, and propose them as tiles with this workflow.");
     });
@@ -110,7 +116,7 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
         "over a time range. Use it for questions like 'errors per terminal last week', 'which terminals had the most " +
         "reboots' or 'which of these workflows found most'. Fast: reads pre-counted summaries, not rows.")]
     public Task<CountOut> CountMatches(
-        [Description("Workflow id from list_workflows (for example always-on-errors), or several separated by commas: their matches are added up.")] string workflow,
+        [Description("Workflow id from list_workflows (for example errors), or several separated by commas: their matches are added up.")] string workflow,
         [Description("How to group: terminal (default), day, terminal_day, workflow, workflow_day, or total.")] string by = "terminal",
         [Description(TimeRange.RangeHelp)] string? range = null,
         [Description(TimeRange.FromHelp)] string? from = null,
@@ -147,13 +153,13 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
             // Nothing in range: say which days the stored data covers, so "none last week" is not mistaken for "no data".
             DataPeriodOut? period = await StoredPeriodAsync(wf, Blank(terminal), ct).ConfigureAwait(false);
             string empty = EmptyNote("No summaries in this range.", period);
-            return new CountOut(wf, RangeOut.Of(r), label, 0, 0, 0, [], links.Graphs(wf, r, Blank(terminal)), empty, period);
+            return new CountOut(wf, RangeOut.Of(r), label, 0, 0, 0, [], await links.Dashboard(wf, r, Blank(terminal), ct).ConfigureAwait(false), empty, period);
         }
         string note = rows.Count < totals.Count
             ? $"{MatchesNote} Showing {rows.Count} of {totals.Count} groups; raise limit to see more."
             : MatchesNote;
         return new CountOut(wf, RangeOut.Of(r), label, totals.Sum(t => t.Matched), totals.Count, rows.Count, rows,
-            links.Graphs(wf, r, Blank(terminal)), note);
+            await links.Dashboard(wf, r, Blank(terminal), ct).ConfigureAwait(false), note);
     });
 
     [McpServerTool(Name = "top_categories", Title = "Top category values", ReadOnly = true, Idempotent = true, OpenWorld = false)]
@@ -178,13 +184,16 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
         TimeRange r = TimeRange.Resolve(range, from, to, clock);
         PageOf<CategoryTotalDto> result = await api.CategoriesAsync(wf, Blank(category), Blank(search), r.From, r.To, p, n, ct).ConfigureAwait(false);
         IReadOnlyList<CategoryTotalDto> values = result.Items;
+        string? link = Blank(category) is { } c
+            ? await links.Look(wf, r, ct, dim: c, contains: Blank(search)).ConfigureAwait(false)
+            : await links.Dashboard(wf, r, null, ct).ConfigureAwait(false);
         List<CategoryOut> outValues = [.. values.Select(v => new CategoryOut(
             Truncate(v.Value, 300), v.Matched, v.Runs, v.FirstTs is { } f ? TimeRange.Iso(f) : null, v.LastTs is { } l ? TimeRange.Iso(l) : null))];
         if (values.Count == 0 && p == 1 && Blank(search) is null)
         {
             // Nothing in range: name the days that have data, so the model asks about them instead of guessing.
             DataPeriodOut? period = await StoredPeriodAsync(wf, null, ct).ConfigureAwait(false);
-            return new TopCategoriesOut(wf, Blank(category), RangeOut.Of(r), [], links.Graphs(wf, r),
+            return new TopCategoriesOut(wf, Blank(category), RangeOut.Of(r), [], link,
                 EmptyNote("No category counts in this range (the workflow may also define no categories; see list_workflows).", period), period);
         }
         int shownTo = (p - 1) * n + values.Count;
@@ -192,7 +201,7 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
             ? $"No values on page {p}{(Blank(search) is { } s ? $" containing '{s}'" : "")}; there are {result.Total} in all."
             : $"Most matches first. Every value is counted on its own (no 'other'). Values {(p - 1) * n + 1}-{shownTo} of {result.Total}" +
               (shownTo < result.Total ? $"; ask page={p + 1} for more." : ".");
-        return new TopCategoriesOut(wf, Blank(category), RangeOut.Of(r), outValues, links.Graphs(wf, r), note, null, p, result.Total);
+        return new TopCategoriesOut(wf, Blank(category), RangeOut.Of(r), outValues, link, note, null, p, result.Total);
     });
 
     [McpServerTool(Name = "measure_stats", Title = "Measure per value", ReadOnly = true, Idempotent = true, OpenWorld = false)]
@@ -238,7 +247,38 @@ internal sealed class SummaryTools(OperatorClient api, PortalLinks links, TimePr
             : $"{what} Values {(p - 1) * n + 1}-{shownTo} of {result.Total}" + (shownTo < result.Total ? $"; ask page={p + 1} for more." : ".") +
               (r is null ? " Every row counts, with or without a time." : " Whole UTC days that the range touches.");
         return new MeasureStatsOut(wf, Blank(measure) ?? "", Blank(dimension) ?? "", r is { } x ? RangeOut.Of(x) : null, values, p, result.Total,
-            r is { } y ? links.Graphs(wf, y) : null, note);
+            r is null ? null : await links.Look(wf, r, ct, metric: Blank(measure), agg: s is "min" or "max" or "sum" ? s : "avg",
+                dim: Blank(dimension) ?? "", contains: Blank(search)).ConfigureAwait(false), note);
+    });
+
+    [McpServerTool(Name = "measures_as_of", Title = "Measures as they stood at a time", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description(
+        "A dedupe workflow's numbers per UTC day and value of one field as they stood at an earlier time: what the data " +
+        "said then, before later reads added or corrected rows. This is pace: for example the bookings held for each " +
+        "stay day as of 30 days before (call it once per asOf and compare). Only for workflows whose dataset has dedupe " +
+        "true (list_workflows). Days are the rows' own UTC days, from..to at most 400. Personal fields are refused.")]
+    public Task<MeasuresAsOfOut> MeasuresAsOf(
+        [Description("One workflow id from list_workflows, with dataset.dedupe true.")] string workflow,
+        [Description("The time to look back to, ISO 8601 (for example 2026-11-01T00:00:00Z).")] string asOf,
+        [Description("The first UTC day of the rows, yyyy-MM-dd.")] string from,
+        [Description("The last UTC day of the rows, yyyy-MM-dd.")] string to,
+        [Description("A field with role measure. Empty: count rows instead (n is the number of rows).")] string? measure = null,
+        [Description("A field with role dimension, @source, or empty for every row together.")] string? dimension = null,
+        CancellationToken ct = default) => Run(async () =>
+    {
+        string wf = Blank(workflow) ?? throw new ArgumentException("'workflow' is required. Call list_workflows to find it.");
+        if (wf.Contains(',', StringComparison.Ordinal)) throw new ArgumentException("measures_as_of takes one workflow id.");
+        if (!DateTimeOffset.TryParse(asOf, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out DateTimeOffset at))
+            throw new ArgumentException("'asOf' must be an ISO 8601 time.");
+        if (!DateOnly.TryParseExact(from, "yyyy-MM-dd", out DateOnly f) || !DateOnly.TryParseExact(to, "yyyy-MM-dd", out DateOnly t))
+            throw new ArgumentException("'from' and 'to' must be UTC days, yyyy-MM-dd.");
+        MeasuresAsOfDto result = await api.MeasuresAsOfAsync(wf, at, Blank(dimension) ?? "", Blank(measure) ?? "", f, t, ct).ConfigureAwait(false);
+        string note = result.Items.Count == 0
+            ? "Nothing was stored for those days at that time."
+            : (Blank(measure) is null ? "n is the number of rows" : "n counts the numbers, mean is sum / n") +
+              " per UTC day of the rows, as the data stood at asOf.";
+        return new MeasuresAsOfOut(wf, TimeRange.Iso(result.AsOf), Blank(measure) ?? "", Blank(dimension) ?? "", from, to,
+            [.. result.Items.Select(i => new AsOfOut(i.Day, Truncate(i.Value, 300), i.N, i.Sum, i.Mean))], note);
     });
 
     [McpServerTool(Name = "compare_subjects", Title = "Compare subjects across workflows", ReadOnly = true, Idempotent = true, OpenWorld = false)]

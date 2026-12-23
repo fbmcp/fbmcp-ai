@@ -141,9 +141,9 @@ before it writes. The warning log "The answer had no text" gives the calls and h
 2. The model calls fbmcp-query's tools (each one is a `step` event) and `propose_tile` (a `tile` event, after fbmcp-c checks it).
    A question with several parts gets one tile per part. A tile's `kind` is what it reads; its `chart` (line, area,
    bar, spread, pie, donut, histogram, heatmap, table, number) is how daph draws it, from the user's words ("a line graph").
-   Questions about a workflow's business rules ("how long does a card read take", "how many payments failed") use
-   `list_rules`, `rule_totals`, `rule_outcomes` and `rule_durations` (and the row tools with `rule` for the flows
-   themselves), and propose `ruleDurations` or `ruleOutcomes` tiles, which name
+   Questions a workflow's rules answer ("when were we quiet", "which terminal was down longest", "how many payments
+   failed") use `list_rules` and `rule_results`, with `rule_totals`, `rule_outcomes` and `rule_durations` for more detail
+   (and the row tools with `rule` for the cases themselves), and propose `ruleDurations` or `ruleOutcomes` tiles, which name
    the workflow and the rule.
    Questions about a dataset's numbers ("average grade per subject", "students per school") use `measure_stats`; comparing one subject with a group ("how does student X compare with their school") uses
    `compare_subjects`; a `measures` tile for a dimension that only a linked workflow has (average grade per school) names

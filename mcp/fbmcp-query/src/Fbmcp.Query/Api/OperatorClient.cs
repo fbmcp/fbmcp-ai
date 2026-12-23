@@ -20,7 +20,8 @@ internal sealed class OperatorApiException(HttpStatusCode status, string message
 /// The read-only part of fbmcp-c's operator API (<c>/api/v1</c>) that the tools use. Every call carries the caller's
 /// exchanged token (<see cref="Auth.ExchangedTokenHandler"/>), so fbmcp-c checks the caller's own roles.
 /// On a domain endpoint (<see cref="DomainScope"/>) every call stays inside the domain: a workflow of another domain is
-/// "not found", and a call for "every workflow" means every workflow of the domain.
+/// "not found", and a call for "every workflow" means every workflow of the domain. The one exception is
+/// <see cref="EveryWorkflowAsync"/>, which only works out portal addresses.
 /// </summary>
 internal sealed class OperatorClient(HttpClient http, DomainScope? scope = null)
 {
@@ -31,10 +32,20 @@ internal sealed class OperatorClient(HttpClient http, DomainScope? scope = null)
 
     private static QueryJsonContext Json => QueryJsonContext.Default;
 
+    /// <summary>The domain of this call; null on the all-domains endpoint.</summary>
+    public string? Domain => scope?.Domain;
+
     /// <summary>The workflows; on a domain endpoint only the domain's.</summary>
-    public async Task<IReadOnlyList<WorkflowDto>> ListWorkflowsAsync(CancellationToken ct)
+    public Task<IReadOnlyList<WorkflowDto>> ListWorkflowsAsync(CancellationToken ct) => ListAsync(Domain, ct);
+
+    /// <summary>
+    /// Every workflow, also on a domain endpoint: a portal workspace's address depends on all of them. Only for
+    /// links, never for an answer.
+    /// </summary>
+    public Task<IReadOnlyList<WorkflowDto>> EveryWorkflowAsync(CancellationToken ct) => ListAsync(null, ct);
+
+    private async Task<IReadOnlyList<WorkflowDto>> ListAsync(string? domain, CancellationToken ct)
     {
-        string? domain = scope?.Domain;
         var all = new List<WorkflowDto>();
         for (int page = 1; ; page++)
         {
@@ -81,6 +92,14 @@ internal sealed class OperatorClient(HttpClient http, DomainScope? scope = null)
             ("from", from is { } f ? Day(f) : null), ("to", to is { } t ? Day(t) : null), ("search", search),
             ("sort", sort), ("desc", desc ? "true" : "false"), ("page", Num(page)), ("pageSize", Num(pageSize))),
             Json.PageOfMeasureTotalDto, ct).ConfigureAwait(false);
+
+    /// <summary>A dedupe workflow's measure per UTC day and dimension value as it stood at a time (docs/features/measures.md).</summary>
+    public async Task<MeasuresAsOfDto> MeasuresAsOfAsync(
+        string workflow, DateTimeOffset asOf, string dimension, string measure, DateOnly from, DateOnly to, CancellationToken ct) =>
+        await GetAsync(Url("/api/v1/measures/asof",
+            ("workflow", await InDomainAsync(workflow, ct).ConfigureAwait(false)), ("asOf", Time(asOf)), ("dimension", dimension),
+            ("measure", measure), ("from", Day(from)), ("to", Day(to))),
+            Json.MeasuresAsOfDto, ct).ConfigureAwait(false);
 
     /// <summary>Workflows side by side by subject, with the stats per value of a dimension column (docs/features/measures.md); a read, sent as a POST.</summary>
     public async Task<JoinDto> JoinAsync(JsonObject request, CancellationToken ct)
@@ -143,6 +162,15 @@ internal sealed class OperatorClient(HttpClient http, DomainScope? scope = null)
             ("workflow", await InDomainAsync(workflow, ct).ConfigureAwait(false)), ("rule", rule), ("terminal", terminal), ("outcome", outcome),
             ("from", Time(from)), ("to", Time(to)), ("by", by)),
             Json.ListRuleTotalDto, ct).ConfigureAwait(false);
+
+    /// <summary>One rule's answer; without <paramref name="from"/> and <paramref name="to"/>, over everything stored.</summary>
+    public async Task<RuleResultDto> RuleResultsAsync(
+        string workflow, string rule, string? terminal, string? filters, DateTimeOffset? from, DateTimeOffset? to, int items, int groups,
+        CancellationToken ct) =>
+        await GetAsync(Url("/api/v1/rules/results",
+            ("workflow", await InDomainAsync(workflow, ct).ConfigureAwait(false)), ("rule", rule), ("terminal", terminal), ("filters", filters),
+            ("from", from is { } f ? Time(f) : null), ("to", to is { } t ? Time(t) : null), ("items", Num(items)), ("groups", Num(groups))),
+            Json.RuleResultDto, ct).ConfigureAwait(false);
 
     public async Task<RuleDurationSeriesDto> RuleDurationsAsync(
         string workflow, string rule, string? terminal, string? outcome, DateTimeOffset from, DateTimeOffset to, int buckets, CancellationToken ct) =>

@@ -16,11 +16,11 @@ A good order for an agent: `workflow_help`, then `validate_workflow` until it sa
 
 - Relative paths in a workflow start at the workflows folder (or, without one, the first allowed folder), as they would for that file in fbmcp-w.
 - `parse.plugins`, `runtime.plugin_dirs` and a reporter's `plugin` are refused: plugins run native code.
-- `${env:NAME}` anywhere in the workflow is refused unless the server has `--allow-env`.
+- `${env:NAME}` anywhere in the workflow is refused unless the server has `--allow-env`. Inside `source` it is allowed: such a workflow is only checked, and the variable is not read.
 
 ## `workflow_help`
 
-No arguments. Returns a short guide to the sections (`extract`, `parse`, `report`, `bridge`, `terminal`, `summary`, `categories`), each built-in fbmp parser with its setting keys, the filter operators, and fbmcp-w's JSON Schema of the workflow file.
+No arguments. Returns a short guide to the sections (`extract`, `parse`, `report`, `bridge`, `terminal`, `summary`, `source`, `categories`), each built-in fbmp parser with its setting keys, the filter operators, and fbmcp-w's JSON Schema of the workflow file.
 
 ## `list_workflows`
 
@@ -43,6 +43,7 @@ Returns the file as written (comments dropped), the effective config with every 
 - The checks of `fbmcp validate`: the JSON and its keys (unknown keys are errors), fbmcp-w's rules (ids, regexes, attributes, reporters, terminal, summary, categories), then fbme's context and fbmp's parser, settings and filter. No archive is read.
 - Returns `ok`, the `issues` (`severity`, `path`, `message`), the hash, and `runWorkflowProblems`: why `run_workflow` would refuse the workflow on this server (for example `http` without `--allow-http`, an absolute reporter path, or `"path": "-"`).
 - Without fbme's or fbmp's license, their checks fail with a license issue.
+- A workflow with a `source` (an API or a database) is checked without connecting to it.
 
 ## `preview_workflow`
 
@@ -55,6 +56,7 @@ Returns the file as written (comments dropped), the effective config with every 
 | `maxRecords` | Stop parsing each file after this many records (`parse.options.maxRecords`), for large archives. Default 0: no limit. |
 
 - Needs fbmcp-w's license, and fbme's and fbmp's.
+- A workflow with a `source` is refused: it would read an API or a database, which the allowed folders do not limit. `run_workflow` refuses it too. Run it with `fbmcp run`.
 - The workflow is validated first. With errors, the status is `invalid` and the `issues` say what to fix.
 - `report.reporters` is replaced by one NDJSON file in a temporary folder, and the summary and category reporters are dropped. The temporary folder is removed afterwards. Nothing is written or sent.
 - The rows are fbmcp-w's rows as every reporter gets them: the standard columns (`instance`, `run_id`, `terminal`, `archive`, `file`, `line`, `ts`, `raw`, ...) and one column per `report.attributes` entry. Text longer than 500 characters is shortened.

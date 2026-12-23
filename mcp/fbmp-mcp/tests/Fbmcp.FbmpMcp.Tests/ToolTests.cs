@@ -178,6 +178,6 @@ public sealed class ToolTests : IDisposable
     public void List_parsers_lists_the_built_in_parsers()
     {
         ParsersOut p = _s.Parsers.ListParsers();
-        Assert.Equal(["lines", "pattern", "jsonl", "syslog", "logfmt", "csv"], p.Parsers.Select(x => x.Name));
+        Assert.Equal(["lines", "pattern", "jsonl", "syslog", "logfmt", "csv", "xml"], p.Parsers.Select(x => x.Name));
     }
 }

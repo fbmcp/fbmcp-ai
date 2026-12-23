@@ -87,6 +87,7 @@ internal sealed class StepFunction(AIFunction inner, AssistTurn turn) : Delegati
             "numeric_attributes" => "Finding numeric attributes",
             "attribute_series" => "Reading an attribute over time",
             "list_rules" => "Looking up the rules",
+            "rule_results" => "Reading what a rule found",
             "rule_totals" => "Counting rule outcomes",
             "rule_outcomes" => "Reading rule outcomes over time",
             "rule_durations" => "Reading rule durations over time",

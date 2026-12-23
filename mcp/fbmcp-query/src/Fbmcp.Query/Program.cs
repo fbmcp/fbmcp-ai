@@ -22,7 +22,7 @@ KeycloakOptions keycloak = builder.Configuration.GetSection(KeycloakOptions.Sect
 McpOptions mcp = builder.Configuration.GetSection(McpOptions.Section).Get<McpOptions>() ?? new();
 
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton<PortalLinks>();
+builder.Services.AddTransient<PortalLinks>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<DomainScope>();
 builder.Services.Configure<RouteOptions>(o => o.SetParameterPolicy<DomainRouteConstraint>(DomainRouteConstraint.Name));

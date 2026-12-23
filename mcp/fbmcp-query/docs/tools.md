@@ -6,6 +6,16 @@ For "is anything wrong" or "what needs attention", start with `workflow_overview
 
 **Sets of workflows.** `workflow` may list several ids separated by commas (`xfs-dispense,xfs-deposit`): fbmcp-c counts rows of any of them. This works in `count_matches`, `top_categories`, `category_trend` and the row tools. The rule tools take one workflow, because rule names are unique per workflow only.
 
+## Links to daph
+
+With `Mcp:PortalUrl` set, answers carry a `link` to the same view in daph, so a person can check them. Code: `src/Fbmcp.Query/Tools/PortalLinks.cs`.
+
+- **Which dashboard.** `/w/{slug}`, the workspace of the workflows asked. Workflows with the same `dataset.dashboard.title` share a workspace; a workflow without a title is its own. The slug comes from that title or id, as in daph's `workspace-resolver.ts`. This reads the workflow list once more per answer.
+- **What it shows.** The same dates (`from`, `to`, or `range=all` for `anyTime`), workflows (`wf`) and terminal. The terminal is `entity` in monitoring workspaces and in financial ones whose symbol is the source (slot `symbol` is `@source`). Elsewhere it is a filter on `@source` (`f`), which some dashboard charts leave out: other financial dashboards ignore it and hotel dashboards use it in part. Look closer always applies it.
+- **Charts and rows.** `match_timeline`, `search_rows`, `measure_stats` and `top_categories` also open Look closer with the same question (`look`, `m`, `agg`, `dim`, `dim2`, `flt`, `lq`). A category that is not also a dataset field with role `dimension` or `id` opens only the dashboard. With `text`, Look closer searches its list of records; its chart still counts all of them.
+- **Not in a link.** The rule and outcome of the rule tools, and the `archive` and `file` filters: daph has no parameter for them.
+- **Otherwise `/workspaces`.** `workflow_overview` links there. So does every answer whose workflows are not all in one workspace, or when the workflow list cannot be read.
+
 ## Overview
 
 ### `workflow_overview`
@@ -16,8 +26,8 @@ The portal's Overview in one answer (`GET /api/v1/overview`). Each workflow's la
 |---|---|
 | `events` | The 24 hours have at least `eventsRatio` (2) times the usual day and `eventsMinExtra` (100) more. Names the terminal (`terminal`) that holds more than half of the extra |
 | `terminal` | A terminal has at least `terminalRatio` (4) times its own usual day and `terminalMinExtra` (200) more |
-| `failures` | A rule's failed and timed-out share is at least `failRatio` (2) times its usual share, with at least `failMin` (20) of them |
-| `slow` | A rule's p95 is at least `slowRatio` (1.5) times its usual p95, over at least `slowMin` (20) timed flows |
+| `failures` | The share of cases a rule calls a problem is at least `failRatio` (2) times its usual share, with at least `failMin` (20) of them. When every case is a problem (an outage), the time they lasted is at least `failRatio` times the usual time a day |
+| `slow` | A rule's p95 is at least `slowRatio` (1.5) times its usual p95, over at least `slowMin` (20) cases with a length |
 
 The numbers in brackets are the defaults; a workflow's own `thresholds` override them. These are the rules of daph's `overview/attention.ts`. Agents offline and failed runs are not signals here: use `list_agents` and `list_runs`.
 
@@ -47,7 +57,7 @@ The answer has these fields:
 
 - `range`: the whole days used.
 - `report`: fbmcp-c's report, passed through unchanged. It holds the summary, coverage, periods, drill-down, issues, top categories, terminals, charts with facts, and notes.
-- `links`: daph's Explore for the range, the worst period and the worst day.
+- `links`: the workspace dashboard in daph for the range, the worst period and the worst day.
 - `note`: how to write the report top-down without working out numbers of its own. It also says when the range was ended at yesterday, or when its last day is today and not over yet.
 
 With `drill`:
@@ -62,7 +72,7 @@ With `drill`:
 
 ### `list_workflows`
 
-All workflows with `id`, `description`, `latestRevision`, `categories` (category names, for `top_categories`), `summaryGroupBy`, `thresholds` (the attention thresholds the workflow overrides; null: the defaults) and `dataset` (the config's `dataset` section: `shape` `events`, `records` or `measurements`, the `key`, each field's role, `source.label` and `views`, the charts the workflow's owners chose as tile specs without workflow and range; null when the config has none). The model prefers the views when the user asks what to look at, and proposes them as tiles with this workflow. A `records` workflow has no time: list it with `search_rows` and `anyTime`. With `dataset.mode` `snapshot`, every successful run replaced the earlier data; `snapshot` gives the committed run, when it committed (`at`) and its `rows`, and counts describe the data as of then, not a history. The model maps the user's words ("errors", "reboots") to a workflow id from the descriptions.
+All workflows with `id`, `description`, `latestRevision`, `categories` (category names, for `top_categories`), `summaryGroupBy`, `thresholds` (the attention thresholds the workflow overrides; null: the defaults) and `dataset` (the config's `dataset` section: `shape` `events`, `records` or `measurements`, the `key`, each field's role, `source.label` and `views`, the charts the workflow's owners chose as tile specs without workflow and range; null when the config has none). The model prefers the views when the user asks what to look at, and proposes them as tiles with this workflow. A `records` workflow has no time: list it with `search_rows` and `anyTime`. With `dataset.dedupe`, fbmcp-c stores a row read again once and, with `dataset.key`, a newer version of the same thing replaces the old one; `dedupe` gives the last deduped run, when (`at`) and the `rows` stored now. Measures as they stood at an earlier time come from `measures_as_of`. The model maps the user's words ("errors", "reboots") to a workflow id from the descriptions.
 
 ### `count_matches`
 
@@ -99,6 +109,10 @@ Each value has `n`, `invalid` (values that are not numbers), `mean`, `min`, `med
 - **Every value.** Every value is kept: page with `page` and `max`, sort with `sort` (`n`, `mean`, `min`, `max`, `sum`, `value`) and `ascending`, or `search`.
 - **Personal fields** are refused.
 
+### `measures_as_of`
+
+A dedupe workflow's numbers per UTC day and value of one field as they stood at an earlier time (fbmcp-c `GET /api/v1/measures/asof`, docs/features/measures.md): what the data said then, before later reads added or corrected rows. This is pace, for example the bookings held for each stay day as of 30 days before. It takes one `workflow` whose dataset has `dedupe` true, `asOf` (ISO 8601), `from` and `to` (UTC days of the rows, at most 400), and `measure` and `dimension` as in `measure_stats`. Each item has `day`, `value`, `n`, `sum` and `mean`. Personal fields are refused.
+
 ### `compare_subjects`
 
 Workflows that share a subject field (`dataset.subject.field`, for example `student_id`) side by side, one row per subject (fbmcp-c `POST /api/v1/measures/join`, docs/features/measures.md). `columns` is a JSON array of 1-8 columns, each `{"name","workflow","kind","field"}`: `kind` is `mean`, `sum`, `min` or `max` of a measure, `count` (rows, no `field`) or `dimension` (the value the subject has most often).
@@ -110,7 +124,7 @@ Workflows that share a subject field (`dataset.subject.field`, for example `stud
 
 ## From rows
 
-Every row tool takes `rule` (with exactly one `workflow`): it then reads that rule's flows instead of matched lines. A flow row has `outcome`, `duration_ms` and the steps' attributes, so `search_rows` with `rule=payment` and `attrs={"outcome":"failed"}` lists the failed payments, and `attribute_series` with `attr=duration_ms` charts their durations at any bucket width.
+Every row tool takes `rule` (with exactly one `workflow`): it then reads that rule's cases instead of matched lines. A case has `outcome`, `duration_ms` and the steps' attributes, so `search_rows` with `rule=payment` and `attrs={"outcome":"failed"}` lists the failed payments, and `attribute_series` with `attr=duration_ms` charts their durations at any bucket width.
 
 ### `match_timeline`
 
@@ -128,13 +142,17 @@ One line by id, up to 8,000 characters.
 
 The attributes that hold numbers, then one of them per bucket (count, min, max, average).
 
-## Business rules
+## Rules
 
-A rule measures something in a workflow's lines: how long from a start line to an end line (`duration`), or whether lines came in order for one transaction (`sequence`). Each instance ends `completed`, `failed`, `timeout` or `abandoned`. See fbmcp-c's `docs/features/rules.md`. Code: `src/Fbmcp.Query/Tools/RuleTools.cs`.
+A rule answers one question. A `duration` rule measures the time between two events, a `sequence` rule checks lines in order for one transaction, and a `condition` rule finds when a value was outside its limits, over all stored data. What it finds are cases. A case ends `completed`, `failed`, `timeout`, `abandoned` or `open` (still going when the data ends); each rule says what it calls them and which are a problem. See fbmcp-c's `docs/features/rules.md`. Code: `src/Fbmcp.Query/Tools/RuleTools.cs`.
 
 ### `list_rules`
 
-The rules of one workflow (or all): `workflow`, `name`, `kind`, `description`, `within`, the steps (with their mode when it is not `required`), `inConfig` and `hasResults`. Rule names are unique per workflow only, so the other rule tools always take the workflow too.
+The rules of one workflow (or all): `workflow`, `name`, `question`, `kind`, `description`, `watches` (a condition rule's value and limits in words), `within`, `outcomes` (the rule's words, with good, bad or neutral), the steps (with their mode when it is not `required`), `inConfig` and `hasResults`. Rule names are unique per workflow only, so the other rule tools always take the workflow too.
+
+### `rule_results`
+
+One rule's whole answer (`GET /api/v1/rules/results`), for every kind of rule: the cases and hours in total and per group, the impact number, and the newest cases with their dates. Without `range`, `from` or `to` it reads everything stored, because a rule about a value usually covers months. `groups` and `cases` are 1-50 (default 10); the totals always count every case. Lengths are in hours.
 
 ### `rule_totals`
 
@@ -146,15 +164,15 @@ The rules of one workflow (or all): `workflow`, `name`, `kind`, `description`, `
 | `terminal`, `outcome` | Only this terminal, only this outcome |
 | `limit` | 1-500, default 50. Highest counts first; with `day`, days in order |
 
-Each row has `instances`, `runs` and `durations` (`timed`, `minMs`, `avgMs`, `maxMs`, `p50Ms`, `p95Ms`, `p99Ms`, whole milliseconds, null without a timed instance). Reads pre-counted rule summaries. The `link` opens the rule in daph's Explore flows view.
+Each row has `instances` (cases), `runs` and `durations` (`timed`, `minMs`, `avgMs`, `maxMs`, `p50Ms`, `p95Ms`, `p99Ms`, whole milliseconds, null without a case that has a length). Reads pre-counted rule summaries. The `link` opens the dashboard that shows the rule, for the same dates and terminal; daph has no address for one rule or outcome.
 
 ### `rule_outcomes`
 
-A rule's instances per time bucket of their first step (`GET /api/v1/rules/histogram`), split by `outcome` (default) or `terminal`. Filters: `terminal`, `outcome`. `buckets` 1-500 (default 48), at least a minute each; `maxSeries` 1-20 (default 8). Each series reports its `peak` bucket.
+A rule's cases per time bucket of their start (`GET /api/v1/rules/histogram`), split by `outcome` (default) or `terminal`. Filters: `terminal`, `outcome`. `buckets` 1-500 (default 48), at least a minute each; `maxSeries` 1-20 (default 8). Each series reports its `peak` bucket.
 
 ### `rule_durations`
 
-One rule's p50, p95, p99 and maximum per time bucket. `buckets` 1-500 (default 48); buckets are at least a minute. Only buckets with timed instances are listed, and `slowest` is the bucket with the highest p95.
+One rule's p50, p95, p99 and maximum per time bucket. `buckets` 1-500 (default 48); buckets are at least a minute. Only buckets with a case that has a length are listed, and `slowest` is the bucket with the highest p95.
 
 ## System
 

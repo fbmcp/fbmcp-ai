@@ -19,6 +19,7 @@ Every tool calls fbmcp-c or fbmcp-assist as the signed-in user. Answers pass thr
 
 | `set_attention_thresholds` | `workflowId`, `thresholds` (a JSON object of numbers) | `PUT /api/v1/workflows/{id}/thresholds`. Replaces the whole set; `{}` goes back to the defaults |
 | `sandbox_status` | none | `GET /api/v1/sandbox/status` |
+| `preview_rule` | `workflowId`, `condition` (one item of `rules.conditions`) | `POST /api/v1/rules/preview`. Nothing is stored |
 | `test_workflow_config` | `config`, `text`, `fileName`, `machineName`, `maxDetail` (1-200, default 30) | `POST /api/v1/sandbox/run` (multipart form, pasted text). Nothing is stored |
 
 Business rules are the `rules` section of a workflow's config: change them with `get_workflow`, then `save_workflow_config`. A save that is not on top of the latest revision gets 412, and the tool says to read again. The answer holds the new revision, its `eTag`, and fbmcp-c's warnings.
