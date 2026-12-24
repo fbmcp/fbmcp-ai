@@ -1,0 +1,29 @@
+{
+ "args": [
+  "--key",
+  "no",
+  "--sum",
+  "Price"
+ ],
+ "issues": [
+  "odd_numbers",
+  "not_numbers",
+  "spelled_differently"
+ ],
+ "personal": [
+  "Buyer.Name",
+  "Street"
+ ],
+ "never": [
+  "Μαρία Παπαδοπούλου",
+  "Joana Silveira",
+  "Klaus Hoffmann",
+  "Eleni Georgiou",
+  "Tomas Carvalho",
+  "Anna Kowalska",
+  "Hermes"
+ ],
+ "stored": {
+  "rows": 80
+ }
+}

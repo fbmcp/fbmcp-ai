@@ -19,7 +19,8 @@ own solution and tests. None of them references another one. They are released t
 
 The shared projects know no domain. What is about one domain lives in `domains/<id>/`: its texts for the chat, its
 skills, its own servers and its Claude Code plugin ([domains/README.md](../domains/README.md)). `platform/` holds the
-plugins for the shared servers. `.claude-plugin/marketplace.json` lists every plugin.
+plugins for the shared servers, and `platform/fbmcp-onboarding`: skills and Python scripts, no server
+([below](#onboarding-a-client)). `.claude-plugin/marketplace.json` lists every plugin.
 
 For the system around it see [system.md](system.md).
 
@@ -37,7 +38,7 @@ flowchart LR
 
   subgraph ai["fbmcp-ai"]
     subgraph svc["Services (HTTP)"]
-      assist["fbmcp-assist :5100<br/>/v1/info, /v1/chat, /v1/settings,<br/>/v1/verticals, /v1/usage"]
+      assist["fbmcp-assist :5100<br/>/v1/info, /v1/chat, /v1/settings,<br/>/v1/verticals, /v1/usage,<br/>/internal/v1/report-summary"]
       query["fbmcp-query :5090<br/>/mcp, /mcp/{domain} (read-only)"]
       admin["fbmcp-admin :5110<br/>/mcp (configure)"]
     end
@@ -69,6 +70,7 @@ flowchart LR
   assist -- "MCP, per answer" --> query
   assist -- "POST /api/v1/tiles/check,<br/>GET /api/v1/assistant/prompts" --> c
   assist -- "chat + tools" --> llm
+  c -. "AI summary of an automatic report<br/>(own secret, no tools)" .-> assist
   query -- "GET /api/v1" --> c
   admin -- "/api/v1" --> c
   admin -- "/v1/settings" --> assist
@@ -216,6 +218,32 @@ thresholds, agents and credentials, licenses, and AI mode. It checks no roles it
 them on every call. Tools that change something are marked `readOnlyHint: false`; those that cannot be undone are
 marked destructive. `save_workflow_config` saves only after a confirmation (`Tools/ConfigChange.cs`), and
 `workflow_help` answers from a copy of fbmcp-w's workflow schema (`Schema/`).
+
+## Onboarding a client
+
+`platform/fbmcp-onboarding` has three skills per domain. Each stage writes one JSON file into the client's folder, which is outside every
+repository. `check.py` checks it before the next stage may start.
+
+```mermaid
+flowchart LR
+  subgraph site["At the client"]
+    exports[("exports")] --> prof["profile_data.py<br/>counts, sums, masked samples"]
+  end
+  prof --> x["xray.json"]
+  fit["skills/xray-*/fit.json<br/>fields per dashboard figure"] --> check["check.py"]
+  x --> check
+  check --> p["pains.json"]
+  x --> render["render_report.py"]
+  p --> render --> report["report.docx / .pdf / .md"]
+  p -- "report approved" --> setup["setup-* skill"]
+  setup -- "configs, rules" --> admin["fbmcp-admin"]
+  setup -- "previews" --> local["fbmcp-w-mcp"]
+  query["fbmcp-query"] -- "rows, sums" --> cmp["compare_totals.py"]
+  x -- "control totals" --> cmp --> s["setup.json"]
+```
+
+The skills hold only what is special about a domain. The method, the schemas and the scripts are shared (`shared/`). `fit.json` names the
+fields of the shipped workflows, so it changes when a dashboard needs other fields.
 
 ## The local MCP servers
 

@@ -1,0 +1,27 @@
+{
+  "sector": "schools",
+  "roles": {
+    "directory": "One row per student",
+    "assessments": "One row per student, subject and period",
+    "survey": "One row per student and survey",
+    "incidents": "One row per incident"
+  },
+  "figures": [
+    {"figure": "Students per school and class", "roles": ["directory"], "anyOf": [["student_id", "school", "classroom"], ["student_id", "school"]]},
+    {"figure": "Students by background", "roles": ["directory"], "anyOf": [["student_id", "sex"], ["student_id", "mother_education"], ["student_id", "home_area"]]},
+    {"figure": "Average grade by subject and period", "roles": ["assessments"], "anyOf": [["grade", "subject", "period"]]},
+    {"figure": "Pass rate", "roles": ["assessments"], "anyOf": [["grade"]], "note": "Needs the school's pass mark"},
+    {"figure": "Absences", "roles": ["assessments"], "anyOf": [["absences"]]},
+    {"figure": "Students at risk", "roles": ["assessments"], "anyOf": [["student_id", "grade", "absences"]], "note": "Low grades, absences and past failures together"},
+    {"figure": "Wellbeing", "roles": ["survey"], "anyOf": [["student_id", "health"], ["student_id", "wellbeing"]]},
+    {"figure": "Incidents over time and by kind", "roles": ["incidents"], "anyOf": [["incident_id", "category", "@time"]]},
+    {"figure": "Incidents by place and severity", "roles": ["incidents"], "anyOf": [["location", "severity"]]},
+    {"figure": "One student's grades, incidents and answers together", "roles": ["assessments"], "anyOf": [["student_id"]], "note": "Needs the same student id in every export"},
+    {"figure": "What sets a group apart (grades by background)", "roles": ["assessments"], "anyOf": [["student_id", "grade"]], "note": "Needs the directory too, with the same student id"}
+  ],
+  "notSupported": [
+    "Timetables, fees and messages to parents",
+    "Judging or ranking teachers",
+    "Saying why a student struggles: the data shows what goes together, not the cause"
+  ]
+}

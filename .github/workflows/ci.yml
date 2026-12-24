@@ -71,10 +71,12 @@ jobs:
           dotnet test mcp/fbmcp-admin/fbmcp-admin.slnx -c Release
           dotnet test assist/fbmcp-assist/fbmcp-assist.slnx -c Release
           dotnet test domains/real-estate/mcp/fbmcp-houses-mcp/fbmcp-houses-mcp.slnx -c Release
-      # The domain skills' own tests (standard library only).
+      # The skills' own tests (standard library only).
       - name: Test the skills
-        working-directory: domains/monitoring/skills/fbmcp-report
-        run: python3 -m unittest discover -s tests
+        run: |
+          for dir in domains/monitoring/skills/fbmcp-report platform/fbmcp-onboarding; do
+            (cd "$dir" && python3 -m unittest discover -s tests) || exit 1
+          done
       - name: Publish
         env:
           INTEGRITY_SIGNING_KEY: ${{ secrets.INTEGRITY_SIGNING_KEY }}

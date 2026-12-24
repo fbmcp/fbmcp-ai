@@ -1,0 +1,28 @@
+{
+  "sector": "monitoring",
+  "roles": {
+    "errors": "Error lines",
+    "crashes": "Crashes and unhandled exceptions",
+    "device-faults": "Faults of a device: dispenser, printer, card reader",
+    "reboots": "Restarts",
+    "warnings": "Warnings",
+    "rules": "Lines read only for rules: states, transactions, checks"
+  },
+  "figures": [
+    {"figure": "Events over time", "roles": ["errors", "crashes", "device-faults", "reboots", "warnings"], "anyOf": [["@time"]]},
+    {"figure": "Events per terminal, and terminals that need a look", "roles": ["errors", "crashes", "device-faults", "reboots", "warnings"], "anyOf": [["terminal", "@time"]]},
+    {"figure": "What is out of the ordinary today", "roles": ["errors", "crashes", "device-faults", "reboots", "warnings"], "anyOf": [["terminal", "@time"]], "note": "Compares with the usual day: needs some weeks of history"},
+    {"figure": "Events by part of the system", "roles": ["errors", "crashes", "device-faults", "reboots", "warnings"], "anyOf": [["area"], ["module"], ["component"]]},
+    {"figure": "Events by kind of fault", "roles": ["errors", "crashes", "device-faults", "reboots", "warnings"], "anyOf": [["fault_class"], ["message"]]},
+    {"figure": "Reboots per terminal", "roles": ["reboots"], "anyOf": [["terminal", "@time"]]},
+    {"figure": "Time out of service", "roles": ["rules"], "anyOf": [["terminal", "state", "@time"]]},
+    {"figure": "Transactions that went wrong", "roles": ["rules"], "anyOf": [["terminal", "step", "transaction_id", "@time"]]},
+    {"figure": "Checks without an answer", "roles": ["rules"], "anyOf": [["terminal", "step", "@time"]]}
+  ],
+  "notSupported": [
+    "Live alarms by e-mail or phone",
+    "Repairing or restarting a terminal",
+    "Predicting a fault",
+    "Processor, memory or network graphs, unless a log holds the numbers"
+  ]
+}

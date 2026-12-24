@@ -166,3 +166,15 @@ internal static class ModelProfiles
         _ => cloud ? Large : Medium,
     };
 }
+
+/// <summary>Calls from fbmcp-c without a user: the summaries of automatic reports.</summary>
+internal sealed class InternalOptions
+{
+    public const string Section = "Internal";
+
+    /// <summary>
+    /// The secret fbmcp-c sends (its <c>Assist:Secret</c>). Empty: the internal endpoint is off. It is not fbmcp-a's
+    /// service secret, which allows much more.
+    /// </summary>
+    public string Secret { get; set; } = "";
+}

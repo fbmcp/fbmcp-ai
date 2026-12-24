@@ -1,0 +1,13 @@
+{
+  "name": "fbmcp-onboarding",
+  "version": "4.0.0",
+  "description": "Take a new client from the first visit to a working fbmcp suite, per sector: an X-Ray of their data and infrastructure, the talk about their problems with a report, and the setup. For the people who install fbmcp.",
+  "author": {
+    "name": "Ioannis Brant-Ioannidis"
+  },
+  "license": "MIT",
+  "keywords": [
+    "fbmcp",
+    "onboarding"
+  ]
+}

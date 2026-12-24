@@ -1,0 +1,285 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "pains.json",
+  "description": "Stage 2: the client's problems, what answers them, and the report's words",
+  "type": "object",
+  "required": [
+    "version",
+    "client",
+    "sector",
+    "date",
+    "roles",
+    "pains",
+    "report"
+  ],
+  "properties": {
+    "version": {
+      "enum": [
+        1
+      ]
+    },
+    "client": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sector": {
+      "enum": [
+        "monitoring",
+        "hotels",
+        "schools",
+        "financial",
+        "real-estate"
+      ]
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "roles": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "description": "The roles that took part, without names"
+    },
+    "pains": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "who",
+          "problem",
+          "today",
+          "often",
+          "cost",
+          "wants",
+          "answers",
+          "verdict"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "who": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A role, not a name"
+          },
+          "problem": {
+            "type": "string",
+            "minLength": 1,
+            "description": "In the client's words"
+          },
+          "today": {
+            "type": "string",
+            "minLength": 1,
+            "description": "How it is handled now"
+          },
+          "often": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cost": {
+            "type": "object",
+            "required": [
+              "text"
+            ],
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1
+              },
+              "perYear": {
+                "type": "number",
+                "minimum": 0
+              },
+              "currency": {
+                "type": "string",
+                "minLength": 1
+              },
+              "from": {
+                "enum": [
+                  "client",
+                  "estimate"
+                ]
+              },
+              "how": {
+                "type": "string",
+                "minLength": 1,
+                "description": "How the yearly amount was worked out"
+              }
+            },
+            "additionalProperties": false
+          },
+          "wants": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What they would do with the answer"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "kind",
+                "what",
+                "dataset",
+                "fields"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "condition",
+                    "duration",
+                    "sequence",
+                    "chart",
+                    "report",
+                    "alert",
+                    "assistant",
+                    "houses"
+                  ]
+                },
+                "what": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The rule's question, the chart's title, ..."
+                },
+                "dataset": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "An id of xray.json's datasets"
+                },
+                "fields": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "limits": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The limits the client gave, for a rule"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "verdict": {
+            "enum": [
+              "solved",
+              "partly",
+              "not"
+            ]
+          },
+          "missing": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What is missing; needed unless solved"
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "report": {
+      "type": "object",
+      "required": [
+        "title",
+        "summary",
+        "needs",
+        "steps",
+        "approved"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "summary": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "description": "Paragraphs"
+        },
+        "needs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "What we need from the client"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "step",
+              "who"
+            ],
+            "properties": {
+              "step": {
+                "type": "string",
+                "minLength": 1
+              },
+              "who": {
+                "type": "string",
+                "minLength": 1
+              },
+              "when": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "minItems": 1
+        },
+        "headings": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Headings and fixed words in the client's language (render_report.py --words lists them)"
+        },
+        "approved": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "by",
+            "date"
+          ],
+          "properties": {
+            "by": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The person's role, not their name"
+            },
+            "date": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          "additionalProperties": false,
+          "description": "Set only when the client approved the report"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

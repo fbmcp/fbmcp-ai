@@ -1,0 +1,22 @@
+{
+  "sector": "financial",
+  "roles": {
+    "ohlcv": "One row per symbol and time: open, high, low, close, volume"
+  },
+  "figures": [
+    {"figure": "Price over time", "roles": ["ohlcv"], "anyOf": [["symbol", "close", "@time"]]},
+    {"figure": "Candles", "roles": ["ohlcv"], "anyOf": [["symbol", "open", "high", "low", "close", "@time"]]},
+    {"figure": "Volume", "roles": ["ohlcv"], "anyOf": [["symbol", "volume"]]},
+    {"figure": "Turnover", "roles": ["ohlcv"], "anyOf": [["symbol", "quote_volume"]]},
+    {"figure": "Biggest movers", "roles": ["ohlcv"], "anyOf": [["symbol", "return_pct"], ["symbol", "open", "close"]]},
+    {"figure": "Range within the day", "roles": ["ohlcv"], "anyOf": [["symbol", "spread"], ["symbol", "high", "low"]]},
+    {"figure": "Unusually busy trading", "roles": ["ohlcv"], "anyOf": [["symbol", "trades", "@time"], ["symbol", "volume", "@time"]], "note": "Compares with the 30 days before"},
+    {"figure": "Trading by hour and weekday", "roles": ["ohlcv"], "anyOf": [["symbol", "volume", "@time"]], "note": "Needs hourly rows or finer"}
+  ],
+  "notSupported": [
+    "Accounting, ledgers, invoices, payments and customer accounts: there is no dashboard for them",
+    "Positions, profit and loss of a portfolio, risk figures",
+    "Live prices",
+    "Advice, forecasts, and buying or selling"
+  ]
+}

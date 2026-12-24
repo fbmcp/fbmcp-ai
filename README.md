@@ -16,7 +16,8 @@ it. See [domains/README.md](domains/README.md).
 | [fbmcp-financial](domains/financial) | Market prices and movers | fbmcp-query `/mcp/financial` |
 
 The parts below are shared and know no domain. The [platform](platform) plugins wrap the shared MCP servers that are
-not about one domain (`fbmcp-admin`, `fbmcp-workflow-authoring`). The repository is a plugin marketplace:
+not about one domain (`fbmcp-admin`, `fbmcp-workflow-authoring`), and hold the skills for bringing in a new client
+([fbmcp-onboarding](platform/fbmcp-onboarding)). The repository is a plugin marketplace:
 
 ```bash
 claude plugin marketplace add /path/to/fbmcp-ai

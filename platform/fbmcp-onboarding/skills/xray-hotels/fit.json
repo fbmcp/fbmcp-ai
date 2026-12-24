@@ -1,0 +1,30 @@
+{
+  "sector": "hotels",
+  "roles": {
+    "transactions": "One row per booking",
+    "operations": "One row per property and day",
+    "pnl": "One row per property and month: revenue, costs, profit"
+  },
+  "figures": [
+    {"figure": "Bookings over time", "roles": ["transactions"], "anyOf": [["booking_id", "@time"]]},
+    {"figure": "Revenue by channel or segment", "roles": ["transactions"], "anyOf": [["total_revenue", "distribution_channel"], ["total_revenue", "market_segment"], ["room_revenue", "distribution_channel"], ["room_revenue", "market_segment"]]},
+    {"figure": "Cancellation rate", "roles": ["transactions"], "anyOf": [["is_canceled"]]},
+    {"figure": "Lead time", "roles": ["transactions"], "anyOf": [["lead_time"]]},
+    {"figure": "ADR from bookings", "roles": ["transactions"], "anyOf": [["adr"], ["room_revenue", "nights"]]},
+    {"figure": "Booking pace against an earlier day", "roles": ["transactions"], "anyOf": [["booking_id", "@time", "is_canceled"]], "note": "Needs an export per day: pace starts on the first day we read one"},
+    {"figure": "Occupancy", "roles": ["operations", "pnl"], "anyOf": [["occupancy"], ["rooms_sold", "rooms_available"]]},
+    {"figure": "ADR", "roles": ["operations", "pnl"], "anyOf": [["adr"], ["room_revenue", "rooms_sold"], ["rev_rooms", "rooms_sold"]]},
+    {"figure": "RevPAR", "roles": ["operations", "pnl"], "anyOf": [["revpar"], ["room_revenue", "rooms_available"], ["rev_rooms", "rooms_available"]]},
+    {"figure": "Arrivals, departures and no-shows per day", "roles": ["operations"], "anyOf": [["arrivals", "departures", "no_shows"]]},
+    {"figure": "Revenue by department", "roles": ["pnl"], "anyOf": [["rev_rooms", "rev_fb", "total_revenue"]]},
+    {"figure": "Gross operating profit", "roles": ["pnl"], "anyOf": [["gop"]]},
+    {"figure": "GOP margin", "roles": ["pnl"], "anyOf": [["gop_margin"], ["gop", "total_revenue"]]},
+    {"figure": "Comparing properties", "roles": ["transactions", "operations", "pnl"], "anyOf": [["property_id"]]}
+  ],
+  "notSupported": [
+    "A connection to the hotel system (PMS). Only the exports it already makes",
+    "Live data: the portal is as fresh as the last export",
+    "Budgets and local events against the results: the portal has no page for them",
+    "Prices to charge, forecasts, writing back to the hotel system"
+  ]
+}

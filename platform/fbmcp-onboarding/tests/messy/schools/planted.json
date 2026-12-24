@@ -1,0 +1,20 @@
+{
+ "args": [],
+ "issues": [
+  "title_rows",
+  "not_numbers",
+  "date_order_unknown",
+  "hidden_sheet"
+ ],
+ "personal": [
+  "Pupil Name"
+ ],
+ "never": [
+  "Μαρία Παπαδοπούλου",
+  "Joana Silveira",
+  "Klaus Hoffmann",
+  "Eleni Georgiou",
+  "Tomas Carvalho",
+  "Anna Kowalska"
+ ]
+}

@@ -126,7 +126,21 @@ internal sealed class ScriptedModel : IChatClient
     public List<ChatOptions?> Options { get; } = [];
 
     public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("fbmcp-assist streams.");
+        Answers.Count > 0 ? Answered(messages, options) : throw Failure;
+
+    /// <summary>What a call that does not stream throws when no answer is scripted.</summary>
+    public Exception Failure { get; set; } = new InvalidOperationException("No answer is scripted.");
+
+    /// <summary>Answers to calls that do not stream: the summaries of automatic reports.</summary>
+    public Queue<ChatResponse> Answers { get; } = new();
+
+    private Task<ChatResponse> Answered(IEnumerable<ChatMessage> messages, ChatOptions? options)
+    {
+        Seen.Add([.. messages]);
+        ToolCounts.Add(options?.Tools?.Count ?? 0);
+        Options.Add(options);
+        return Task.FromResult(Answers.Dequeue());
+    }
 
     public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
         IEnumerable<ChatMessage> messages, ChatOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -177,6 +191,9 @@ public sealed class AssistFactory : WebApplicationFactory<Program>
     /// <summary>Where this instance counts tokens; a new file for each test.</summary>
     internal string UsageFile { get; } = Path.Combine(Path.GetTempPath(), $"fbmcp-assist-usage-{Guid.NewGuid():N}.json");
 
+    /// <summary>What fbmcp-c sends with its internal calls; empty: they are off.</summary>
+    internal string InternalSecret { get; init; } = "test-internal";
+
     /// <summary>The daily token limit per user; 0: none.</summary>
     internal long DailyTokens { get; init; }
 
@@ -210,6 +227,7 @@ public sealed class AssistFactory : WebApplicationFactory<Program>
         builder.UseSetting("Auth:ServiceUrl", "http://fbmcp-a.test");
         builder.UseSetting("Auth:ServiceSecret", "test-secret");
         builder.UseSetting("Auth:Audience", "fbmcp-assist");
+        builder.UseSetting("Internal:Secret", InternalSecret);
         builder.UseSetting("Llm:Provider", "openai");
         builder.UseSetting("Llm:AllowedHosts", "llm.test, opencode.ai, elsewhere.example");
         if (Configured)

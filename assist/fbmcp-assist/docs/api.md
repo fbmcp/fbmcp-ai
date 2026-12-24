@@ -1,6 +1,6 @@
 # API
 
-Every call needs a daph access token (audience `fbmcp-assist`). `GET /health` needs none.
+Every call needs a daph access token (audience `fbmcp-assist`). `GET /health` needs none, and `/internal/v1` takes a shared secret instead.
 
 ## `GET /v1/info`
 
@@ -78,6 +78,28 @@ Any signed-in user. The verticals fbmcp-assist knows, with the description the m
 Admins only. Questions and model tokens per UTC day, user and model, for the last `days` (1-90):
 `[{"day":"2026-12-12","userId":"…","userName":"ann","model":"qwen3-8b","questions":4,"inputTokens":18230,"outputTokens":1904}]`.
 Only counts are kept, in `Llm:UsageFile` (default `data/usage.json`), for 90 days. No question or answer is written.
+
+## `POST /internal/v1/report-summary`
+
+For fbmcp-c only: the AI summary of an automatic report. It needs the header `X-Fbmcp-Internal-Secret` with `Internal:Secret`. The reverse proxy does not pass `/internal` on.
+
+```json
+{"preset":"monitoring","title":"ATM fleet: weekly report, 5–11 May 2025","facts":"## Summary\n164 outages, 85 hours in all...","notes":"..."}
+```
+
+`facts` (1-20,000 characters) is the report's own text and all the model gets: it has no tools. The answer is `{"text":"..."}`.
+
+Every number written as digits in the text must be in `facts`. If one is not, the model is asked once more, and then the text is refused. The words around the numbers are not checked.
+
+| Status | When |
+|---|---|
+| 400 | A field is missing or too long |
+| 401 | The secret is wrong |
+| 404 | `Internal:Secret` is empty |
+| 409 | AI mode is off |
+| 422 | No usable text. `detail` says why |
+
+The tokens count in `/v1/usage` under the name "Scheduled reports".
 
 ## `POST /v1/chat`
 

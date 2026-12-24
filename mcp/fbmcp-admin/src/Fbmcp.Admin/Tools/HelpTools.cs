@@ -40,7 +40,7 @@ internal sealed class HelpTools
           "pattern" that has a (?<terminal>...) group) or archiveFile; onMissing {action: fail|value, value}.
         - rules: see workflow_help with section "rules".
         - dataset: how the portal reads and shows the rows. dashboard {preset, title, role} puts the workflow in a workspace.
-        - summary, categories, derive, expand, bridge, source (an API or a database in place of files), audit.
+        - summary, categories, derive, bridge, source (an API or a database in place of files), audit.
 
         Parsers and their settings (values are strings):
         - pattern: pattern, such as "%{ts:iso8601} [%{level}] %{logger}: %{msg}"; multiline

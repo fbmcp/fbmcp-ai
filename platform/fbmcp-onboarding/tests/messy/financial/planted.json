@@ -1,0 +1,21 @@
+{
+ "args": [
+  "--time",
+  "c0",
+  "--key",
+  "c0",
+  "--sum",
+  "c5"
+ ],
+ "issues": [
+  "no_header",
+  "missing_periods",
+  "repeated_rows",
+  "not_sorted"
+ ],
+ "personal": [],
+ "never": [],
+ "stored": {
+  "rows": 216
+ }
+}

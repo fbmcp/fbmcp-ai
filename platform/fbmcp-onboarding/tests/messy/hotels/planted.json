@@ -1,0 +1,36 @@
+{
+ "args": [
+  "--encoding",
+  "windows-1253",
+  "--time",
+  "Arrival",
+  "--key",
+  "Αρ. Κράτησης",
+  "--sum",
+  "Room Revenue"
+ ],
+ "issues": [
+  "mixed_decimals",
+  "not_numbers",
+  "columns_changed",
+  "repeated_rows",
+  "spelled_differently"
+ ],
+ "personal": [
+  "Guest Name",
+  "E-mail"
+ ],
+ "never": [
+  "Μαρία Παπαδοπούλου",
+  "Joana Silveira",
+  "Klaus Hoffmann",
+  "Eleni Georgiou",
+  "Tomas Carvalho",
+  "Anna Kowalska",
+  "@example.com"
+ ],
+ "changedLater": 4,
+ "stored": {
+  "rows": 60
+ }
+}

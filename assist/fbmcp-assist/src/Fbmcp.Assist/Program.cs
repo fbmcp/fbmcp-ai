@@ -16,6 +16,7 @@ builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, relo
 
 builder.Services.AddOptions<FbmcpCOptions>().Bind(builder.Configuration.GetSection(FbmcpCOptions.Section));
 builder.Services.AddOptions<QueryOptions>().Bind(builder.Configuration.GetSection(QueryOptions.Section));
+builder.Services.AddOptions<InternalOptions>().Bind(builder.Configuration.GetSection(InternalOptions.Section));
 builder.Services.AddOptions<LlmOptions>().Bind(builder.Configuration.GetSection(LlmOptions.Section))
     .Validate(o => o.MaxToolRounds is >= 1 and <= 20, "Llm:MaxToolRounds is 1-20.")
     .Validate(o => ModelProfiles.IsKnown(o.Profile), "Llm:Profile is small, medium, large or empty.")
@@ -56,6 +57,7 @@ app.UseRateLimiter();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 ChatEndpoints.Map(app);
+ReportSummaryEndpoint.Map(app);
 SettingsEndpoints.Map(app);
 
 await app.RunAsync().ConfigureAwait(false);

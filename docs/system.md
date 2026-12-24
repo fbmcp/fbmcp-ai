@@ -40,6 +40,7 @@ flowchart LR
   assist -- MCP --> query
   assist -- "tiles/check, notes per vertical" --> c
   assist --> llm
+  c -. "AI summary of an automatic report" .-> assist
   query -- "GET /api/v1" --> c
   admin -- "/api/v1" --> c
   admin -- "/v1/settings" --> assist
@@ -58,6 +59,9 @@ flowchart LR
   mcpc -. "sign-in (fbmcp-mcp-client)" .-> kc
 ```
 
+Before a client has any of this, the skills of [fbmcp-onboarding](../platform/fbmcp-onboarding/README.md) look at their data, write the
+report, and set up these parts. They run in Claude Code on our side, and reach the system only through the MCP servers above.
+
 ## What fbmcp-ai relies on
 
 | Part | What fbmcp-ai uses | Pinned by |
@@ -70,6 +74,7 @@ flowchart LR
 | daph | Calls fbmcp-assist's `/v1/` API | `assist/fbmcp-assist/docs/api.md` |
 | fbme, fbmp, fbmdr | Their C APIs through their own C# bindings, for the local MCP servers | Each server's `--check` |
 | fbmcp-w | Its pipeline, for fbmcp-w-mcp only | fbmcp-w-mcp's tests |
+| fbmcp-workflows | The field names of the shipped workflows, in fbmcp-onboarding's `fit.json` files | By hand: no test compares them |
 | fbmcp-docker | Builds and runs the services beside fbmcp-c and fbmcp-crud | `docker-compose.yml` |
 
 ## Boundaries

@@ -1,0 +1,23 @@
+{
+  "sector": "real-estate",
+  "roles": {
+    "sales": "One row per completed sale"
+  },
+  "figures": [
+    {"figure": "Sales over time", "roles": ["sales"], "anyOf": [["price", "@time"]]},
+    {"figure": "Median price", "roles": ["sales"], "anyOf": [["price"]]},
+    {"figure": "Price by property type", "roles": ["sales"], "anyOf": [["price", "property_type_name"]]},
+    {"figure": "Price and sales by area", "roles": ["sales"], "anyOf": [["price", "town"], ["price", "district"], ["price", "county"], ["price", "postcode_district"]]},
+    {"figure": "Price bands", "roles": ["sales"], "anyOf": [["price"]]},
+    {"figure": "Freehold against leasehold, or other tenure", "roles": ["sales"], "anyOf": [["price", "tenure_name"]]},
+    {"figure": "New against existing homes", "roles": ["sales"], "anyOf": [["price", "new_build_label"]]},
+    {"figure": "Homes sold again within a year", "roles": ["sales"], "anyOf": [["price", "property_key", "@time"]]}
+  ],
+  "notSupported": [
+    "Listings, viewings, buyers and the agency's own customers: there is no dashboard for them",
+    "Rents, unless each is entered by hand in My houses",
+    "Valuing a single home",
+    "Maps",
+    "Reading bookings into My houses from a file: people enter them"
+  ]
+}

@@ -412,7 +412,7 @@ internal static class Prompt
     }
 
     /// <summary>The installation's notes: their own lines kept, control characters removed, cut at <paramref name="max"/>.</summary>
-    private static string Notes(string text, int max)
+    internal static string Notes(string text, int max)
     {
         string clean = new string([.. text.ReplaceLineEndings("\n").Where(c => c == '\n' || !char.IsControl(c))]).Trim();
         // A line starting with '#' would look like one of the rules' own headings.

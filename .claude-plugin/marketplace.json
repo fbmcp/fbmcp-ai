@@ -56,6 +56,13 @@
       "description": "Write and check fbmcp-w workflows on local archives (local MCP servers).",
       "version": "4.0.0",
       "category": "development"
+    },
+    {
+      "name": "fbmcp-onboarding",
+      "source": "./platform/fbmcp-onboarding",
+      "description": "Bring in a new client, per sector: X-Ray their data and infrastructure, talk through their problems and write the report, then set up the suite and prove its numbers.",
+      "version": "4.0.0",
+      "category": "admin"
     }
   ]
 }

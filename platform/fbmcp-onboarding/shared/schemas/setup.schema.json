@@ -1,0 +1,287 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "setup.json",
+  "description": "Stage 3: what was installed, tested and accepted",
+  "type": "object",
+  "required": [
+    "version",
+    "client",
+    "sector",
+    "date",
+    "installation",
+    "workflows",
+    "totals",
+    "pains",
+    "open",
+    "accepted"
+  ],
+  "properties": {
+    "version": {
+      "enum": [
+        1
+      ]
+    },
+    "client": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sector": {
+      "enum": [
+        "monitoring",
+        "hotels",
+        "schools",
+        "financial",
+        "real-estate"
+      ]
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "installation": {
+      "type": "object",
+      "required": [
+        "suiteVersion",
+        "portal",
+        "agent",
+        "licenses",
+        "checks"
+      ],
+      "properties": {
+        "suiteVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "portal": {
+          "type": "string",
+          "minLength": 1
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1
+        },
+        "licenses": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "product",
+              "expires"
+            ],
+            "properties": {
+              "product": {
+                "type": "string",
+                "minLength": 1
+              },
+              "expires": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            },
+            "additionalProperties": false
+          },
+          "minItems": 1
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "check",
+              "ok"
+            ],
+            "properties": {
+              "check": {
+                "type": "string",
+                "minLength": 1
+              },
+              "ok": {
+                "type": "boolean"
+              },
+              "note": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "workflows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "dataset",
+          "file",
+          "test",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "dataset": {
+            "type": "string",
+            "minLength": 1
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The config in workflows/"
+          },
+          "test": {
+            "type": "object",
+            "required": [
+              "how",
+              "ok"
+            ],
+            "properties": {
+              "how": {
+                "enum": [
+                  "sandbox",
+                  "preview_workflow",
+                  "fbmcp run"
+                ]
+              },
+              "ok": {
+                "type": "boolean"
+              },
+              "note": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "revision": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "description": "Empty only when the client uses nothing but My houses"
+    },
+    "totals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "dataset",
+          "workflow",
+          "what",
+          "expected",
+          "found",
+          "match"
+        ],
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "minLength": 1
+          },
+          "workflow": {
+            "type": "string",
+            "minLength": 1
+          },
+          "what": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expected": {
+            "type": "string",
+            "minLength": 1
+          },
+          "found": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "match": {
+            "type": "boolean"
+          },
+          "explanation": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Why the numbers differ and that the client agreed"
+          }
+        },
+        "additionalProperties": false
+      },
+      "description": "Written by compare_totals.py; only explanation is written by hand"
+    },
+    "pains": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "shown",
+          "ok"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "shown": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Where the client saw the answer"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "open": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "accepted": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "by",
+        "date"
+      ],
+      "properties": {
+        "by": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The person's role, not their name"
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Set only when the client signed off"
+    }
+  },
+  "additionalProperties": false
+}
