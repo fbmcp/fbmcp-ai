@@ -451,4 +451,49 @@ internal sealed class OperatorClient(HttpClient http, DomainScope? scope = null)
     private static string Day(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private static string Num(int n) => n.ToString(CultureInfo.InvariantCulture);
+
+    public Task<JsonNode> MonitoringStatusAsync(string? workspace, CancellationToken ct) =>
+        string.IsNullOrWhiteSpace(workspace)
+            ? GetAsync("/api/v1/monitoring/status", Json.JsonNode, ct)
+            : GetAsync($"/api/v1/monitoring/{Uri.EscapeDataString(workspace.Trim())}/status", Json.JsonNode, ct);
+
+    public Task<JsonNode> AlertsAsync(string? workspace, string? state, string? severity, string? entity, string? workflow, string? q, int limit, CancellationToken ct) =>
+        GetAsync(Url("/api/v1/alerts",
+            ("workspace", workspace), ("state", state), ("severity", severity), ("entity", entity),
+            ("workflowId", workflow), ("q", q), ("limit", Num(limit))), Json.JsonNode, ct);
+
+    public Task<JsonNode> AlertAsync(string alertId, CancellationToken ct) =>
+        GetAsync($"/api/v1/alerts/{Uri.EscapeDataString(alertId)}", Json.JsonNode, ct);
+
+    public Task<JsonNode> TracesAsync(string? workspace, string? service, bool? hasError, string? from, string? to, int limit, CancellationToken ct) =>
+        GetAsync(Url("/api/v1/traces",
+            ("workspace", workspace), ("service", service), ("hasError", hasError is true ? "true" : hasError is false ? "false" : null),
+            ("from", from), ("to", to), ("limit", Num(limit))), Json.JsonNode, ct);
+
+    public Task<JsonNode> TraceAsync(string traceId, CancellationToken ct) =>
+        GetAsync($"/api/v1/traces/{Uri.EscapeDataString(traceId)}", Json.JsonNode, ct);
+
+    public Task<JsonNode> TopologyAsync(string? workspace, string? from, string? to, CancellationToken ct) =>
+        GetAsync(Url("/api/v1/topology", ("workspace", workspace), ("from", from), ("to", to)), Json.JsonNode, ct);
+
+    public Task<JsonNode> AnalyzeRootCauseAsync(string workspace, string target, string? from, string? to, CancellationToken ct) =>
+        GetAsync(Url("/api/v1/topology/rca", ("workspace", workspace), ("target", target), ("from", from), ("to", to)), Json.JsonNode, ct);
+
+    public Task<JsonNode> ChangeEventsAsync(string? workspace, string? from, string? to, int limit, CancellationToken ct) =>
+        GetAsync(Url("/api/v1/events/changes", ("workspace", workspace), ("from", from), ("to", to), ("limit", Num(limit))), Json.JsonNode, ct);
+
+    public Task<JsonNode> RowPatternsAsync(string? workflow, string? terminal, string? from, string? to, int limit, CancellationToken ct) =>
+        GetAsync(Url("/api/v1/rows/patterns", ("workflow", workflow), ("terminal", terminal), ("from", from), ("to", to), ("limit", Num(limit))), Json.JsonNode, ct);
+
+    public async Task<string> ExportReportMarkdownAsync(Guid reportId, CancellationToken ct)
+    {
+        using HttpResponseMessage response = await http.GetAsync(
+            new Uri($"/api/v1/report-documents/{reportId}/export?format=md", UriKind.Relative), ct).ConfigureAwait(false);
+        string body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new OperatorApiException(response.StatusCode, Describe(response.StatusCode, body));
+        }
+        return body;
+    }
 }

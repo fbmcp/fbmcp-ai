@@ -36,4 +36,5 @@ namespace Fbmcp.Query;
 [JsonSerializable(typeof(RuleResultDto))]
 [JsonSerializable(typeof(OverviewDto))]
 [JsonSerializable(typeof(System.Text.Json.Nodes.JsonObject))]
+[JsonSerializable(typeof(System.Text.Json.Nodes.JsonNode))]
 internal sealed partial class QueryJsonContext : JsonSerializerContext;

@@ -80,7 +80,8 @@ builder.Services.AddMcpServer(options =>
     .WithTools<AgentTools>()
     .WithTools<LicenseTools>()
     .WithTools<AiModeTools>()
-    .WithTools<SystemTools>();
+    .WithTools<SystemTools>()
+    .WithTools<MonitoringAdminTools>();
 
 WebApplication app = builder.Build();
 

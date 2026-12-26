@@ -129,4 +129,25 @@ internal sealed class OperatorClient(HttpClient http) : JsonApi(http, "fbmcp-c")
     public Task<JsonNode?> PutLicenseAsync(string product, string token, CancellationToken ct) =>
         SendAsync(HttpMethod.Put, $"/api/v1/licenses/{Path(product)}", new JsonObject { ["token"] = token }, ct);
 
+    public Task<JsonNode?> AcknowledgeAlertAsync(string alertId, string? note, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, $"/api/v1/alerts/{Path(alertId)}/acknowledge", new JsonObject { ["note"] = note }, ct);
+
+    public Task<JsonNode?> ResolveAlertAsync(string alertId, string? note, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, $"/api/v1/alerts/{Path(alertId)}/resolve", new JsonObject { ["note"] = note }, ct);
+
+    public Task<JsonNode?> CreateSilenceAsync(JsonObject body, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, "/api/v1/silences", body, ct);
+
+    public Task<JsonNode?> DeleteSilenceAsync(string silenceId, CancellationToken ct) =>
+        SendAsync(HttpMethod.Delete, $"/api/v1/silences/{Path(silenceId)}", null, ct);
+
+    public Task<JsonNode?> CreateChangeEventAsync(JsonObject body, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, "/api/v1/events/changes", body, ct);
+
+    public Task<JsonNode?> DeliverReportAsync(Guid reportId, IReadOnlyList<string> channelIds, CancellationToken ct)
+    {
+        var arr = new JsonArray();
+        foreach (string id in channelIds) arr.Add(id);
+        return SendAsync(HttpMethod.Post, $"/api/v1/report-documents/{reportId}/deliver", new JsonObject { ["channelIds"] = arr }, ct);
+    }
 }
