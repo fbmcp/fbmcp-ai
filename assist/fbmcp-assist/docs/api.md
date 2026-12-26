@@ -7,10 +7,10 @@ Every call needs a daph access token (audience `fbmcp-assist`). `GET /health` ne
 What daph shows about the model.
 
 ```json
-{"enabled":true,"provider":"openai","model":"qwen3-8b","cloud":false,"maxToolRounds":6,"host":"localhost","profile":"small","dailyTokens":0}
+{"enabled":true,"provider":"openai","model":"qwen3-8b","cloud":false,"maxToolRounds":6,"host":"localhost","profile":"small","dailyTokens":0,"houses":false}
 ```
 
-`profile` is the model profile in use ([verticals-and-profiles.md](verticals-and-profiles.md)). `dailyTokens` is each user's daily token limit, 0 for none.
+`profile` is the model profile in use ([verticals-and-profiles.md](verticals-and-profiles.md)). `dailyTokens` is each user's daily token limit, 0 for none. `houses` is true when questions about the user's own houses can be asked (`Query:HousesMcpUrl`).
 
 `enabled` is false while AI mode is off (no model set up, or an admin switched it off); then the other fields are empty and daph shows no chat. `cloud` is true when questions and the data that tools read leave this installation. `host` is where they go, for example `opencode.ai`.
 
@@ -71,7 +71,7 @@ The same body as `PUT`, not saved. It reads `GET {baseUrl}/models` and returns `
 
 ## `GET /v1/verticals`
 
-Any signed-in user. The verticals fbmcp-assist knows, with the description the model reads and the shipped starter questions: `[{"preset":"hotels","title":"Hotels","module":"...","starters":["..."]}]`. daph shows the description read-only in Settings > AI prompts, next to the installation's own notes, which fbmcp-c keeps.
+Any signed-in user. The verticals fbmcp-assist knows, with the description the model reads and the shipped starter questions: `[{"preset":"hotels","title":"Hotels","module":"...","starters":["..."]}]`. daph shows the description read-only in Settings > AI prompts, next to the installation's own notes, which fbmcp-c keeps. With houses, the list also has `houses`, which has no notes.
 
 ## `GET /v1/usage?days=30`
 
@@ -115,6 +115,7 @@ The tokens count in `/v1/usage` under the name "Scheduled reports".
 - `messages`: 1-40, each `user` or `assistant` with 1-8000 characters. The last one is the user's. Send the earlier answers as `assistant` text.
 - `dashboard` (optional): the dashboard the user has open, so the model knows what is there. `scope` (optional) says what a tile reads.
 - `scope` (optional): where the user is in daph. `preset` (the vertical), `workspace` (its title), `workflows` (at most 20 ids), `range` or `from` and `to`, `filters` (the page's filters in words, at most 400 characters) and `entity` (the subject the page shows). The model reads it as "the user is looking at…" and uses it when a question does not say otherwise.
+  `preset: "houses"` asks about the user's own houses: only mode `chat`, no `tile` events, and only `entity` (the house on the page) is read. Without houses it gets 400.
 - `mode` (optional): `chat` (the default), `outline`, `section` or `rewrite`, for daph's reports:
   - `outline`: the model reads the data, then proposes a report title and at most 7 sections with `propose_outline`.
   - `section`: the model writes one section, given in `section` (`heading`, required; `reportTitle`, `ask`, and the report's `others` headings), with `write_section`. It shows 1-2 tiles for the section; a `write_section` call before any tile was shown is sent back once to add a chart. daph asks for the sections one at a time.

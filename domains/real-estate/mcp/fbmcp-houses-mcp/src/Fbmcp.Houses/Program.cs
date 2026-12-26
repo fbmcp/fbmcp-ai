@@ -55,7 +55,7 @@ builder.Services.AddMcpServer(options =>
         options.ServerInfo = new() { Name = "fbmcp-houses-mcp", Title = "fbmcp houses", Version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "4.0.0" };
         options.ServerInstructions =
             "Reads the signed-in user's own houses in fbmcp-crud: the houses, their bookings, maintenance tasks and ledger, " +
-            "and fbmcp-crud's summaries of them. Read-only. Start with list_houses to get house ids. For totals use " +
+            "and fbmcp-crud's summaries of them. Read-only. Start with list_houses to get house ids. For what needs the user use needs_me. For totals use " +
             "portfolio_summary or house_summary and quote their numbers. For the market around a house, use the real-estate " +
             "data server (fbmcp-query's real-estate endpoint).";
     })

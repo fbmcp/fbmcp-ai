@@ -96,11 +96,13 @@ internal sealed class WorkflowTools(WorkerEngine engine, PathGuard guard)
         - terminal: source (none, machineName, archiveName with a regex "pattern" with a (?<terminal>...) group, archiveFile),
           onMissing {action: fail|value, value}.
         - summary: groupBy (terminal, archive, file, day, attrs.<name>; default terminal and day) and its own reporters.
-        - source (in place of extract and parse.parser): read an API or a database instead of archives.
-          {"kind":"api"|"db", "terminal":"shop-eu", "schedule":{"intervalSec":300}, "api":{...} or "db":{...}}.
+        - source (in place of extract and parse.parser): read an API, a database or a plug instead of archives.
+          {"kind":"api"|"db"|"plug", "terminal":"shop-eu", "schedule":{"intervalSec":300} or {"dayOfMonth":1}, "api":{...}, "db":{...} or "plug":{...}}.
           api: url, headers, query, records (JSON pointer to the list), paging {kind: none|pageNumber|offset|nextToken|nextUrl|linkHeader, ...},
           fields {name: pointer}, timeField, cursorField and idField (read only newer records next time).
           db: driver (postgres, mysql, sqlserver, sqlite, duckdb), connection, table and columns, or query; timeColumn, cursorColumn.
+          plug: name (a program that the agent's operator installed and listed in runtime.plugs; it fetches one website's data as
+          CSV) and settings {name: "text"}. parse.parser is csv, and parse.settings is used, for example time_keys.
           Passwords and tokens are written as ${env:NAME}, never as values. For SQL Server use a read-only login.
           parse.filter, rules, report, summary and categories work as for files. With dataset.dedupe, fbmcp-c stores a row read again once.
           This server checks such a workflow and does not run it.

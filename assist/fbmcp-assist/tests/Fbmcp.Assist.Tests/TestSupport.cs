@@ -101,12 +101,21 @@ internal sealed class FakeQueryTools : IQueryTools
 {
     public int Calls { get; private set; }
 
+    /// <summary>What opening the tools throws; null: they open.</summary>
+    public Exception? Failure { get; set; }
+
     /// <summary>The domain each answer asked for.</summary>
     public List<string?> Domains { get; } = [];
 
     public Task<ToolSet> OpenAsync(AssistTurn turn, string? domain, CancellationToken ct)
     {
         Domains.Add(domain);
+        if (Failure is not null) return Task.FromException<ToolSet>(Failure);
+        if (domain == "houses")
+        {
+            AIFunction rents = AIFunctionFactory.Create(() => { Calls++; return """[{"house":"Sea view","tenantName":"Omar","lateRents":[{"dueOn":"2026-11-01","amount":9000}]}]"""; }, "list_tenancies", "Tenants and rents.");
+            return Task.FromResult(new ToolSet([new StepFunction(rents, turn)], null));
+        }
         AIFunction count = AIFunctionFactory.Create(
             (string workflow, string by, string range) => { Calls++; return $"{{\"range\":\"{range}\",\"rows\":[{{\"terminal\":\"T1\",\"matched\":164}}]}}"; },
             "count_matches", "Counts matches.");
@@ -204,6 +213,9 @@ public sealed class AssistFactory : WebApplicationFactory<Program>
     internal FakeHandler ModelServer { get; } = new((_, _) => (HttpStatusCode.OK,
         """{"data":[{"id":"glm-flash","capabilities":{"tools":{"supported":true}}},{"id":"embed","capabilities":{"tools":{"supported":false}}},{"id":"big"}]}"""));
 
+    /// <summary>Where the user's own houses are read; empty: this installation has none.</summary>
+    internal string HousesUrl { get; init; } = "";
+
     /// <summary>False: the deployment sets up no model, so AI mode starts off.</summary>
     internal bool Configured { get; init; } = true;
 
@@ -227,6 +239,7 @@ public sealed class AssistFactory : WebApplicationFactory<Program>
         builder.UseSetting("Auth:ServiceUrl", "http://fbmcp-a.test");
         builder.UseSetting("Auth:ServiceSecret", "test-secret");
         builder.UseSetting("Auth:Audience", "fbmcp-assist");
+        builder.UseSetting("Query:HousesMcpUrl", HousesUrl);
         builder.UseSetting("Internal:Secret", InternalSecret);
         builder.UseSetting("Llm:Provider", "openai");
         builder.UseSetting("Llm:AllowedHosts", "llm.test, opencode.ai, elsewhere.example");

@@ -24,7 +24,7 @@ internal interface IQueryTools
 /// <summary>
 /// fbmcp-query's MCP tools, over Streamable HTTP with a token of the user for fbmcp-query. One connection per answer:
 /// the token is the user's, so connections are never shared. A domain's dashboard reads through the domain's endpoint
-/// (fbmcp-query docs/domains.md).
+/// (fbmcp-query docs/domains.md). Questions about the user's own houses use fbmcp-houses-mcp's tools instead, never both.
 /// </summary>
 internal sealed class McpQueryTools(IOptions<QueryOptions> options, IAuthTokenService tokens, IHttpClientFactory http, ILoggerFactory logs) : IQueryTools
 {
@@ -49,7 +49,7 @@ internal sealed class McpQueryTools(IOptions<QueryOptions> options, IAuthTokenSe
         {
             IList<McpClientTool> all = await client.ListToolsAsync(cancellationToken: ct).ConfigureAwait(false);
             List<AIFunction> tools = [.. all
-                .Where(t => o.Tools.Count == 0 || o.Tools.Contains(t.Name, StringComparer.Ordinal))
+                .Where(t => Verticals.IsHouses(domain) || o.Tools.Count == 0 || o.Tools.Contains(t.Name, StringComparer.Ordinal))
                 .Select(t => (AIFunction)new StepFunction(t, turn))];
             return new ToolSet(tools, client);
         }
@@ -94,6 +94,18 @@ internal sealed class StepFunction(AIFunction inner, AssistTurn turn) : Delegati
             "list_runs" or "get_run" => "Checking the runs",
             "list_agents" => "Checking the agents",
             "whoami" => "Checking your access",
+            "list_houses" or "get_house" => "Looking up your houses",
+            "needs_me" => "Checking what needs you",
+            "portfolio_summary" => "Checking how your houses are doing",
+            "house_summary" => "Checking how the house is doing",
+            "list_bookings" => "Reading the bookings",
+            "list_tenancies" => "Checking tenants and rents",
+            "platform_status" => "Checking Airbnb and Booking.com",
+            "houses_calendar" => "Reading the calendar",
+            "list_maintenance" => "Checking the tasks",
+            "houses_money" => "Adding up the money",
+            "list_ledger" => "Reading income and costs",
+            "find_person" => "Looking for a guest or tenant",
             _ => "Running " + tool,
         };
         var details = new List<string>();

@@ -4,7 +4,7 @@
 # fbmcp-houses-mcp
 
 The real-estate domain's own MCP server. It reads the signed-in user's own houses from fbmcp-crud's real-estate API:
-the houses, their bookings, maintenance tasks and ledger, and fbmcp-crud's summaries of them. Read-only.
+the houses, their bookings, tenants, platforms, maintenance tasks and ledger, and fbmcp-crud's summaries of them. Read-only.
 
 ASP.NET Core on .NET 10 with the official C# MCP SDK. Streamable HTTP at `/mcp`, port 5140.
 
@@ -14,13 +14,22 @@ ASP.NET Core on .NET 10 with the official C# MCP SDK. Streamable HTTP at `/mcp`,
 |---|---|
 | `list_houses` | `GET /api/v1/houses` (`archived` too, on request) |
 | `get_house` | `GET /api/v1/houses/{id}` |
-| `portfolio_summary` | `GET /api/v1/summary` |
+| `portfolio_summary` | `GET /api/v1/summary` (`currency`: money is of one currency at a time) |
+| `needs_me` | `GET /api/v1/summary`, `/api/v1/tenancies` and `/api/v1/maintenance`, as one short list: waiting guests, double bookings, platform problems, late rents, overdue tasks |
 | `house_summary` | `GET /api/v1/houses/{id}/summary` |
 | `list_bookings` | `GET /api/v1/houses/{id}/bookings?from&to` |
-| `list_maintenance` | `GET /api/v1/houses/{id}/maintenance?open` |
-| `list_ledger` | `GET /api/v1/houses/{id}/ledger?from&to` |
+| `list_tenancies` | `GET /api/v1/tenancies`, or `/api/v1/houses/{id}/tenancies` for one house |
+| `platform_status` | `GET /api/v1/houses/{id}/channel` |
+| `houses_calendar` | `GET /api/v1/calendar?from&to` (the tool includes the last day) |
+| `list_maintenance` | `GET /api/v1/maintenance` (open tasks), or `/api/v1/houses/{id}/maintenance?open` for one house |
+| `houses_money` | `GET /api/v1/money?from&to` (the tool includes the last day) |
+| `list_ledger` | `GET /api/v1/ledger?from&to`, or `/api/v1/houses/{id}/ledger?from&to` for one house |
+| `find_person` | `GET /api/v1/people`; the tool looks for the name itself, so no name is in an address |
 
-Answers are fbmcp-crud's JSON, passed on as they are. A house of another user is 404 at fbmcp-crud, and "not found"
+Answers are fbmcp-crud's JSON, passed on as they are. Rows of tenants, tasks and entries also carry the house's name and currency, and
+tenants of all houses carry only the late rents, the next one and the month up to which all are paid (`lateRents`, `nextRent`, `paidUpTo`), so an answer stays short.
+
+fbmcp-assist, daph's own assistant, uses the same tools for questions about the user's houses. A house of another user is 404 at fbmcp-crud, and "not found"
 here.
 
 ## Sign-in

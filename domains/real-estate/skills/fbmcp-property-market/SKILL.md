@@ -10,7 +10,7 @@ only real-estate workflows, and the user's own roles apply.
 
 ## 1. Find the data
 
-Call `list_workflows`. A sales workflow (for example UK Price Paid) has one row per sale:
+Call `list_workflows`. A sales workflow (for example the Dubai register) has one row per sale:
 
 - `price` (measure).
 - Dimensions such as `property_type_name`, `tenure_name`, `new_build_label`, `town`, `district`, `county`,

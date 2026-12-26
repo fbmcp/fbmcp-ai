@@ -46,6 +46,7 @@ flowchart LR
   admin -- "/v1/settings" --> assist
   mcpc -- "MCP /mcp or /mcp/{domain}" --> query
   mcpc -- MCP --> houses
+  assist -- "MCP (questions about own houses)" --> houses
   houses -- "GET /api/v1" --> crud
   houses -. "token check, exchange" .-> a
   mcpc -- MCP --> admin

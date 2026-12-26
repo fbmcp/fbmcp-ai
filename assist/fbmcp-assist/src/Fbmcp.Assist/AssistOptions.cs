@@ -30,9 +30,19 @@ internal sealed class QueryOptions
     /// </summary>
     public bool ScopeByDomain { get; set; } = true;
 
-    /// <summary>The endpoint for one answer: the domain's own when <paramref name="preset"/> is a domain.</summary>
+    /// <summary>
+    /// The MCP endpoint of the user's own houses (fbmcp-houses-mcp), for example <c>http://localhost:5140/mcp</c>. It takes
+    /// the same audience. Empty: this installation has no houses, and questions about them are refused.
+    /// </summary>
+    public Uri? HousesMcpUrl { get; set; }
+
+    /// <summary>Whether this installation has houses to ask about.</summary>
+    public bool HasHouses => HousesMcpUrl is { IsAbsoluteUri: true };
+
+    /// <summary>The endpoint for one answer: the houses' own, or the domain's own when <paramref name="preset"/> is a domain.</summary>
     public Uri EndpointFor(string? preset) =>
-        ScopeByDomain && preset is not null && preset != "general" && Chat.Verticals.IsKnown(preset)
+        Chat.Verticals.IsHouses(preset) ? HousesMcpUrl ?? throw new InvalidOperationException("There are no houses here.")
+        : ScopeByDomain && preset is not null && preset != "general" && Chat.Verticals.IsKnown(preset)
             ? new Uri(McpUrl.AbsoluteUri.TrimEnd('/') + "/" + preset)
             : McpUrl;
 

@@ -318,6 +318,10 @@ internal static class Prompt
     public static string Build(DateTimeOffset now, DashboardContext? dashboard, int toolRounds, PromptContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        if (context.Vertical is { } own && Verticals.IsHouses(own.Preset))
+        {
+            return Houses(now, toolRounds, own, context.Scope);
+        }
         DateOnly today = DateOnly.FromDateTime(now.UtcDateTime);
         DateOnly monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
         DateOnly monthStart = new(today.Year, today.Month, 1);
@@ -380,6 +384,34 @@ internal static class Prompt
         else if (dashboard is not null)
         {
             s.Append("\nThe open dashboard \"").Append(Clean(dashboard.Title, 80)).Append("\" has no tiles yet.\n");
+        }
+        return s.ToString();
+    }
+
+    /// <summary>
+    /// The prompt about the user's own houses: its own rules for every model size, then the days the words mean. The
+    /// houses' tools include the last day of a period, unlike the workflows' ranges.
+    /// </summary>
+    private static string Houses(DateTimeOffset now, int toolRounds, Vertical houses, ScopeContext? scope)
+    {
+        DateOnly today = DateOnly.FromDateTime(now.UtcDateTime);
+        DateOnly monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+        DateOnly month = new(today.Year, today.Month, 1);
+        var s = new StringBuilder(houses.Module).Append("\n\n# Today\n");
+        s.Append("Today is ").Append(Day(today)).Append(" (").Append(today.DayOfWeek).Append("). ");
+        void Period(string words, DateOnly from, DateOnly to) =>
+            s.Append(words).Append(": ").Append(Day(from)).Append(" to ").Append(Day(to)).Append(". ");
+        Period("This week", monday, monday.AddDays(6));
+        Period("Next week", monday.AddDays(7), monday.AddDays(13));
+        Period("This month", month, month.AddMonths(1).AddDays(-1));
+        Period("Last month", month.AddMonths(-1), month.AddDays(-1));
+        Period("This year", new(today.Year, 1, 1), new(today.Year, 12, 31));
+        s.Append("Both days are included, as in the tools.\n");
+        s.Append("You have at most ").Append(toolRounds.ToString(CultureInfo.InvariantCulture)).Append(" rounds of tool calls for this answer.\n");
+        if (!string.IsNullOrWhiteSpace(scope?.Entity))
+        {
+            s.Append("\n# Where the user is\nThe user is looking at one house: ").Append(Clean(scope.Entity, 200))
+                .Append(". \"This house\", \"it\" and \"here\" mean this one. Other questions are about all houses.\n");
         }
         return s.ToString();
     }

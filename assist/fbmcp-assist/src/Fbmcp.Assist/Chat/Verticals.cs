@@ -28,6 +28,15 @@ internal static class Verticals
         """,
         ["What needs attention right now?", "Give me an overview of my data", "What changed the most this week?"]);
 
+    /// <summary>
+    /// The user's own houses. Not a dashboard: its module (<c>domains/real-estate/assistant/houses.md</c>) is the whole
+    /// set of rules, and its tools are the houses' only (<see cref="QueryOptions.HousesMcpUrl"/>). Workflows, tiles and the
+    /// installation's notes have no part in it.
+    /// </summary>
+    public static readonly Vertical Houses = LoadHouses(typeof(Verticals).Assembly);
+
+    public static bool IsHouses(string? preset) => preset == Houses.Preset;
+
     public static readonly IReadOnlyList<Vertical> All = [.. Load(typeof(Verticals).Assembly), General];
 
     public static Vertical? Find(string? preset) => All.FirstOrDefault(v => string.Equals(v.Preset, preset, StringComparison.Ordinal));
@@ -53,6 +62,14 @@ internal static class Verticals
         return [.. packs.OrderBy(p => p.Order).ThenBy(p => p.Vertical.Preset, StringComparer.Ordinal).Select(p => p.Vertical)];
     }
 
+    private static Vertical LoadHouses(Assembly assembly)
+    {
+        const string dir = Prefix + "real-estate/";
+        DomainPack pack = JsonSerializer.Deserialize(Read(assembly, dir + "domain.json"), DomainPackJson.Default.DomainPack)!;
+        return new Vertical("houses", "Your houses", Read(assembly, dir + "assistant/houses.md").Trim(),
+            pack.Houses is { Count: > 0 } starters ? starters : throw new InvalidOperationException($"{dir}domain.json needs starters in 'houses'."));
+    }
+
     private static string Read(Assembly assembly, string name)
     {
         using Stream stream = assembly.GetManifestResourceStream(name) ?? throw new InvalidOperationException($"The domain pack has no {name}.");
@@ -62,7 +79,8 @@ internal static class Verticals
 }
 
 /// <summary>A domain pack's <c>domain.json</c>; the chat reads only these fields.</summary>
-internal sealed record DomainPack(string? Id, string? Title, int Order, IReadOnlyList<string>? Starters);
+/// <param name="Houses">real-estate only: the starters of the chat about the user's own houses.</param>
+internal sealed record DomainPack(string? Id, string? Title, int Order, IReadOnlyList<string>? Starters, IReadOnlyList<string>? Houses = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(DomainPack))]

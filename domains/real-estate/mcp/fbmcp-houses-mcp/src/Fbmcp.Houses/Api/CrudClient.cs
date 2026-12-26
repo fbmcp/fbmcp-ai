@@ -17,7 +17,7 @@ internal sealed class CrudApiException(HttpStatusCode status, string message) : 
 /// <summary>
 /// The read-only part of fbmcp-crud's real-estate API (<c>/api/v1</c>, its <c>docs/api/real-estate.openapi.json</c>).
 /// Every call carries a token of the caller exchanged for <c>fbmcp-crud</c>, so the API shows only the caller's own
-/// houses: another user's house is 404. Answers are passed on as JSON: their shape belongs to fbmcp-crud.
+/// houses: another user's house is 404. Answers stay JSON: their shape belongs to fbmcp-crud.
 /// </summary>
 internal sealed class CrudClient(HttpClient http)
 {
@@ -30,16 +30,44 @@ internal sealed class CrudClient(HttpClient http)
 
     public Task<JsonNode> HouseSummaryAsync(Guid id, CancellationToken ct) => GetAsync($"/api/v1/houses/{id}/summary", ct);
 
-    public Task<JsonNode> PortfolioSummaryAsync(CancellationToken ct) => GetAsync("/api/v1/summary", ct);
+    public Task<JsonNode> PortfolioSummaryAsync(string? currency, CancellationToken ct) =>
+        GetAsync(Url("/api/v1/summary", ("currency", string.IsNullOrWhiteSpace(currency) ? null : currency.Trim().ToUpperInvariant())), ct);
 
     public Task<JsonNode> BookingsAsync(Guid houseId, DateOnly? from, DateOnly? to, CancellationToken ct) =>
         GetAsync(Url($"/api/v1/houses/{houseId}/bookings", ("from", Day(from)), ("to", Day(to))), ct);
+
+    public Task<JsonNode> TenanciesAsync(Guid houseId, CancellationToken ct) =>
+        GetAsync($"/api/v1/houses/{houseId}/tenancies", ct);
+
+    public Task<JsonNode> PlatformsAsync(Guid houseId, CancellationToken ct) =>
+        GetAsync($"/api/v1/houses/{houseId}/channel", ct);
+
+    /// <param name="to">Not included.</param>
+    public Task<JsonNode> CalendarAsync(DateOnly from, DateOnly to, CancellationToken ct) =>
+        GetAsync(Url("/api/v1/calendar", ("from", Day(from)), ("to", Day(to))), ct);
 
     public Task<JsonNode> MaintenanceAsync(Guid houseId, bool openOnly, CancellationToken ct) =>
         GetAsync(Url($"/api/v1/houses/{houseId}/maintenance", ("open", openOnly ? "true" : null)), ct);
 
     public Task<JsonNode> LedgerAsync(Guid houseId, DateOnly? from, DateOnly? to, CancellationToken ct) =>
         GetAsync(Url($"/api/v1/houses/{houseId}/ledger", ("from", Day(from)), ("to", Day(to))), ct);
+
+    /// <summary>The tenancies of all active houses, with their rents.</summary>
+    public Task<JsonNode> AllTenanciesAsync(CancellationToken ct) => GetAsync("/api/v1/tenancies", ct);
+
+    /// <summary>The open tasks of all active houses.</summary>
+    public Task<JsonNode> AllMaintenanceAsync(CancellationToken ct) => GetAsync("/api/v1/maintenance", ct);
+
+    /// <param name="to">Not included.</param>
+    public Task<JsonNode> AllLedgerAsync(DateOnly from, DateOnly to, CancellationToken ct) =>
+        GetAsync(Url("/api/v1/ledger", ("from", Day(from)), ("to", Day(to))), ct);
+
+    /// <param name="to">Not included.</param>
+    public Task<JsonNode> MoneyAsync(DateOnly from, DateOnly to, CancellationToken ct) =>
+        GetAsync(Url("/api/v1/money", ("from", Day(from)), ("to", Day(to))), ct);
+
+    /// <summary>Every guest and tenant with their stay. The API takes no name, so none is ever in an address or a log.</summary>
+    public Task<JsonNode> PeopleAsync(CancellationToken ct) => GetAsync("/api/v1/people", ct);
 
     private async Task<JsonNode> GetAsync(string relativeUrl, CancellationToken ct)
     {
@@ -74,6 +102,11 @@ internal sealed class CrudClient(HttpClient http)
         {
             if (JsonNode.Parse(body) is JsonObject o)
             {
+                // The fields that are wrong say more than the title.
+                if (o["errors"] is JsonObject { Count: > 0 } errors)
+                {
+                    return string.Join(" ", errors.Select(e => $"{e.Key}: {string.Join(" ", e.Value?.AsArray().Select(m => m?.ToString()) ?? [])}"));
+                }
                 return (o["detail"] ?? o["title"])?.GetValue<string>() ?? "no details.";
             }
         }

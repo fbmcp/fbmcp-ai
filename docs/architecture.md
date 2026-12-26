@@ -63,6 +63,7 @@ flowchart LR
   mcpc -- "MCP (token aud fbmcp-admin)" --> admin
   mcpc -- "MCP over stdio" --> local
   mcpc -- "MCP (token aud fbmcp-mcp)" --> houses
+  assist -- "MCP (own houses)" --> houses
   houses -- "GET /api/v1" --> crud
   houses -. "token check, exchange" .-> a
   packs -. "compiled in" .-> assist

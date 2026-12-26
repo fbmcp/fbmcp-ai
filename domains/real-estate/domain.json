@@ -7,5 +7,11 @@
     "How have prices changed over the last year?",
     "What is the average price per property type?",
     "Which areas sell the most homes?"
+  ],
+  "houses": [
+    "Which rents are unpaid?",
+    "What needs me this week?",
+    "Which house is free next week?",
+    "How much did I earn last month?"
   ]
 }

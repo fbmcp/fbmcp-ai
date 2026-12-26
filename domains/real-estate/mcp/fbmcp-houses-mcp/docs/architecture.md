@@ -9,14 +9,14 @@ like the other services.
 
 ```mermaid
 flowchart LR
-  client["MCP client<br/>(Claude, IDEs, agents)"]
+  client["MCP client<br/>(Claude, IDEs, agents,<br/>fbmcp-assist)"]
   kc["Keycloak"]
   a["fbmcp-a<br/>token checks, exchanges"]
   crud["fbmcp-crud real-estate API<br/>/api/v1 (houses, bookings,<br/>maintenance, ledger, summary)"]
 
   subgraph houses["fbmcp-houses-mcp :5140"]
     prog["Program.cs<br/>MCP server at /mcp,<br/>fbmcp-a token check (aud fbmcp-mcp)"]
-    tools["Tools/HouseTools.cs<br/>7 read-only tools,<br/>argument checks"]
+    tools["Tools/HouseTools.cs<br/>13 read-only tools,<br/>argument checks"]
     api["Api/CrudClient.cs<br/>GET only, JSON passed on"]
     prog --> tools --> api
   end
@@ -51,9 +51,13 @@ sequenceDiagram
 
 ## Rules
 
-- **Read-only.** Every tool is a GET. Changes happen in daph's My houses screens.
+- **Read-only.** Every tool is a GET. Changes happen in daph's Houses pages.
 - **The user's own houses only.** fbmcp-crud decides that from the exchanged token (`OwnerId` is the Keycloak
   subject); this server never sees another user's data.
-- **fbmcp-crud's numbers.** The summaries are passed on unchanged; the tools never compute.
+- **fbmcp-crud's numbers.** The summaries and the money are passed on unchanged; the tools never compute. `needs_me` only picks and counts
+  what fbmcp-crud marked as waiting, double booked or overdue, by the rules of "Needs you" on daph's Home.
+- **All houses at once.** Without a house id, `list_tenancies`, `list_maintenance` and `list_ledger` read all active
+  houses in one call. Each row then gets its house's name and currency, and paid rents are left out.
+- **No name in an address.** `find_person` reads everyone and looks for the name here.
 - **Pinned to fbmcp-crud.** `CrudContractTests` checks every call against
   `fbmcp-crud/real-estate/docs/api/real-estate.openapi.json`.

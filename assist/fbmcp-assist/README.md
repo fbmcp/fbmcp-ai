@@ -7,6 +7,7 @@ fbmcp-assist is the backend of daph's AI mode. A user asks a question in plain w
 
 ```
 daph ──SSE──▶ fbmcp-assist ──MCP──▶ fbmcp-query ──▶ fbmcp-c   (data, read-only, as the user)
+                   ├──MCP──▶ fbmcp-houses-mcp ──▶ fbmcp-crud   (the user's own houses, read-only, as the user)
                    │  └──────────────────────────────▶ fbmcp-c   (POST /api/v1/tiles/check, notes per vertical)
                    └──▶ model: OpenAI-compatible server or the Claude API
 ```
@@ -17,6 +18,7 @@ ASP.NET Core on .NET 10 with [Microsoft.Extensions.AI](https://learn.microsoft.c
 
 - It keeps no conversations. daph sends the whole conversation with each question. It stores only the model settings an admin changes in daph, and token counts per day and user.
 - It fits the model and the data: a model profile for small, medium or large models, and each vertical's description plus the installation's own notes ([docs/verticals-and-profiles.md](docs/verticals-and-profiles.md)).
+- It answers questions about the user's own houses from [fbmcp-houses-mcp](../../domains/real-estate/mcp/fbmcp-houses-mcp), in words only and apart from the dashboards ([docs/verticals-and-profiles.md](docs/verticals-and-profiles.md#the-users-own-houses)).
 - It drafts reports for daph: an outline, then one section at a time.
 - It changes nothing. The data tools are read-only, and the tile check stores nothing.
 - The model never draws numbers. A tile is a spec (what to ask fbmcp-c); daph reads the data with the user's own token. So a tile always shows real, current data.
@@ -63,6 +65,7 @@ dotnet run --project src/Fbmcp.Assist     # http://localhost:5100
 |---|---|---|
 | `FbmcpC:BaseUrl` | fbmcp-c's address | `http://localhost:5080` |
 | `Query:McpUrl` | fbmcp-query's MCP endpoint | `http://localhost:5090/mcp` |
+| `Query:HousesMcpUrl` | [fbmcp-houses-mcp](../../domains/real-estate/mcp/fbmcp-houses-mcp)'s MCP endpoint, for questions about the user's own houses. Empty: no such questions | |
 | `Query:Audience` | fbmcp-query's client id | `fbmcp-mcp` |
 | `Auth:ServiceUrl`, `Auth:ServiceSecret` | fbmcp-a's address and the shared secret | required |
 | `Auth:Audience` | The audience of daph's tokens for this service | `fbmcp-assist` |

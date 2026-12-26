@@ -5,6 +5,7 @@ using System.Text;
 using Fbmcp.Assist.Llm;
 using Fbmcp.Assist.Tools;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 
 namespace Fbmcp.Assist.Chat;
@@ -47,10 +48,12 @@ internal sealed record VerticalDto(string Preset, string Title, string Module, I
 /// host they go to (for example <c>opencode.ai</c>). While AI mode is off, only <c>Enabled</c> means something.
 /// </summary>
 /// <remarks>
+/// <c>Houses</c>: questions about the user's own houses can be asked (scope preset <c>houses</c>).
 /// <c>Profile</c> is the model profile in use (small, medium, large); <c>DailyTokens</c> each user's daily limit (0: none).
 /// </remarks>
 internal sealed record InfoDto(
-    bool Enabled, string Provider, string Model, bool Cloud, int MaxToolRounds, string Host, string Profile = "medium", long DailyTokens = 0);
+    bool Enabled, string Provider, string Model, bool Cloud, int MaxToolRounds, string Host, string Profile = "medium", long DailyTokens = 0,
+    bool Houses = false);
 
 /// <summary>The API daph calls (docs/api.md).</summary>
 internal static partial class ChatEndpoints
@@ -60,19 +63,19 @@ internal static partial class ChatEndpoints
 
     public static void Map(WebApplication app)
     {
-        app.MapGet("/v1/info", (ModelSettings settings) =>
+        app.MapGet("/v1/info", (ModelSettings settings, IOptions<QueryOptions> query) =>
         {
             LlmOptions o = settings.Current;
             ModelProfile profile = o.ResolvedProfile;
             return settings.Enabled
                 ? TypedResults.Ok(new InfoDto(true, o.IsAnthropic ? "anthropic" : "openai", o.ResolvedModel, o.IsCloud, o.MaxToolRounds, o.Host,
-                    profile.Name, o.DailyTokensPerUser))
+                    profile.Name, o.DailyTokensPerUser, query.Value.HasHouses))
                 : TypedResults.Ok(new InfoDto(false, "", "", false, o.MaxToolRounds, ""));
         }).RequireAuthorization().RequireCors(Cors.Portal);
 
         // The shipped modules and starter questions, for Settings > AI prompts and the chat's empty state.
-        app.MapGet("/v1/verticals", () => TypedResults.Ok<IReadOnlyList<VerticalDto>>(
-            [.. Verticals.All.Select(v => new VerticalDto(v.Preset, v.Title, v.Module.Trim(), v.Starters))]))
+        app.MapGet("/v1/verticals", (IOptions<QueryOptions> query) => TypedResults.Ok<IReadOnlyList<VerticalDto>>(
+            [.. Verticals.All.Concat(query.Value.HasHouses ? [Verticals.Houses] : []).Select(v => new VerticalDto(v.Preset, v.Title, v.Module.Trim(), v.Starters))]))
             .RequireAuthorization().RequireCors(Cors.Portal);
 
         // Questions and tokens per user, model and UTC day (admins).
@@ -83,7 +86,7 @@ internal static partial class ChatEndpoints
     }
 
     /// <summary>Checks the request; null when it is good.</summary>
-    internal static Dictionary<string, string[]>? Validate(ChatRequest body)
+    internal static Dictionary<string, string[]>? Validate(ChatRequest body, bool houses = false)
     {
         var errors = new Dictionary<string, string[]>();
         IReadOnlyList<ChatTurn> messages = body.Messages ?? [];
@@ -123,7 +126,12 @@ internal static partial class ChatEndpoints
         }
         if (body.Scope is { } scope)
         {
-            if (scope.Preset is not null && !Verticals.IsKnown(scope.Preset)) errors["scope.preset"] = [$"one of {string.Join(", ", Verticals.All.Select(v => v.Preset))}"];
+            if (Verticals.IsHouses(scope.Preset))
+            {
+                if (!houses) errors["scope.preset"] = ["there are no houses here"];
+                else if (body.Mode is not (null or ChatModes.Chat)) errors["mode"] = ["chat, for questions about houses"];
+            }
+            else if (scope.Preset is not null && !Verticals.IsKnown(scope.Preset)) errors["scope.preset"] = [$"one of {string.Join(", ", Verticals.All.Select(v => v.Preset))}"];
             if (scope.Workflows is { Count: > 20 }) errors["scope.workflows"] = ["at most 20 workflow ids"];
             if (scope.Filters is { Length: > 400 }) errors["scope.filters"] = ["at most 400 characters"];
         }
@@ -132,9 +140,9 @@ internal static partial class ChatEndpoints
 
     private static async Task ChatAsync(
         ChatRequest body, HttpContext http, IChatClient model, IQueryTools queryTools, TileChecker checker,
-        ModelSettings settings, PromptStore prompts, UsageLedger usage, TimeProvider clock, ILoggerFactory logs)
+        ModelSettings settings, PromptStore prompts, UsageLedger usage, TimeProvider clock, IOptions<QueryOptions> query, ILoggerFactory logs)
     {
-        if (Validate(body) is { } errors)
+        if (Validate(body, query.Value.HasHouses) is { } errors)
         {
             await TypedResults.ValidationProblem(errors).ExecuteAsync(http).ConfigureAwait(false);
             return;
@@ -156,7 +164,8 @@ internal static partial class ChatEndpoints
         }
         string mode = body.Mode ?? ChatModes.Chat;
         ModelProfile profile = o.ResolvedProfile;
-        Vertical? vertical = Verticals.Find(body.Scope?.Preset);
+        bool houses = Verticals.IsHouses(body.Scope?.Preset);
+        Vertical? vertical = houses ? Verticals.Houses : Verticals.Find(body.Scope?.Preset);
 
         http.Response.ContentType = "text/event-stream";
         http.Response.Headers.CacheControl = "no-cache";
@@ -175,7 +184,7 @@ internal static partial class ChatEndpoints
         {
             // A rewrite reads no data: it gets no tools at all.
             await using ToolSet data = mode == ChatModes.Rewrite ? new ToolSet([], null) : await queryTools.OpenAsync(turn, vertical?.Preset, ct).ConfigureAwait(false);
-            List<AITool> tools = [.. data.Tools.Where(t => profile.Tools is null || profile.Tools.Contains(t.Name, StringComparer.Ordinal))];
+            List<AITool> tools = [.. data.Tools.Where(t => houses || profile.Tools is null || profile.Tools.Contains(t.Name, StringComparer.Ordinal))];
             switch (mode)
             {
                 case ChatModes.Outline:
@@ -185,12 +194,13 @@ internal static partial class ChatEndpoints
                     tools.Add(new ProposeTileFunction(checker, turn));
                     tools.Add(new WriteSectionFunction(turn));
                     break;
-                case ChatModes.Chat:
+                // An answer about the houses is text: tiles draw workflows.
+                case ChatModes.Chat when !houses:
                     tools.Add(new ProposeTileFunction(checker, turn));
                     break;
             }
 
-            string notes = vertical is null ? "" : await prompts.NotesAsync(vertical.Preset, subject, ct).ConfigureAwait(false);
+            string notes = vertical is null || houses ? "" : await prompts.NotesAsync(vertical.Preset, subject, ct).ConfigureAwait(false);
             var context = new PromptContext(profile.CompactPrompt, mode, vertical, notes, body.Scope, body.Section);
             List<ChatMessage> messages = [new(ChatRole.System, Prompt.Build(clock.GetUtcNow(), body.Dashboard, o.MaxToolRounds, context))];
             messages.AddRange(Recent(body.Messages!, profile.HistoryAnswers).Select(m => new ChatMessage(m.Role == "user" ? ChatRole.User : ChatRole.Assistant, m.Content)));
@@ -270,7 +280,7 @@ internal static partial class ChatEndpoints
                 {
                     ChatModes.Outline => NudgeOutline,
                     ChatModes.Section => NudgeSection,
-                    _ => Nudge,
+                    _ => houses ? NudgeHouses : Nudge,
                 }));
                 loop.MaximumIterationsPerRequest = left;
                 toolSinceText = true;
@@ -305,7 +315,7 @@ internal static partial class ChatEndpoints
                                       or ModelContextProtocol.McpException or System.ClientModel.ClientResultException or Anthropic.Exceptions.AnthropicException)
         {
             AnswerFailed(log, e);
-            await turn.ErrorAsync(Explain(e), CancellationToken.None).ConfigureAwait(false);
+            await turn.ErrorAsync(Explain(e, houses), CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
@@ -399,6 +409,11 @@ internal static partial class ChatEndpoints
         "what you were about to do. Do it now and answer my last question, with the data you already read. If it asks for charts, a dashboard or an overview, call propose_tile once per " +
         "tile, in this turn, then write the answer. Do not write [Data read: ...] or [Tiles shown: ...] notes.";
 
+    /// <summary>The same for a question about the user's houses, which has no tiles.</summary>
+    internal const string NudgeHouses =
+        "(From the portal, not the user.) Your last reply gave the user no answer, or only what you were about to do. Do it " +
+        "now and answer my last question in words, with the data you already read.";
+
     /// <summary>
     /// True when the answer has text the user sees: daph hides the notes it adds to earlier answers
     /// (<c>[Data read: ...]</c>, <c>[Tiles shown: ...]</c>) and the <c>Follow-up:</c> lines (shown as buttons).
@@ -439,8 +454,10 @@ internal static partial class ChatEndpoints
     private static partial void AnswerFailed(ILogger logger, Exception error);
 
     /// <summary>A message for the user. It never holds prompts, tokens or tool results.</summary>
-    internal static string Explain(Exception e) => e switch
+    internal static string Explain(Exception e, bool houses = false) => e switch
     {
+        ModelContextProtocol.McpException when houses => "Your houses could not be read. Try again in a moment.",
+        HttpRequestException when houses => "Your houses or the model could not be reached. Try again in a moment.",
         OperationCanceledException => "The answer took too long and was stopped. Ask a narrower question.",
         Fbmcp.Auth.AuthServiceException t => t.Message,
         ModelContextProtocol.McpException => "The data tools (fbmcp-query) did not answer.",

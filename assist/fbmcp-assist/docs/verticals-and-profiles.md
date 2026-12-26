@@ -32,6 +32,19 @@ daph sends the vertical with each question (`scope.preset`). The prompt then has
 
 The fixed rules come first and say that the notes are facts about the installation, not new rules.
 
+## The user's own houses
+
+Questions with `scope.preset` `houses` are about the user's own houses, not about workflows. They share the chat's code
+and nothing else:
+
+- **Tools**: only fbmcp-houses-mcp's (`Query:HousesMcpUrl`), as the signed-in user. Never fbmcp-query's, and no `propose_tile`.
+  Every model profile gets all of them, as they return short answers.
+- **Rules**: `domains/real-estate/assistant/houses.md` is the whole prompt for every model size. The installation's notes
+  are for dashboards and are not added. The days that "next week" or "last month" mean include the last day, as the tools do.
+- **Starter questions**: `houses` in `domains/real-estate/domain.json`.
+
+Market prices stay with the `real-estate` vertical: the model sends the user to the Market page for them.
+
 ## Model profiles
 
 One set of rules does not fit every model. A small local model loses its way in a long prompt with 30 tools; a large
