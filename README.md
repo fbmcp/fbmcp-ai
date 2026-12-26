@@ -1,54 +1,58 @@
 # fbmcp-ai
 
-AI access to the fbmcp system, per domain: monitoring, hotels, real-estate, schools and financial.
+`fbmcp-ai` contains the AI assistant service, HTTP and stdio Model Context Protocol (MCP) servers, domain packs, platform skill plugins, and release hardening tools for the `fbmcp` suite.
 
-## Domains (`domains/`)
+## What This Repository Contains
 
-Each domain is one folder and one Claude Code plugin: its MCP servers, its skills, and what daph's chat is told about
-it. See [domains/README.md](domains/README.md).
+- **`assist/fbmcp-assist`** — ASP.NET Core chat and report-summary service (port `5100`) used by `daph` and `fbmcp-c`. Connects to OpenAI-compatible servers or the Anthropic Claude API, invokes `fbmcp-query` and `fbmcp-houses-mcp` over Streamable HTTP MCP, and validates dashboard tile proposals against `fbmcp-c`.
+- **`mcp/fbmcp-query`** — Read-only HTTP MCP server (port `5090`) over `fbmcp-c`'s operator API, with all-domain (`/mcp`) and domain-scoped (`/mcp/{domain}`) endpoints.
+- **`mcp/fbmcp-admin`** — Operator and admin HTTP MCP server (port `5110`) for configuring `fbmcp-c` workflows, rules, thresholds, agents, credentials, licenses, monitoring alerts/silences, and `fbmcp-assist` AI mode settings.
+- **`domains/real-estate/mcp/fbmcp-houses-mcp`** — Read-only HTTP MCP server (port `5140`) over `fbmcp-crud`'s real-estate API for a signed-in user's own properties, bookings, tenancies, maintenance, and ledger.
+- **`mcp/fbme-mcp`, `mcp/fbmp-mcp`, `mcp/fbmdr-mcp`, `mcp/fbmcp-w-mcp`** — Local stdio MCP servers wrapping the native `fbme`, `fbmp`, `fbmdr`, and `fbmcp-w` engines for local archive inspection, log parsing, reporting, and workflow authoring.
+- **`domains/`** — Five domain packs (`monitoring`, `schools`, `hotels`, `financial`, `real-estate`), each providing `domain.json`, embedded assistant prompts, `.mcp.json`, and domain skills.
+- **`platform/`** — Platform plugins (`fbmcp-admin`, `fbmcp-workflow-authoring`, `fbmcp-onboarding`) registered in `.claude-plugin/marketplace.json`, including Python data-profiling and report-rendering scripts.
+- **`shared/`, `tools/IlHardenTool`, `scripts/`** — Shared Ed25519 startup integrity verification (`StartupIntegrity.cs`), Mono.Cecil IL obfuscation and method-hash extraction (`IlHardenTool`), and release signing/verification scripts (`harden.mjs`, `verify-dist.mjs`).
 
-| Plugin | What it gives | MCP servers |
-|---|---|---|
-| [fbmcp-monitoring](domains/monitoring) | Monitoring data and the `fbmcp-report` skill (Word/PDF reports) | fbmcp-query `/mcp/monitoring` |
-| [fbmcp-hotels](domains/hotels) | Hotel KPIs (occupancy, ADR, RevPAR, GOP) | fbmcp-query `/mcp/hotels` |
-| [fbmcp-real-estate](domains/real-estate) | The property market, and a user's own houses, bookings, maintenance and money | fbmcp-query `/mcp/real-estate`, [fbmcp-houses-mcp](domains/real-estate/mcp/fbmcp-houses-mcp) |
-| [fbmcp-schools](domains/schools) | Grades, attendance and enrollment | fbmcp-query `/mcp/schools` |
-| [fbmcp-financial](domains/financial) | Market prices and movers | fbmcp-query `/mcp/financial` |
+## Prerequisites
 
-The parts below are shared and know no domain. The [platform](platform) plugins wrap the shared MCP servers that are
-not about one domain (`fbmcp-admin`, `fbmcp-workflow-authoring`), and hold the skills for bringing in a new client
-([fbmcp-onboarding](platform/fbmcp-onboarding)). The repository is a plugin marketplace:
+- **.NET 10 SDK** (`10.0.100`, pinned in each project's `global.json`)
+- **Sibling repositories** checked out alongside `fbmcp-ai`:
+  - `../fbmcp-a` (`Fbmcp.Auth.Client`, required to build the four HTTP services; override with `-p:FbmcpARoot=<path>`)
+  - `../fbmcp-crud` (required for `fbmcp-houses-mcp` OpenAPI contract tests)
+  - `../fbme`, `../fbmp`, `../fbmdr`, `../fbmcp-w` (required to build native libraries for the four local stdio MCP servers)
+- **Native build toolchain** (only for building native libraries for the stdio MCP servers): CMake, Ninja, C++20 compiler, `pcre2`, `libcurl`, `zlib`
+- **Python 3** (standard library for unit tests; optional `matplotlib`, `python-docx`, `reportlab` for report rendering scripts)
+- **Node.js** (for `scripts/harden.mjs` and `scripts/verify-dist.mjs`)
+
+## Build and Test Commands
+
+### HTTP Services
 
 ```bash
-claude plugin marketplace add /path/to/fbmcp-ai
+dotnet test mcp/fbmcp-query/fbmcp-query.slnx -c Release
+dotnet test mcp/fbmcp-admin/fbmcp-admin.slnx -c Release
+dotnet test assist/fbmcp-assist/fbmcp-assist.slnx -c Release
+dotnet test domains/real-estate/mcp/fbmcp-houses-mcp/fbmcp-houses-mcp.slnx -c Release
 ```
+
+### Local Stdio MCP Servers
+
+Build native libraries first (requires sibling `fbme`, `fbmp`, `fbmdr`, `fbmcp-w` repos), then run tests (requires valid licenses via `FBME_LICENSE`, `FBMP_LICENSE`, `FBMDR_LICENSE`, `FBMCP_W_LICENSE`):
 
 ```bash
-claude plugin install fbmcp-hotels@fbmcp
+(cd mcp/fbme-mcp && scripts/build-native.sh) && dotnet test mcp/fbme-mcp/fbme-mcp.slnx -c Release
+(cd mcp/fbmp-mcp && scripts/build-native.sh) && dotnet test mcp/fbmp-mcp/fbmp-mcp.slnx -c Release
+(cd mcp/fbmdr-mcp && scripts/build-native.sh) && dotnet test mcp/fbmdr-mcp/fbmdr-mcp.slnx -c Release
+(cd mcp/fbmcp-w-mcp && scripts/build-native.sh) && dotnet test mcp/fbmcp-w-mcp/fbmcp-w-mcp.slnx -c Release
 ```
 
-## MCP servers (`mcp/`)
+### Python Skill Tests
 
-| Server | What it answers | Runs beside |
-|---|---|---|
-| [fbmcp-query](mcp/fbmcp-query) | Questions about what fbmcp found, for example "errors per terminal last week", and top-down reports of a date range. Read-only, as the signed-in user. `/mcp` sees every domain; `/mcp/{domain}` only that domain's workflows. | fbmcp-c |
-| [fbmcp-admin](mcp/fbmcp-admin) | Configuring the portal: workflow configs and their rules (tried in the sandbox first), attention thresholds, agents and credentials, licenses, and daph's AI mode (on or off, and its model). Enough on its own to make a rule from pasted log lines. As the signed-in user; fbmcp-c and fbmcp-assist check the roles. | fbmcp-c and fbmcp-assist |
-| [fbme-mcp](mcp/fbme-mcp) | Listing, reading and extracting files in ZIP and CAB archives (also nested), to look into log archives or to write a workflow's `extract` section. Local (stdio); writes only with `--output`. | The agent's own machine |
-| [fbmp-mcp](mcp/fbmp-mcp) | Trying fbmp parsers and filters on local log files, to write a workflow's `parse` section or to count what is in the logs. Read-only, local (stdio). | The agent's own machine |
-| [fbmdr-mcp](mcp/fbmdr-mcp) | Checking and previewing fbmdr configs on local JSON and NDJSON, to write a workflow's `report` section, and writing CSV, JSON, Excel or SQLite reports. Local (stdio); writes only with `--output`. | The agent's own machine |
-| [fbmcp-w-mcp](mcp/fbmcp-w-mcp) | Writing and checking whole fbmcp-w workflows, previewing the rows, terminals and summary they give on local archives, and running them into report files. Local (stdio); writes only with `--output`. | The agent's own machine |
+```bash
+(cd domains/monitoring/skills/fbmcp-report && python3 -m unittest discover -s tests)
+(cd platform/fbmcp-onboarding && python3 -m unittest discover -s tests)
+```
 
-## daph AI mode (`assist/`)
+## Documentation Index
 
-| Service | What it does | Runs beside |
-|---|---|---|
-| [fbmcp-assist](assist/fbmcp-assist) | The chat of daph's AI mode. A model (local or cloud) reads data through fbmcp-query (the dashboard's domain only) and proposes dashboard tiles, which fbmcp-c checks. Compiles in each domain's texts from `domains/`. Keeps no data, changes nothing. | fbmcp-c and fbmcp-query |
-
-The services (`fbmcp-query`, `fbmcp-admin`, `fbmcp-assist`, and the domains' own servers such as `fbmcp-houses-mcp`) compile in [fbmcp-a](../fbmcp-a)'s client library, so its source must be next to `fbmcp-ai` (`../fbmcp-a`); CI checks it out from `.github/dependencies.env` (`FBMCP_A_REF`). They ask fbmcp-a to check tokens and exchange them, and never talk to Keycloak themselves.
-
-fbme-mcp, fbmp-mcp and fbmdr-mcp are standalone: each needs only its own library's repo (`fbme`, `fbmp` or `fbmdr`) next to `fbmcp-ai`, not fbmcp-w. fbmcp-w-mcp runs fbmcp-w's own pipeline, so it needs `fbmcp-w` and all three library repos. Each server has its own install guide for AI agents in `docs/agent-install.md`.
-
-## Documentation
-
-- [docs/architecture.md](docs/architecture.md): the inside of fbmcp-ai, with diagrams.
-- [docs/system.md](docs/system.md): where fbmcp-ai sits in the fbmcp system.
+All architecture guides and per-feature references are indexed in [index.md](./index.md).
