@@ -75,6 +75,14 @@ internal sealed class OperatorClient(HttpClient http) : JsonApi(http, "fbmcp-c")
     public Task<JsonNode?> StoreThresholdsAsync(string workflowId, JsonObject thresholds, CancellationToken ct) =>
         SendAsync(HttpMethod.Put, $"/api/v1/workflows/{Path(workflowId)}/thresholds", new JsonObject { ["thresholds"] = thresholds }, ct);
 
+    /// <summary>Deletes a workflow definition, its revisions, retention policy, and agent assignments. Stored events and runs are preserved.</summary>
+    public Task<JsonNode?> DeleteWorkflowAsync(string workflowId, CancellationToken ct) =>
+        SendAsync(HttpMethod.Delete, $"/api/v1/workflows/{Path(workflowId)}", null, ct);
+
+    /// <summary>Clears a workflow's source cursor so the next run reads from the start.</summary>
+    public Task<JsonNode?> ResetWorkflowCursorAsync(string workflowId, CancellationToken ct) =>
+        SendAsync(HttpMethod.Delete, $"/api/v1/workflows/{Path(workflowId)}/source/cursor", null, ct);
+
     public Task<JsonNode?> SandboxStatusAsync(CancellationToken ct) => SendAsync(HttpMethod.Get, "/api/v1/sandbox/status", null, ct);
 
     /// <summary>Runs a config on pasted log text in fbmcp-c's sandbox (a multipart form). Nothing is stored.</summary>
@@ -113,6 +121,13 @@ internal sealed class OperatorClient(HttpClient http) : JsonApi(http, "fbmcp-c")
 
     public Task<JsonNode?> SetAgentEnabledAsync(string agentId, bool enabled, CancellationToken ct) =>
         SendAsync(HttpMethod.Post, $"/api/v1/agents/{Path(agentId)}/{(enabled ? "enable" : "disable")}", null, ct);
+
+    public Task<JsonNode?> SetAgentWorkflowsAsync(string agentId, IReadOnlyList<string> workflows, CancellationToken ct)
+    {
+        var arr = new JsonArray();
+        foreach (string wf in workflows) arr.Add(wf);
+        return SendAsync(HttpMethod.Put, $"/api/v1/agents/{Path(agentId)}/workflows", new JsonObject { ["workflows"] = arr }, ct);
+    }
 
     public Task<JsonNode?> CredentialsAsync(string agentId, CancellationToken ct) =>
         SendAsync(HttpMethod.Get, $"/api/v1/agents/{Path(agentId)}/credentials", null, ct);

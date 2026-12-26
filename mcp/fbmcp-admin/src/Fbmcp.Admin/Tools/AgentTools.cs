@@ -59,6 +59,23 @@ internal sealed class AgentTools(OperatorClient api)
         return new DoneOut($"{id} is enabled.");
     });
 
+    [McpServerTool(Name = "set_agent_workflows", Title = "Set an agent's workflow list", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description(
+        "Replaces the list of workflow ids assigned to an existing agent. Every id must already exist (list_workflows). " +
+        "The agent picks up added and removed workflows on its next config sync without restarting. Needs fbmcp-c's operator role.")]
+    public Task<JsonNode?> SetAgentWorkflows(
+        [Description("Agent id from list_agents.")] string agentId,
+        [Description("Full list of workflow ids the agent should run (replaces its current list).")] IReadOnlyList<string> workflows,
+        CancellationToken ct = default) => Run(() =>
+    {
+        string id = Required(agentId, "agentId", FindAgent);
+        if (workflows is null)
+        {
+            throw new ArgumentException("'workflows' is required: pass the full list of workflow ids for the agent.");
+        }
+        return api.SetAgentWorkflowsAsync(id, workflows, ct);
+    });
+
     [McpServerTool(Name = "list_credentials", Title = "List an agent's credentials", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Lists an agent's credentials: name, token prefix, expiry, revoked or not, last use. Tokens themselves never come back. Needs the admin role.")]
     public Task<JsonNode?> ListCredentials(

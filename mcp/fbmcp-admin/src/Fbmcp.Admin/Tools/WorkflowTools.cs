@@ -153,6 +153,88 @@ internal sealed class WorkflowTools(OperatorClient api)
             tag is null ? "Created. Agents that run it pick it up at their next config sync." : "Saved as a new revision. Agents pick it up at their next config sync.");
     });
 
+    [McpServerTool(Name = "delete_workflow", Title = "Delete a workflow", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
+    [Description(
+        "Deletes a workflow definition, its revisions, retention policy, and removes it from all agents' workflow lists. " +
+        "Stored historical events and runs are preserved and never wiped. Refuses if the workflow has active runs. " +
+        "The user must confirm (via elicitation when supported, otherwise by passing the confirmation code returned on " +
+        "the first call after the user says yes). Needs fbmcp-c's operator role.")]
+    public Task<JsonNode?> DeleteWorkflow(
+        [Description("Workflow id from list_workflows.")] string workflowId,
+        [Description("Confirmation code from the first call, only after the user said yes. Empty at the first call.")] string? confirmation = null,
+        RequestContext<CallToolRequestParams>? context = null,
+        CancellationToken ct = default) => Run<JsonNode?>(async () =>
+    {
+        string id = Required(workflowId, "workflowId", "Call list_workflows to find one.");
+        string code = ConfigChange.Code(id, "delete-workflow", new JsonObject { ["action"] = "delete_workflow" });
+        string prompt = $"Delete workflow '{id}', its revisions, and detach it from all agents? (Historical events and runs will be preserved.)";
+        JsonNode? gate = CheckDestructiveConfirmation(context, confirmation, code, prompt);
+        if (gate is not null) return gate;
+
+        JsonNode? result = await api.DeleteWorkflowAsync(id, ct).ConfigureAwait(false);
+        return new JsonObject
+        {
+            ["deleted"] = true,
+            ["workflowId"] = id,
+            ["result"] = result?.DeepClone(),
+            ["message"] = $"Workflow '{id}' has been deleted (stored events were preserved). Agents will drop it on their next config sync.",
+        };
+    });
+
+    [McpServerTool(Name = "reset_workflow_cursor", Title = "Reset a workflow's source cursor", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
+    [Description(
+        "Clears the saved source cursor for a workflow (DB or API source) so the next run reads from the start. " +
+        "Confirm with the user first. Needs fbmcp-c's operator role.")]
+    public Task<DoneOut> ResetWorkflowCursor(
+        [Description("Workflow id from list_workflows.")] string workflowId,
+        CancellationToken ct = default) => Run(async () =>
+    {
+        string id = Required(workflowId, "workflowId", "Call list_workflows to find one.");
+        await api.ResetWorkflowCursorAsync(id, ct).ConfigureAwait(false);
+        return new DoneOut($"Source cursor for '{id}' has been reset.");
+    });
+
+    private static JsonObject? CheckDestructiveConfirmation(
+        RequestContext<CallToolRequestParams>? context, string? confirmation, string code, string prompt)
+    {
+        bool canAsk = context is { Server: { IsMrtrSupported: true, ClientCapabilities.Elicitation: not null } };
+        if (canAsk && context!.Params is { InputResponses: { } answers } p && p.RequestState == code
+            && answers.TryGetValue(ConfirmKey, out InputResponse? answer))
+        {
+            if (answer.Deserialize(InputResponse.ElicitResultJsonTypeInfo) is not { IsAccepted: true })
+            {
+                return new JsonObject
+                {
+                    ["confirmed"] = false,
+                    ["message"] = "The user did not agree. Nothing was changed.",
+                };
+            }
+            return null;
+        }
+        if (canAsk)
+        {
+            throw new InputRequiredException(
+                new Dictionary<string, InputRequest>
+                {
+                    [ConfirmKey] = InputRequest.ForElicitation(new ElicitRequestParams
+                    {
+                        Message = prompt,
+                        RequestedSchema = new ElicitRequestParams.RequestSchema(),
+                    }),
+                }, code);
+        }
+        if (Blank(confirmation) != code)
+        {
+            return new JsonObject
+            {
+                ["confirmed"] = false,
+                ["confirmation"] = code,
+                ["message"] = $"Nothing was changed yet. Ask the user to confirm: \"{prompt}\" After their yes, call again with the same arguments and confirmation=\"{code}\".",
+            };
+        }
+        return null;
+    }
+
     private const string ConfirmKey = "confirm";
 
     /// <summary>What the save would change. Refuses at once when the workflow has a newer revision than the one read.</summary>

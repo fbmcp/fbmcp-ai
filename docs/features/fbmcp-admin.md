@@ -36,6 +36,8 @@ Every write operation is additionally authorized by `fbmcp-c` or `fbmcp-assist` 
 - `list_rules` (read-only) — Lists rules across workflows.
 - `preview_rule` (read-only) — Evaluates a candidate condition rule against stored data.
 - `save_workflow_config` (write, confirmation-gated) — Creates or updates a workflow config as a new revision.
+- `delete_workflow` (destructive, confirmation-gated) — Deletes a workflow definition, its revisions, retention policy, and agent assignments while preserving stored historical events and runs.
+- `reset_workflow_cursor` (destructive) — Clears a workflow's saved source cursor so the next run reads from the start.
 - `set_attention_thresholds` (write, idempotent) — Replaces a workflow's Overview attention thresholds.
 - `sandbox_status` (read-only) — Reports whether `fbmcp-c`'s embedded `fbmcp-w` sandbox is available.
 - `test_workflow_config` (read-only) — Runs a candidate workflow config against sample log lines in the sandbox.
@@ -43,7 +45,7 @@ Every write operation is additionally authorized by `fbmcp-c` or `fbmcp-assist` 
 
 ### Agents and Credentials (`AgentTools`)
 - `list_agents` (read-only), `get_agent` (read-only)
-- `register_agent` (write), `disable_agent` (destructive), `enable_agent` (write)
+- `register_agent` (write), `disable_agent` (destructive), `enable_agent` (write), `set_agent_workflows` (write, idempotent)
 - `list_credentials` (read-only), `issue_credential` (write), `revoke_credential` (destructive)
 
 ### Licenses (`LicenseTools`)
