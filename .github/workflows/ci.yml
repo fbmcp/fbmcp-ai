@@ -13,7 +13,7 @@
 # No build trusts fbmcp-l's test keys. The MCP servers' tests use real licenses from the FBME_LICENSE,
 # FBMP_LICENSE, FBMDR_LICENSE and FBMCP_W_LICENSE secrets.
 #
-# The Windows MCP job may fail for now (fbme and fbmp on Windows, fbmcp-w/docs/features/deployment.md).
+# The Windows MCP job may fail for now (fbme and fbmp on Windows).
 # A release then has no windows-x64 package of the MCP servers.
 #
 # It runs only as the ci stage of release.yml, when a vX.Y.Z tag is pushed. Nothing else starts it.

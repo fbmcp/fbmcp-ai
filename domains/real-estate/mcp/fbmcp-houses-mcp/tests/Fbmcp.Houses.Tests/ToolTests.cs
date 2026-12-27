@@ -37,11 +37,12 @@ public class ToolTests
 
         await tools.ListHouses(archived: true);
         await tools.ListLedger(House, from: "2026-01-01", to: "2026-03-31");
-        await tools.ListMaintenance(House, openOnly: true);
+        await tools.ListMaintenance(House, openOnly: true, page: 2);
+        await Assert.ThrowsAsync<McpException>(() => tools.ListBookings(House, page: 0));
 
         Assert.Equal("/api/v1/houses?archived=true", h.Requests[0].RequestUri!.PathAndQuery);
-        Assert.Equal($"/api/v1/houses/{House}/ledger?from=2026-01-01&to=2026-03-31", h.Requests[1].RequestUri!.PathAndQuery);
-        Assert.Equal($"/api/v1/houses/{House}/maintenance?open=true", h.Requests[2].RequestUri!.PathAndQuery);
+        Assert.Equal($"/api/v1/houses/{House}/ledger?from=2026-01-01&to=2026-04-01", h.Requests[1].RequestUri!.PathAndQuery);
+        Assert.Equal($"/api/v1/houses/{House}/maintenance?open=true&page=2", h.Requests[2].RequestUri!.PathAndQuery);
     }
 
     [Fact]
@@ -140,9 +141,36 @@ public class ToolTests
         Assert.Equal("December 2026", tenancy["paidUpTo"]!.GetValue<string>());
         Assert.Equal("2027-01-01", tenancy["nextRent"]!["dueOn"]!.GetValue<string>());
         Assert.Equal(3, tenancy["rents"]!.AsArray().Count);
-        Assert.Equal("AED", (await tools.ListMaintenance(House))[0]!["currency"]!.GetValue<string>());
-        Assert.Equal("AED", (await tools.ListLedger(House))[0]!["currency"]!.GetValue<string>());
         Assert.Contains(h.Requests, r => r.RequestUri!.PathAndQuery == "/api/v1/houses?archived=true");
+    }
+
+    [Fact]
+    public async Task The_long_lists_of_one_house_come_in_pages_and_say_how_many_there_are()
+    {
+        (HouseTools tools, FakeHandler h) = WithHouse($$"""{"items":[{"id":"x1","houseId":"{{House}}"}],"total":2340}""");
+
+        foreach (JsonNode page in new[] { await tools.ListMaintenance(House, page: 3), await tools.ListLedger(House, page: 3) })
+        {
+            Assert.Equal(2340, page["total"]!.GetValue<int>());
+            Assert.Equal("AED", Assert.Single(page["items"]!.AsArray())!["currency"]!.GetValue<string>());
+        }
+        Assert.Equal(2340, (await tools.ListBookings(House, page: 3))["total"]!.GetValue<int>());
+        Assert.Equal(3, h.Requests.Count(r => r.RequestUri!.Query.Contains("page=3", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task What_comes_up_is_cut_after_fifty_and_says_so()
+    {
+        string many = string.Join(',', Enumerable.Range(1, 312).Select(i => $$"""{"itemId":"{{i}}"}"""));
+        (HouseTools tools, _) = Create(body: $$"""{"upcoming":[{{many}}]}""");
+        (HouseTools few, _) = Create(body: """{"upcoming":[{"itemId":"1"}]}""");
+
+        JsonNode summary = await tools.PortfolioSummary();
+
+        Assert.Equal(50, summary["upcoming"]!.AsArray().Count);
+        Assert.Equal("50", summary["upcoming"]![49]!["itemId"]!.GetValue<string>());
+        Assert.Equal(312, summary["upcomingTotal"]!.GetValue<int>());
+        Assert.Null((await few.HouseSummary(House))["upcomingTotal"]);
     }
 
     /// <summary>Tools over an API with these answers for the three calls of <c>needs_me</c>.</summary>
@@ -161,19 +189,20 @@ public class ToolTests
     public async Task What_needs_the_user_is_one_counted_list_with_the_most_pressing_first()
     {
         HouseTools tools = ForNeeds(
-            "\"requests\":2,\"doubleBookings\":1,\"channelProblem\":true",
+            "\"requests\":2,\"doubleBookings\":1,\"channelProblem\":true,\"urgentReviews\":1,\"reviewProblems\":[\"wifi\"],\"repliesReady\":3",
             """{"dueOn":"2026-12-01","amount":9000,"overdue":true},{"dueOn":"2027-01-01","amount":9000,"overdue":false}""",
             $$"""{"houseId":"{{House}}","title":"Paint","dueDate":"2026-12-09","overdue":true},{"houseId":"{{House}}","title":"Later","dueDate":"2027-02-01","overdue":false}""");
 
         JsonNode found = await tools.NeedsMe();
 
-        Assert.Equal(5, found["count"]!.GetValue<int>());
+        Assert.Equal(8, found["count"]!.GetValue<int>());
         Assert.Equal(
-            ["guests wait for an answer", "double booked", "Airbnb or Booking.com has a problem", "late rent", "overdue task"],
+            ["guests wait for an answer", "double booked", "a guest wrote about a danger", "Airbnb or Booking.com has a problem", "late rent", "overdue task", "guests keep complaining", "replies to reviews are ready to read"],
             found["needs"]!.AsArray().Select(n => n!["what"]!.GetValue<string>()));
         Assert.All(found["needs"]!.AsArray(), n => Assert.Equal("Sea view", n!["house"]!.GetValue<string>()));
-        Assert.Equal("AED", found["needs"]![3]!["currency"]!.GetValue<string>());
-        Assert.Equal("Paint", found["needs"]![4]!["task"]!.GetValue<string>());
+        Assert.Equal("AED", found["needs"]![4]!["currency"]!.GetValue<string>());
+        Assert.Equal("Paint", found["needs"]![5]!["task"]!.GetValue<string>());
+        Assert.Equal("wifi", found["needs"]![6]!["about"]!.GetValue<string>());
         Assert.Equal(1, found["counts"]!["overdue task"]!.GetValue<int>());
     }
 
@@ -203,6 +232,20 @@ public class ToolTests
     }
 
     [Fact]
+    public async Task Reviews_are_read_by_subject_without_the_replies_text()
+    {
+        var handler = new FakeHandler(_ => (HttpStatusCode.OK, """{"items":[{"id":"r1","houseName":"Sea view","text":"Slow wifi","reply":{"state":"ready","text":"A draft"}}],"total":1}"""));
+        var tools = new HouseTools(new CrudClient(new HttpClient(handler) { BaseAddress = new Uri("http://crud:5130") }));
+
+        JsonNode found = await tools.ListReviews(House.ToString(), "hot water", good: false);
+
+        Assert.Equal($"/api/v1/reviews?houseId={House}&topic=hot%20water&good=false&pageSize=20", handler.Requests[0].RequestUri!.PathAndQuery);
+        Assert.Equal("""{"text":"Slow wifi","reply":"ready","house":"Sea view"}""", found["items"]![0]!.ToJsonString());
+        await tools.ReviewsSummary();
+        Assert.Equal("/api/v1/reviews/summary", handler.Requests[1].RequestUri!.PathAndQuery);
+    }
+
+    [Fact]
     public async Task A_person_is_found_without_accents_and_the_name_stays_out_of_the_address()
     {
         (HouseTools tools, FakeHandler h) = WithHouse($$"""
@@ -212,10 +255,10 @@ public class ToolTests
 
         JsonNode found = await tools.FindPerson("muller");
 
-        Assert.Equal("Zoë Müller", Assert.Single(found.AsArray())!["name"]!.GetValue<string>());
-        Assert.Equal("Sea view", found[0]!["house"]!.GetValue<string>());
+        Assert.Equal("Zoë Müller", Assert.Single(found["items"]!.AsArray())!["name"]!.GetValue<string>());
+        Assert.Equal("Sea view", found["items"]![0]!["house"]!.GetValue<string>());
         Assert.DoesNotContain(h.Requests, r => r.RequestUri!.PathAndQuery.Contains("muller", StringComparison.OrdinalIgnoreCase));
         await Assert.ThrowsAsync<McpException>(() => tools.FindPerson("m"));
-        Assert.Empty((await tools.FindPerson("nobody")).AsArray());
+        Assert.Equal(0, (await tools.FindPerson("nobody"))["total"]!.GetValue<int>());
     }
 }

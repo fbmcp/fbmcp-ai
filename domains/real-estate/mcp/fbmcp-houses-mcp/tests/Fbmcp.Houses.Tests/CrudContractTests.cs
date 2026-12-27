@@ -35,19 +35,21 @@ public class CrudContractTests(ITestOutputHelper output)
         await client.HouseAsync(id, ct);
         await client.HouseSummaryAsync(id, ct);
         await client.PortfolioSummaryAsync("AED", ct);
-        await client.BookingsAsync(id, day, day, ct);
+        await client.BookingsAsync(id, day, day, 2, ct);
         await client.TenanciesAsync(id, ct);
         await client.PlatformsAsync(id, ct);
         await client.CalendarAsync(day, day, ct);
-        await client.MaintenanceAsync(id, true, ct);
-        await client.LedgerAsync(id, day, day, ct);
+        await client.MaintenanceAsync(id, true, 2, ct);
+        await client.LedgerAsync(id, day, day, 2, ct);
         await client.AllTenanciesAsync(ct);
         await client.AllMaintenanceAsync(ct);
         await client.AllLedgerAsync(day, day, ct);
         await client.MoneyAsync(day, day, ct);
         await client.PeopleAsync(ct);
+        await client.ReviewsAsync(id, "wifi", false, true, true, 2, ct);
+        await client.ReviewSummaryAsync(id, ct);
 
-        Assert.Equal(15, handler.Requests.Count);
+        Assert.Equal(17, handler.Requests.Count);
         foreach (HttpRequestMessage request in handler.Requests)
         {
             Assert.Equal(HttpMethod.Get, request.Method);

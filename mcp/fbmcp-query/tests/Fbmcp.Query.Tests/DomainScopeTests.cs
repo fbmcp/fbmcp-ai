@@ -7,7 +7,7 @@ using Fbmcp.Query.Api;
 
 namespace Fbmcp.Query.Tests;
 
-/// <summary>On /mcp/{domain} every call to fbmcp-c stays inside the domain (docs/domains.md).</summary>
+/// <summary>On /mcp/{domain} every call to fbmcp-c stays inside the domain.</summary>
 public class DomainScopeTests
 {
     // fbmcp-c answers the workflow list with both domains, as an old fbmcp-c that ignores ?preset= would: the client

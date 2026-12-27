@@ -18,7 +18,7 @@ internal sealed record LicenseOut(
 /// The four licenses a run needs: fbmcp-w's own, checked here in C# as fbmcp-w does, and fbme's, fbmp's and fbmdr's,
 /// checked by the libraries. With --license-dir they are fbmcp-w.lic, fbme.lic, fbmp.lic and fbmdr.lic in that folder;
 /// without it, fbmcp-w's
-/// own search from the current folder (docs/features/licensing.md in fbmcp-w).
+/// own search from the current folder.
 /// </summary>
 internal sealed class Licenses
 {

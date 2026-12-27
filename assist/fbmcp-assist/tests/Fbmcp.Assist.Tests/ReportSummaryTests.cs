@@ -9,7 +9,7 @@ using Microsoft.Extensions.AI;
 
 namespace Fbmcp.Assist.Tests;
 
-/// <summary>The summary of an automatic report: only for fbmcp-c, only from the report, only with its numbers (docs/api.md).</summary>
+/// <summary>The summary of an automatic report: only for fbmcp-c, only from the report, only with its numbers.</summary>
 public class ReportSummaryTests
 {
     private const string Facts = "Summary\n**6 outages, 12 hours in all.** The week before: 2.\nTerminal | Errors\nT1 | 1,204\nT3 | 100";

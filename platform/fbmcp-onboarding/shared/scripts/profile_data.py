@@ -35,7 +35,7 @@ MAX_VALUES = 40       # A column with more different values lists none.
 DISTINCT_CAP = 2_000_000
 EMPTY = {"", "null", "none", "n/a", "#n/a", "nan", "-"}
 
-# --- Numbers: the same rule as the suite (fbmcp-w docs/features/measures.md, Numbers) ---------------------------------
+# --- Numbers: the same rule as the suite --------------------------------------------------------------------------------
 
 _CUR = r"(?:\$|€|£|¥|EUR|USD|GBP|CHF|JPY)"
 _SHAPE = r"\s*[-+]?\s?(?:%s\s?)?[-+]?(?P<n>%s)(?:[eE][-+]?\d+)?\s?(?:%s|%%)?\s*"

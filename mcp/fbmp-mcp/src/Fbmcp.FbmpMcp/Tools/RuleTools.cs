@@ -21,7 +21,7 @@ internal sealed record TryRuleOut(
     string Rule, string Kind, string Parser, SourceOut Source, ulong Seen, IReadOnlyList<StepHitsOut> Steps,
     int Shown, IReadOnlyList<RuleLineOut> Lines, IReadOnlyList<string> Warnings, string Note);
 
-/// <summary>Tests a business rule's step filters (fbmcp-w docs/features/rules.md) on sample lines or a log file.</summary>
+/// <summary>Tests a business rule's step filters on sample lines or a log file.</summary>
 [McpServerToolType]
 internal sealed partial class RuleTools(FbmpEngine engine, PathGuard guard)
 {

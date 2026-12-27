@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyCopyrightAttribute("Copyright (c) 2026 Ioannis Brant-Ioannidis")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("4.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("4.0.0+92c7e059e6a25221ce47daf4290055e4b6749d0b")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("4.0.0+f9cd9cb5f899d1c4f601c91de11493717ffed207")]
 [assembly: System.Reflection.AssemblyProductAttribute("Fbmcp.Houses.Tests")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Fbmcp.Houses.Tests")]
 [assembly: System.Reflection.AssemblyVersionAttribute("4.0.0.0")]

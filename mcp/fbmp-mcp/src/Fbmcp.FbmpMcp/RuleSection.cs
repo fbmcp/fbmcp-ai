@@ -7,7 +7,7 @@ using System.Text.Json.Serialization;
 namespace Fbmcp.FbmpMcp;
 
 /// <summary>
-/// One entry of a workflow config's <c>rules.entries</c> (fbmcp-w docs/features/rules.md), with the same keys. The
+/// One entry of a workflow config's <c>rules.entries</c>, with the same keys. The
 /// server reads every key so a whole rule can be pasted in, but uses only the steps, <c>kind</c> and <c>by</c>.
 /// </summary>
 internal sealed record RuleSpec

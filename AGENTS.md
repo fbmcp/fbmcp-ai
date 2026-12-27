@@ -15,6 +15,7 @@ Rules for agents reading, modifying, or documenting this repository.
 5. **Distinguish repository documentation from runtime application data.**
    - Repository documentation lives in `README.md`, `index.md`, `AGENTS.md`, and `docs/`.
    - Markdown files under `domains/*/assistant/`, `domains/*/skills/`, `platform/*/skills/`, and `platform/fbmcp-onboarding/shared/method/` are runtime prompts, skill definitions, and onboarding methodology data loaded by `fbmcp-assist` or agent clients. Do not treat them as repository documentation or rewrite them during documentation updates.
+6. **No documents in code comments.** Never name, link to, or cite a documentation file (`*.md`) in a code comment, docstring, or configuration-file comment. Write the reason in the comment itself. When you edit a comment that names one, remove the reference. Files the program reads or packages at run time are not documentation files.
 
 ## Repository Layout
 

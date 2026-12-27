@@ -23,8 +23,8 @@ internal interface IQueryTools
 
 /// <summary>
 /// fbmcp-query's MCP tools, over Streamable HTTP with a token of the user for fbmcp-query. One connection per answer:
-/// the token is the user's, so connections are never shared. A domain's dashboard reads through the domain's endpoint
-/// (fbmcp-query docs/domains.md). Questions about the user's own houses use fbmcp-houses-mcp's tools instead, never both.
+/// the token is the user's, so connections are never shared. A domain's dashboard reads through the domain's endpoint.
+/// Questions about the user's own houses use fbmcp-houses-mcp's tools instead, never both.
 /// </summary>
 internal sealed class McpQueryTools(IOptions<QueryOptions> options, IAuthTokenService tokens, IHttpClientFactory http, ILoggerFactory logs) : IQueryTools
 {
@@ -106,6 +106,8 @@ internal sealed class StepFunction(AIFunction inner, AssistTurn turn) : Delegati
             "houses_money" => "Adding up the money",
             "list_ledger" => "Reading income and costs",
             "find_person" => "Looking for a guest or tenant",
+            "reviews_summary" => "Checking what guests say",
+            "list_reviews" => "Reading guests' reviews",
             _ => "Running " + tool,
         };
         var details = new List<string>();

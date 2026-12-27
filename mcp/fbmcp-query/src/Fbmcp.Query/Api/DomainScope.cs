@@ -6,7 +6,7 @@ namespace Fbmcp.Query.Api;
 /// <summary>
 /// The domain an MCP call came in on: <c>/mcp/{domain}</c> serves one domain's workflows only, <c>/mcp</c> serves them
 /// all (null). fbmcp-c decides which domain a workflow belongs to (its <c>preset</c>); <see cref="OperatorClient"/>
-/// keeps every call inside it (docs/domains.md).
+/// keeps every call inside it.
 /// </summary>
 internal sealed class DomainScope
 {
@@ -15,7 +15,7 @@ internal sealed class DomainScope
     /// <summary>The domain whose workflows are about the customer's own systems.</summary>
     public const string Monitoring = "monitoring";
 
-    /// <summary>The domains, as fbmcp-c names them (fbmcp-c docs/features/datasets.md, "The domain").</summary>
+    /// <summary>The domains, as fbmcp-c names them.</summary>
     public static readonly IReadOnlyList<string> Known = [Monitoring, "schools", "hotels", "financial", "real-estate"];
 
     private static readonly object IdsKey = new();

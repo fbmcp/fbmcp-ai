@@ -10,7 +10,7 @@ namespace Fbmcp.Assist.Chat;
 /// The system prompt. The fixed part never changes, so cloud models can cache it. It is written as plain rules with
 /// examples, so small local models follow it too. What changes per request (dates, the open dashboard) comes after it.
 /// </summary>
-/// <summary>The kinds of request /v1/chat answers (docs/api.md).</summary>
+/// <summary>The kinds of request /v1/chat answers.</summary>
 internal static class ChatModes
 {
     /// <summary>A question in the chat: an answer with tiles.</summary>

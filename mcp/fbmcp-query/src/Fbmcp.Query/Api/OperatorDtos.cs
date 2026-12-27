@@ -18,7 +18,7 @@ internal sealed record WorkflowDto(string Id, long LatestRevision, string? Descr
 /// <summary>A dedupe workflow's stored data: its last deduped run, when, and the rows stored now.</summary>
 internal sealed record DedupeDto(string RunId, DateTimeOffset At, long Rows);
 
-/// <summary>One UTC day's measure of one dimension value as it stood at a time (fbmcp-c docs/features/measures.md).</summary>
+/// <summary>One UTC day's measure of one dimension value as it stood at a time.</summary>
 internal sealed record MeasureAsOfDto(string Day, string Value, long N, double Sum, double? Mean);
 
 internal sealed record MeasuresAsOfDto(DateTimeOffset AsOf, IReadOnlyList<MeasureAsOfDto> Items);
@@ -147,7 +147,7 @@ internal sealed record OverviewDto(DateTimeOffset At, int BaselineDays, IReadOnl
 internal sealed record ProblemDto(string? Title, string? Detail, Dictionary<string, string[]>? Errors);
 
 /// <summary>
-/// The filters every row endpoint takes (fbmcp-c docs/features/row-queries.md). <c>Workflow</c> may list several ids
+/// The filters every row endpoint takes. <c>Workflow</c> may list several ids
 /// separated by commas. <c>Rule</c> names a business rule: the calls then read its rule rows instead of match rows.
 /// </summary>
 internal sealed record RowFilter(

@@ -140,8 +140,7 @@ internal sealed class LlmOptions
 }
 
 /// <summary>
-/// What a model is given at once, so small local models are not flooded and large ones are not held back
-/// (docs/features/profiles.md).
+/// What a model is given at once, so small local models are not flooded and large ones are not held back.
 /// </summary>
 /// <param name="Name">small, medium or large.</param>
 /// <param name="CompactPrompt">True: the short rules (<see cref="Chat.Prompt.Compact"/>) instead of the full ones.</param>

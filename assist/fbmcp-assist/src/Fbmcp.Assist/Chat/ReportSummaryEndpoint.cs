@@ -15,7 +15,7 @@ internal sealed record ReportSummaryRequest(string? Preset, string? Title, strin
 internal sealed record ReportSummaryResponse(string Text, string Model);
 
 /// <summary>
-/// <c>POST /internal/v1/report-summary</c>: writes the summary of an automatic report for fbmcp-c (docs/api.md). No user
+/// <c>POST /internal/v1/report-summary</c>: writes the summary of an automatic report for fbmcp-c. No user
 /// is behind the call, so it has its own secret and is off without one. The model gets the report's text and no tools:
 /// it can read nothing else. A text with a number that is not in the report is refused.
 /// </summary>

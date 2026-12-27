@@ -3,7 +3,7 @@
 
 namespace Fbmcp.Assist.Llm;
 
-/// <summary>The model settings, changed by an admin in daph's Settings (docs/api.md).</summary>
+/// <summary>The model settings, changed by an admin in daph's Settings.</summary>
 internal static partial class SettingsEndpoints
 {
     internal sealed record TestResult(bool Ok, string Message);

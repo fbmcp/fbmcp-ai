@@ -60,7 +60,7 @@ internal sealed record RuleResultsOut(
     RuleGroupOut Total, int GroupCount, IReadOnlyList<RuleGroupOut> Groups, IReadOnlyList<RuleCaseOut> Cases, string? Link, string Note);
 
 /// <summary>
-/// Rules of workflows (fbmcp-c docs/features/rules.md): the time between two events (duration), lines in order for one
+/// Rules of workflows: the time between two events (duration), lines in order for one
 /// transaction (sequence), or a value outside its limits (condition).
 /// </summary>
 [McpServerToolType]

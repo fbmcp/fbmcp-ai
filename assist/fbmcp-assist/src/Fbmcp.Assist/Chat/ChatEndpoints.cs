@@ -55,7 +55,7 @@ internal sealed record InfoDto(
     bool Enabled, string Provider, string Model, bool Cloud, int MaxToolRounds, string Host, string Profile = "medium", long DailyTokens = 0,
     bool Houses = false);
 
-/// <summary>The API daph calls (docs/api.md).</summary>
+/// <summary>The API daph calls.</summary>
 internal static partial class ChatEndpoints
 {
     public const int MaxMessages = 40;

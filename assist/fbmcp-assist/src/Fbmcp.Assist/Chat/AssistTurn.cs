@@ -8,7 +8,7 @@ using System.Text.Json.Nodes;
 namespace Fbmcp.Assist.Chat;
 
 /// <summary>
-/// One answer, sent to daph as Server-Sent Events (docs/api.md): <c>step</c> (what the assistant is doing),
+/// One answer, sent to daph as Server-Sent Events: <c>step</c> (what the assistant is doing),
 /// <c>text</c> (a piece of the answer), <c>tile</c> (a checked tile spec), <c>outline</c> and <c>section</c> (report
 /// drafting), <c>error</c> and <c>done</c> (with the tokens used).
 /// Tools and the model loop write here at the same time, so each event is written whole.

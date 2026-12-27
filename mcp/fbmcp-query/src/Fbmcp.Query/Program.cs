@@ -116,7 +116,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 string mcpPath = mcp.PublicUrl.AbsolutePath.TrimEnd('/');
 app.MapMcp(mcpPath).RequireAuthorization();
 
-// One domain's workflows only (docs/domains.md). The route takes only known domains, so any other path is 404.
+// One domain's workflows only. The route takes only known domains, so any other path is 404.
 app.MapMcp(mcpPath + "/{" + DomainScope.RouteKey + ":" + DomainRouteConstraint.Name + "}").RequireAuthorization();
 
 await app.RunAsync().ConfigureAwait(false);

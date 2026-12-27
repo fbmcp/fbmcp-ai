@@ -12,7 +12,7 @@ namespace Fbmcp.Assist.Chat;
 internal sealed record UsageRow(string Day, string UserId, string UserName, string Model, int Questions, long InputTokens, long OutputTokens);
 
 /// <summary>
-/// How many questions and tokens each user asked of each model per UTC day (docs/features/ai-usage.md). Admins see it
+/// How many questions and tokens each user asked of each model per UTC day. Admins see it
 /// in daph's Usage page; <see cref="LlmOptions.DailyTokensPerUser"/> caps a user's day. Kept in
 /// <see cref="LlmOptions.UsageFile"/> for 90 days. It holds names and counts only, never questions or answers.
 /// </summary>

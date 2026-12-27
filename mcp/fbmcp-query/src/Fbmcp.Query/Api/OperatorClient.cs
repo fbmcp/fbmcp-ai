@@ -83,7 +83,7 @@ internal sealed class OperatorClient(HttpClient http, DomainScope? scope = null)
             ("page", Num(page)), ("pageSize", Num(pageSize))),
             Json.PageOfCategoryTotalDto, ct).ConfigureAwait(false);
 
-    /// <summary>A dataset measure per value of one dimension (fbmcp-c docs/features/measures.md); days null for every row.</summary>
+    /// <summary>A dataset measure per value of one dimension; days null for every row.</summary>
     public async Task<PageOf<MeasureTotalDto>> MeasuresAsync(
         string workflow, string dimension, string measure, DateOnly? from, DateOnly? to, string? search, string sort, bool desc,
         int page, int pageSize, CancellationToken ct) =>
@@ -93,7 +93,7 @@ internal sealed class OperatorClient(HttpClient http, DomainScope? scope = null)
             ("sort", sort), ("desc", desc ? "true" : "false"), ("page", Num(page)), ("pageSize", Num(pageSize))),
             Json.PageOfMeasureTotalDto, ct).ConfigureAwait(false);
 
-    /// <summary>A dedupe workflow's measure per UTC day and dimension value as it stood at a time (docs/features/measures.md).</summary>
+    /// <summary>A dedupe workflow's measure per UTC day and dimension value as it stood at a time.</summary>
     public async Task<MeasuresAsOfDto> MeasuresAsOfAsync(
         string workflow, DateTimeOffset asOf, string dimension, string measure, DateOnly from, DateOnly to, CancellationToken ct) =>
         await GetAsync(Url("/api/v1/measures/asof",
@@ -101,7 +101,7 @@ internal sealed class OperatorClient(HttpClient http, DomainScope? scope = null)
             ("measure", measure), ("from", Day(from)), ("to", Day(to))),
             Json.MeasuresAsOfDto, ct).ConfigureAwait(false);
 
-    /// <summary>Workflows side by side by subject, with the stats per value of a dimension column (docs/features/measures.md); a read, sent as a POST.</summary>
+    /// <summary>Workflows side by side by subject, with the stats per value of a dimension column; a read, sent as a POST.</summary>
     public async Task<JoinDto> JoinAsync(JsonObject request, CancellationToken ct)
     {
         await BodyInDomainAsync(request, ct).ConfigureAwait(false);
@@ -200,7 +200,7 @@ internal sealed class OperatorClient(HttpClient http, DomainScope? scope = null)
     }
 
     /// <summary>
-    /// A date-range report (fbmcp-c docs/features/reports.md). Passed through as JSON: the report's shape belongs to
+    /// A date-range report. Passed through as JSON: the report's shape belongs to
     /// fbmcp-c, and this server only adds the range and links around it.
     /// </summary>
     public async Task<JsonObject> ReportAsync(
