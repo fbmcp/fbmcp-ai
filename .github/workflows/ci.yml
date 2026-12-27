@@ -13,9 +13,6 @@
 # No build trusts fbmcp-l's test keys. The MCP servers' tests use real licenses from the FBME_LICENSE,
 # FBMP_LICENSE, FBMDR_LICENSE and FBMCP_W_LICENSE secrets.
 #
-# The Windows MCP job may fail for now (fbme and fbmp on Windows).
-# A release then has no windows-x64 package of the MCP servers.
-#
 # It runs only as the ci stage of release.yml, when a vX.Y.Z tag is pushed. Nothing else starts it.
 name: ci
 
@@ -37,6 +34,19 @@ env:
   FBMCP_W_LICENSE: ${{ secrets.FBMCP_W_LICENSE }}
 
 jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: scripts/lint.sh
+
   services:
     runs-on: ubuntu-24.04
     env:
@@ -88,9 +98,8 @@ jobs:
           INT_KID="$(node -e "console.log(JSON.parse(process.argv[1]).kid)" "$KEY_JSON")"
           INT_PUB="$(node -e "console.log(JSON.parse(process.argv[1]).publicKeyHex)" "$KEY_JSON")"
           publish() { # <component> <project folder> <project>
-            for platform in linux-x64 linux-arm64 macos-arm64 windows-x64; do
+            for platform in linux-x64 linux-arm64 macos-arm64; do
               rid="${platform/macos/osx}"
-              rid="${rid/windows/win}"
               name="$1-$VERSION-$platform"
               dotnet publish "$2/src/$3" -c Release -r "$rid" --self-contained -p:Version="$VERSION" \
                 -p:FbmcpIntegrityEnforce=true -p:FbmcpIntegrityKeyId="$INT_KID" -p:FbmcpIntegrityPublicKeyHex="$INT_PUB" \
@@ -98,11 +107,7 @@ jobs:
               cp LICENSE "$2/README.md" "out/$name/"
               node scripts/harden.mjs --dir "out/$name" --product "$1" --assembly "$3.dll" --version "$VERSION"
               node scripts/verify-dist.mjs --dir "out/$name" --product "$1"
-              if [ "$platform" = windows-x64 ]; then
-                (cd out && zip -qr "../dist/$name.zip" "$name")
-              else
-                tar -C out -czf "dist/$name.tar.gz" "$name"
-              fi
+              tar -C out -czf "dist/$name.tar.gz" "$name"
             done
           }
           publish fbmcp-query mcp/fbmcp-query Fbmcp.Query
@@ -117,23 +122,16 @@ jobs:
 
   mcp:
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.experimental }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-24.04
             platform: linux-x64
-            experimental: false
           - os: ubuntu-24.04-arm
             platform: linux-arm64
-            experimental: false
           - os: macos-15
             platform: macos-arm64
-            experimental: false
-          - os: windows-2022
-            platform: windows-x64
-            experimental: true
     defaults:
       run:
         shell: bash
@@ -182,36 +180,19 @@ jobs:
         run: >-
           sudo apt-get update &&
           sudo apt-get install -y cmake ninja-build clang patchelf zlib1g-dev libpcre2-dev libcurl4-openssl-dev
-      - name: Install native build dependencies (Windows)
-        if: runner.os == 'Windows'
-        run: vcpkg install pcre2:x64-windows-static-md curl:x64-windows-static-md
-      - uses: ilammy/msvc-dev-cmd@v1
-        if: runner.os == 'Windows'
-        with:
-          arch: x64
 
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: fbmcp-ai/mcp/fbme-mcp/global.json
 
-      # msvc-dev-cmd sets Platform=x64, which dotnet would take for a solution platform.
       - name: Test and package
         working-directory: fbmcp-ai/mcp
         env:
-          Platform: ""
           INTEGRITY_SIGNING_KEY: ${{ secrets.INTEGRITY_SIGNING_KEY }}
           INTEGRITY_KEY_ID: ${{ secrets.INTEGRITY_KEY_ID }}
           REQUIRE_INTEGRITY_KEY: 'true'
         run: |
           rid="${TARGET_PLATFORM/macos/osx}"
-          rid="${rid/windows/win}"
-          native() { # <server folder>: build the server's native libraries
-            if [ "$RUNNER_OS" = Windows ]; then
-              (cd "$1" && pwsh -NoProfile -File scripts/build-native.ps1)
-            else
-              (cd "$1" && scripts/build-native.sh)
-            fi
-          }
           mkdir -p ../../dist ../../out
           KEY_JSON="$(node ../scripts/harden.mjs --print-pubkey)"
           INT_KID="$(node -e "console.log(JSON.parse(process.argv[1]).kid)" "$KEY_JSON")"
@@ -220,7 +201,7 @@ jobs:
             server="${spec%%:*}"
             project="${spec#*:}"
             echo "::group::$server"
-            native "$server"
+            (cd "$server" && scripts/build-native.sh)
             dotnet test "$server/$server.slnx" -c Release
             name="$server-$VERSION-$TARGET_PLATFORM"
             dotnet publish "$server/src/$project" -c Release -r "$rid" --self-contained \
@@ -229,11 +210,7 @@ jobs:
             cp ../LICENSE "$server/README.md" "../../out/$name/"
             node ../scripts/harden.mjs --dir "../../out/$name" --product "$server" --assembly "$server.dll" --version "$VERSION"
             node ../scripts/verify-dist.mjs --dir "../../out/$name" --product "$server"
-            if [ "$RUNNER_OS" = Windows ]; then
-              (cd ../../out && 7z a -tzip "../dist/$name.zip" "$name" > /dev/null)
-            else
-              tar -C ../../out -czf "../../dist/$name.tar.gz" "$name"
-            fi
+            tar -C ../../out -czf "../../dist/$name.tar.gz" "$name"
             echo "::endgroup::"
           done
       - uses: actions/upload-artifact@v5

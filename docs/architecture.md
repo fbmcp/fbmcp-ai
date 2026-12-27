@@ -53,7 +53,7 @@ Key differences:
 - All logging is routed to `stderr` (`LogToStandardErrorThreshold = LogLevel.Trace`, minimum level `Warning`) so `stdout` carries only MCP JSON-RPC frames.
 - Each server enforces filesystem boundaries at startup and on every tool call via `PathGuard` (`--root` for read directories, `--output` for write directory; write tools stay disabled when `--output` is omitted).
 - Each server supports non-MCP CLI modes: `--check`, `--version`, and `--help`.
-- Native shared libraries (`libfbme`, `libfbmp`, `libfbmdr`) are built from sibling repositories via `scripts/build-native.sh` or `scripts/build-native.ps1` and loaded via `LibraryLocation` / P/Invoke.
+- Native shared libraries (`libfbme`, `libfbmp`, `libfbmdr`) are built from sibling repositories via `scripts/build-native.sh` and loaded via `LibraryLocation` / P/Invoke.
 
 ## 5. Domain Packs and Platform Plugins
 

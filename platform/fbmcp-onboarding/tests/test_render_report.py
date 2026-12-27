@@ -24,7 +24,10 @@ class Report(unittest.TestCase):
             self.xray, self.pains, _ = clients.client("hotels", self.dir.name)
 
     def render(self, kind, *args):
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as said:
+        with (
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()) as said,
+        ):
             return render_report.main([self.dir.name, "--format", kind, *args]), said.getvalue()
 
     def read(self, kind):
@@ -34,7 +37,13 @@ class Report(unittest.TestCase):
     def test_it_says_what_the_client_gets_and_what_not(self):
         self.assertEqual(self.render("md")[0], 0)
         text = self.read("md").decode("utf-8")
-        for part in ("You get", "What you do not get", "The suite does not forecast", "3,120 EUR a year, your figure", "Αναφορά"):
+        for part in (
+            "You get",
+            "What you do not get",
+            "The suite does not forecast",
+            "3,120 EUR a year, your figure",
+            "Αναφορά",
+        ):
             self.assertIn(part, text)
         self.assertNotIn("@time", text)
 

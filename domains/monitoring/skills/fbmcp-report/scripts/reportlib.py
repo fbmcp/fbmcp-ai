@@ -17,7 +17,9 @@ def round2(v: float) -> float:
 
 def share(failures: int, instances: int) -> float:
     """A failure share, 0-1, to 4 decimals (fbmcp-c's ReportMath.Share)."""
-    return float(Decimal(repr(failures / instances)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP))
+    return float(
+        Decimal(repr(failures / instances)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+    )
 
 
 def num(v) -> str:
@@ -108,7 +110,9 @@ def ratio(current: float, previous: float) -> float | None:
     return round2(current / previous) if previous > 0 else None
 
 
-def grew(current: float, previous: float, ratio_: float, min_extra: float, from_zero: bool = False) -> bool:
+def grew(
+    current: float, previous: float, ratio_: float, min_extra: float, from_zero: bool = False
+) -> bool:
     """fbmcp-c's ReportMath.Grew: as on the portal's Overview, terminals may grow from zero, events may not."""
     if current - previous < min_extra or current <= 0:
         return False
@@ -132,7 +136,14 @@ def facts(x: list[str], values: list[float | None]) -> dict:
         sd = math.sqrt(sum((p["value"] - mean) ** 2 for p in points) / len(points))
         if sd > 0:
             outliers = [p for p in points if abs(p["value"] - mean) > 2 * sd]
-    return {"points": len(points), "total": round2(total), "mean": round2(mean), "peak": peak, "low": low, "outliers": outliers}
+    return {
+        "points": len(points),
+        "total": round2(total),
+        "mean": round2(mean),
+        "peak": peak,
+        "low": low,
+        "outliers": outliers,
+    }
 
 
 def series(name: str, x: list[str], values: list[float | None]) -> dict:
@@ -147,7 +158,11 @@ def mark_worst_and_best(rows: list[dict]) -> list[dict]:
     if not with_data:
         return rows
     worst = sorted(with_data, key=lambda p: (-p["counts"]["perDay"], p["start"]))[0]
-    best = sorted(with_data, key=lambda p: (p["counts"]["perDay"], p["start"]))[0] if len(with_data) > 1 else None
+    best = (
+        sorted(with_data, key=lambda p: (p["counts"]["perDay"], p["start"]))[0]
+        if len(with_data) > 1
+        else None
+    )
     if best is not None and best["counts"]["perDay"] == worst["counts"]["perDay"]:
         best = None
     worst["worst"] = True
@@ -165,10 +180,15 @@ def rank_terminals(rows: list[dict], top: int) -> dict:
     n = len(runs)
     median = runs[n // 2] if n % 2 else (runs[n // 2 - 1] + runs[n // 2]) / 2
     min_runs = max(1, math.ceil(median / 2))
-    worst = sorted((r for r in rows if r["matched"] > 0), key=lambda r: (-r["perDay"], -r["matched"], r["terminal"]))[:min(top, (len(rows) + 1) // 2)]
+    worst = sorted(
+        (r for r in rows if r["matched"] > 0),
+        key=lambda r: (-r["perDay"], -r["matched"], r["terminal"]),
+    )[: min(top, (len(rows) + 1) // 2)]
     in_worst = {r["terminal"] for r in worst}
-    best = sorted((r for r in rows if r["runs"] >= min_runs and r["terminal"] not in in_worst),
-                  key=lambda r: (r["perDay"], -r["runs"], r["terminal"]))[:top]
+    best = sorted(
+        (r for r in rows if r["runs"] >= min_runs and r["terminal"] not in in_worst),
+        key=lambda r: (r["perDay"], -r["runs"], r["terminal"]),
+    )[:top]
     return {"ranked": len(rows), "minRunsForBest": min_runs, "worst": worst, "best": best}
 
 
@@ -182,21 +202,38 @@ def spans(days: list[date]) -> list[dict]:
     return [{"from": iso(a), "to": iso(b)} for a, b in out]
 
 
-KIND_ORDER = ["no_data", "workflow_events", "terminal_spike", "rule_failures", "rule_slow", "category_growth", "missing_days"]
+KIND_ORDER = [
+    "no_data",
+    "workflow_events",
+    "terminal_spike",
+    "rule_failures",
+    "rule_slow",
+    "category_growth",
+    "missing_days",
+]
 
 
 def sort_issues(issues: list[dict]) -> list[dict]:
-    return sorted(issues, key=lambda i: (
-        KIND_ORDER.index(i["kind"]),
-        -(i["ratio"] if i["ratio"] is not None else float("inf")),
-        -i["current"],
-        i["subject"],
-    ))
+    return sorted(
+        issues,
+        key=lambda i: (
+            KIND_ORDER.index(i["kind"]),
+            -(i["ratio"] if i["ratio"] is not None else float("inf")),
+            -i["current"],
+            i["subject"],
+        ),
+    )
 
 
 DEFAULT_THRESHOLDS = {
-    "eventsRatio": 2, "eventsMinExtra": 100, "terminalRatio": 4, "terminalMinExtra": 200,
-    "failRatio": 2, "failMin": 20, "slowRatio": 1.5, "slowMin": 20,
+    "eventsRatio": 2,
+    "eventsMinExtra": 100,
+    "terminalRatio": 4,
+    "terminalMinExtra": 200,
+    "failRatio": 2,
+    "failMin": 20,
+    "slowRatio": 1.5,
+    "slowMin": 20,
 }
 
 

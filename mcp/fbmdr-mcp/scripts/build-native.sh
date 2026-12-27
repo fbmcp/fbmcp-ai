@@ -16,7 +16,7 @@ case "$os-$(uname -m)" in
   Darwin-x86_64) rid="osx-x64";     ext="dylib" ;;
   Linux-x86_64)  rid="linux-x64";   ext="so" ;;
   Linux-aarch64) rid="linux-arm64"; ext="so" ;;
-  *) echo "unsupported host $os-$(uname -m); use scripts/build-native.ps1 on Windows" >&2; exit 1 ;;
+  *) echo "unsupported host $os-$(uname -m)" >&2; exit 1 ;;
 esac
 if [ "$os" = "Darwin" ]; then
   export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-15.0}"

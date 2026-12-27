@@ -19,8 +19,21 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from profile_data import EMAIL, IBAN, has_card  # noqa: E402
 
-INFRASTRUCTURE = ["host", "docker", "cpu_memory", "disk", "network", "proxy", "export_folder", "export_schedule", "sign_in",
-                  "backups", "retention", "data_protection", "contact"]
+INFRASTRUCTURE = [
+    "host",
+    "docker",
+    "cpu_memory",
+    "disk",
+    "network",
+    "proxy",
+    "export_folder",
+    "export_schedule",
+    "sign_in",
+    "backups",
+    "retention",
+    "data_protection",
+    "contact",
+]
 TYPES = {"object": dict, "array": list, "string": str, "boolean": bool, "null": type(None)}
 
 
@@ -30,6 +43,7 @@ def load(path):
 
 
 # --- Schema: the few keywords our schemas use -------------------------------------------------------------------------
+
 
 def is_type(value, name):
     if name == "integer":
@@ -76,6 +90,7 @@ def validate(value, schema, at=""):
 
 # --- The files against each other ------------------------------------------------------------------------------------
 
+
 def names_of(dataset):
     return {f["name"] for f in dataset["fields"]} | {d["name"] for d in dataset.get("derived", [])}
 
@@ -107,15 +122,25 @@ def check_xray(x):
                 elif roles.get(f) == "personal":
                     errors.append(f"{me}: {v['name']} would show the personal field {f}")
         if d["dedupe"] and not d["key"]:
-            warnings.append(f"{me}: rows come again but there is no key: a changed row counts twice")
+            warnings.append(
+                f"{me}: rows come again but there is no key: a changed row counts twice"
+            )
         if not d["controlTotals"]["sums"] and "measure" in roles.values():
             warnings.append(f"{me}: no control sum, only a row count")
         unsure = [f["name"] for f in d["fields"] if not f.get("confirmed")]
         if unsure:
             warnings.append(f"{me}: meaning not confirmed by the client: {', '.join(unsure)}")
     done = {i["item"] for i in x["infrastructure"]}
-    errors += [f"infrastructure: {i} is missing (write it as unknown if nobody knows)" for i in INFRASTRUCTURE if i not in done]
-    errors += [f"infrastructure: {i['item']} needs an action" for i in x["infrastructure"] if i["status"] == "action" and not i.get("action")]
+    errors += [
+        f"infrastructure: {i} is missing (write it as unknown if nobody knows)"
+        for i in INFRASTRUCTURE
+        if i not in done
+    ]
+    errors += [
+        f"infrastructure: {i['item']} needs an action"
+        for i in x["infrastructure"]
+        if i["status"] == "action" and not i.get("action")
+    ]
     unknown = [i["item"] for i in x["infrastructure"] if i["status"] == "unknown"]
     if unknown:
         warnings.append(f"infrastructure: unknown: {', '.join(unknown)}")
@@ -142,7 +167,9 @@ def check_pains(p, x):
             errors.append(f"{me}: solved, but something is missing")
         if q["verdict"] != "not" and not q["answers"]:
             errors.append(f"{me}: {q['verdict']}, but nothing answers it")
-        if "perYear" in q["cost"] and not (q["cost"].get("from") and q["cost"].get("how") and q["cost"].get("currency")):
+        if "perYear" in q["cost"] and not (
+            q["cost"].get("from") and q["cost"].get("how") and q["cost"].get("currency")
+        ):
             errors.append(f"{me}: a yearly amount needs currency, from and how")
         for a in q["answers"]:
             if a["kind"] == "houses":
@@ -154,13 +181,17 @@ def check_pains(p, x):
                 errors.append(f"{me}: {a['what']}: no dataset {a['dataset']}")
                 continue
             if d["role"] == "none":
-                warnings.append(f"{me}: {a['what']}: {d['id']} has no dashboard in this sector. Promise it only after trying it on a portal")
+                warnings.append(
+                    f"{me}: {a['what']}: {d['id']} has no dashboard in this sector. Promise it only after trying it on a portal"
+                )
             roles = {f["name"]: f["role"] for f in d["fields"]}
             for f in a["fields"]:
                 if f not in names_of(d) and f not in ("@source", "@time"):
                     errors.append(f"{me}: {a['what']}: {d['id']} has no field {f}")
                 elif roles.get(f) == "personal":
-                    errors.append(f"{me}: {a['what']}: {f} is personal and cannot be charted, counted or used in a rule")
+                    errors.append(
+                        f"{me}: {a['what']}: {f} is personal and cannot be charted, counted or used in a rule"
+                    )
             if a["kind"] in ("condition", "duration", "sequence", "chart") and not a["fields"]:
                 errors.append(f"{me}: {a['what']}: name the fields it uses")
             if a["kind"] in ("condition", "duration", "sequence") and d["time"] is None:
@@ -184,15 +215,28 @@ def check_setup(s, p, x):
     for t in s["totals"]:
         if t["workflow"] not in workflows:
             errors.append(f"totals: no workflow {t['workflow']}")
-    stops = [f"totals: {t['dataset']} {t['what']}: expected {t['expected']}, found {t['found']}, not explained"
-             for t in s["totals"] if not t["match"] and not t.get("explanation")]
+    stops = [
+        f"totals: {t['dataset']} {t['what']}: expected {t['expected']}, found {t['found']}, not explained"
+        for t in s["totals"]
+        if not t["match"] and not t.get("explanation")
+    ]
     used = {w["dataset"] for w in s["workflows"]}
     compared = {t["dataset"] for t in s["totals"]}
     stops += [f"totals: {d} was never compared" for d in sorted(used - compared)]
     shown = {q["id"] for q in s["pains"] if q["ok"]}
-    stops += [f"pains: {i} was promised but not shown and confirmed" for i, q in pains.items() if q["verdict"] != "not" and i not in shown]
-    stops += [f"workflow {w['id']}: not tested or not saved" for w in s["workflows"] if not w["test"]["ok"] or w["revision"] is None]
-    stops += [f"installation: {c['check']} failed" for c in s["installation"]["checks"] if not c["ok"]]
+    stops += [
+        f"pains: {i} was promised but not shown and confirmed"
+        for i, q in pains.items()
+        if q["verdict"] != "not" and i not in shown
+    ]
+    stops += [
+        f"workflow {w['id']}: not tested or not saved"
+        for w in s["workflows"]
+        if not w["test"]["ok"] or w["revision"] is None
+    ]
+    stops += [
+        f"installation: {c['check']} failed" for c in s["installation"]["checks"] if not c["ok"]
+    ]
     if s["accepted"]:
         errors += [f"accepted, but {t}" for t in stops]
     else:
@@ -224,13 +268,19 @@ def check_folder(folder):
         except ValueError as e:
             errors.append(f"{name}.json: not JSON: {e}")
             continue
-        found = validate(files[name], load(os.path.join(HERE, "..", "schemas", name + ".schema.json")))
+        found = validate(
+            files[name], load(os.path.join(HERE, "..", "schemas", name + ".schema.json"))
+        )
         errors += [f"{name}.json {e}" for e in found]
         errors += [f"{name}.json has {e}" for e in leaks(files[name])]
         if found:
             del files[name]
     x, p, s = (files.get(n) for n in ("xray", "pains", "setup"))
-    for name, needs, run in (("xray", [x], check_xray), ("pains", [p, x], check_pains), ("setup", [s, p, x], check_setup)):
+    for name, needs, run in (
+        ("xray", [x], check_xray),
+        ("pains", [p, x], check_pains),
+        ("setup", [s, p, x], check_setup),
+    ):
         if all(needs):
             e, w = run(*needs)
             errors += [f"{name}.json {t}" for t in e]
@@ -241,6 +291,7 @@ def check_folder(folder):
 
 
 # --- Fit -------------------------------------------------------------------------------------------------------------
+
 
 def fit(x, table):
     """For each figure: the dataset of its role that has the most of the fields it needs."""
@@ -258,11 +309,23 @@ def fit(x, table):
                 if best is None or rank > best[0]:
                     best = (rank, d["id"], got, [w for w in wanted if w not in have])
         if best is None:
-            row = {"figure": f["figure"], "answer": "no", "dataset": None, "fields": [], "missing": f["anyOf"][0],
-                   "note": "No data of the kind it needs: " + " or ".join(f["roles"])}
+            row = {
+                "figure": f["figure"],
+                "answer": "no",
+                "dataset": None,
+                "fields": [],
+                "missing": f["anyOf"][0],
+                "note": "No data of the kind it needs: " + " or ".join(f["roles"]),
+            }
         else:
             (full, _), dataset, got, missing = best
-            row = {"figure": f["figure"], "answer": "yes" if full else "partly" if got else "no", "dataset": dataset, "fields": got, "missing": missing}
+            row = {
+                "figure": f["figure"],
+                "answer": "yes" if full else "partly" if got else "no",
+                "dataset": dataset,
+                "fields": got,
+                "missing": missing,
+            }
             if f.get("note"):
                 row["note"] = f["note"]
         out.append(row)
@@ -270,6 +333,7 @@ def fit(x, table):
 
 
 # --- Main ------------------------------------------------------------------------------------------------------------
+
 
 def show(errors, warnings):
     for w in warnings:
@@ -290,15 +354,21 @@ def main(argv):
         x, table = load(argv[1]), load(argv[2])
         if x["sector"] != table["sector"]:
             sys.exit(f"xray.json is {x['sector']}, fit.json is {table['sector']}")
-        unknown = [f"dataset {d['id']}: {d['role']} is not a role of {table['sector']} ({', '.join(table['roles'])}, none)"
-                   for d in x["datasets"] if d["role"] not in table["roles"] and d["role"] != "none"]
+        unknown = [
+            f"dataset {d['id']}: {d['role']} is not a role of {table['sector']} ({', '.join(table['roles'])}, none)"
+            for d in x["datasets"]
+            if d["role"] not in table["roles"] and d["role"] != "none"
+        ]
         if unknown:
             sys.exit("\n".join(unknown))
         x["fit"] = fit(x, table)
         with open(argv[1], "w", encoding="utf-8") as f:
             json.dump(x, f, ensure_ascii=False, indent=2)
         for r in x["fit"]:
-            print(f"{r['answer']:7}{r['figure']}" + (f"  (missing: {', '.join(r['missing'])})" if r["missing"] else ""))
+            print(
+                f"{r['answer']:7}{r['figure']}"
+                + (f"  (missing: {', '.join(r['missing'])})" if r["missing"] else "")
+            )
         return 0
     if len(argv) == 3 and argv[0] == "ready" and argv[1] in ("pains", "setup"):
         errors, warnings, files = check_folder(argv[2])

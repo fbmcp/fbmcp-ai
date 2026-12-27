@@ -107,7 +107,8 @@ public class PortalLinksTests
     {
         PortalLinks links = With(Workflow("g", """{"fields":{"school":"dimension","grade":"measure"}}"""));
         var api = new OperatorClient(new HttpClient(new FakeHandler(r => (HttpStatusCode.OK, r.RequestUri!.AbsolutePath.EndsWith("/totals", StringComparison.Ordinal)
-            ? """[{"day":"2025-05-15","matched":7,"runs":1}]""" : """{"items":[],"page":1,"pageSize":20,"total":0}"""))) { BaseAddress = new Uri("http://fbmcp-c:5080") });
+            ? """[{"day":"2025-05-15","matched":7,"runs":1}]""" : """{"items":[],"page":1,"pageSize":20,"total":0}""")))
+        { BaseAddress = new Uri("http://fbmcp-c:5080") });
         var tools = new SummaryTools(api, links, new FixedClock(Day.To));
 
         MeasureStatsOut stats = await tools.MeasureStats("g", "grade", "school", from: "2026-12-01", to: "2026-12-01", sort: "max", ct: Ct);

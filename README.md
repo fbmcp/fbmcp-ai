@@ -53,6 +53,14 @@ Build native libraries first (requires sibling `fbme`, `fbmp`, `fbmdr`, `fbmcp-w
 (cd platform/fbmcp-onboarding && python3 -m unittest discover -s tests)
 ```
 
+## Format and Lint
+
+```bash
+scripts/lint.sh                        # check every source file (needs uv)
+scripts/lint.sh --fix                  # fix what the tools can fix
+git config core.hooksPath .githooks    # once per clone: run the check before every commit
+```
+
 ## Documentation Index
 
 All architecture guides and per-feature references are indexed in [index.md](./index.md).

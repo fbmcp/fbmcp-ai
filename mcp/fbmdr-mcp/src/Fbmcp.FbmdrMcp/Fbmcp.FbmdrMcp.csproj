@@ -31,7 +31,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- libfbmdr from scripts/build-native.sh, copied to runtimes/<rid>/native/, where the binding looks for it. -->
-    <None Include="$(MSBuildThisFileDirectory)../../native/**/*.dylib;$(MSBuildThisFileDirectory)../../native/**/*.so;$(MSBuildThisFileDirectory)../../native/**/*.dll"
+    <None Include="$(MSBuildThisFileDirectory)../../native/**/*.dylib;$(MSBuildThisFileDirectory)../../native/**/*.so"
           Exclude="$(MSBuildThisFileDirectory)../../native/build/**"
           Link="runtimes/%(RecursiveDir)native/%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest"

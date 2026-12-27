@@ -23,12 +23,27 @@ SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a
 NEUTRAL = "#9c9c9c"
 TEXT, TEXT_2, GRID = "#191919", "#666666", "#e6e6e6"
 # Rule outcomes keep their color in every chart.
-OUTCOME = {"completed": SERIES[0], "failed": SERIES[7], "timeout": SERIES[3], "abandoned": SERIES[6]}
+OUTCOME = {
+    "completed": SERIES[0],
+    "failed": SERIES[7],
+    "timeout": SERIES[3],
+    "abandoned": SERIES[6],
+}
 
-SECTIONS = ["summary", "periods", "drillDown", "issues", "categories", "terminals", "rules", "coverage"]
+SECTIONS = [
+    "summary",
+    "periods",
+    "drillDown",
+    "issues",
+    "categories",
+    "terminals",
+    "rules",
+    "coverage",
+]
 
 
 # --- Loading ---------------------------------------------------------------------------------------------------------
+
 
 class Nullable(dict):
     """fbmcp-c leaves null fields out of its JSON: a missing key reads as None."""
@@ -107,6 +122,7 @@ def prose(narrative: dict):
 
 # --- Formatting ------------------------------------------------------------------------------------------------------
 
+
 def fmt(v, pct: bool = False) -> str:
     if v is None:
         return "–"
@@ -127,21 +143,39 @@ def change(v) -> str:
 
 # --- Charts ----------------------------------------------------------------------------------------------------------
 
+
 def draw(chart: dict, path: str) -> bool:
     try:
         import matplotlib
+
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
     except ImportError:
         return False
     x, series, kind = chart["x"], chart["series"], chart["kind"]
     # A series without a single point (a comparison range with no data) would only add an empty legend entry.
-    series = [s for s in series if any(v is not None for v in s["values"])] if len(series) > 1 else series
+    series = (
+        [s for s in series if any(v is not None for v in s["values"])]
+        if len(series) > 1
+        else series
+    )
     if not x or not series:
         return False
-    plt.rcParams.update({"font.size": 9, "axes.edgecolor": GRID, "axes.labelcolor": TEXT_2, "xtick.color": TEXT_2,
-                         "ytick.color": TEXT_2, "text.color": TEXT, "axes.spines.top": False, "axes.spines.right": False})
-    fig, ax = plt.subplots(figsize=(8, 3.6 if kind != "ranking" else max(2.5, 0.35 * len(x) + 1)), dpi=200)
+    plt.rcParams.update(
+        {
+            "font.size": 9,
+            "axes.edgecolor": GRID,
+            "axes.labelcolor": TEXT_2,
+            "xtick.color": TEXT_2,
+            "ytick.color": TEXT_2,
+            "text.color": TEXT,
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+        }
+    )
+    fig, ax = plt.subplots(
+        figsize=(8, 3.6 if kind != "ranking" else max(2.5, 0.35 * len(x) + 1)), dpi=200
+    )
     ax.grid(axis="x" if kind == "ranking" else "y", color=GRID, linewidth=0.8)
     ax.set_axisbelow(True)
 
@@ -156,15 +190,31 @@ def draw(chart: dict, path: str) -> bool:
     if kind == "line":
         for i, s in enumerate(series):
             ys = [math.nan if v is None else v for v in s["values"]]
-            ax.plot(list(idx), ys, color=color(i, s["name"]), linewidth=2, label=s["name"],
-                    marker="o" if len(x) <= 14 else None, markersize=4)
+            ax.plot(
+                list(idx),
+                ys,
+                color=color(i, s["name"]),
+                linewidth=2,
+                label=s["name"],
+                marker="o" if len(x) <= 14 else None,
+                markersize=4,
+            )
             peak = s["facts"].get("peak")
             if peak and len(series) <= 4:
                 j = x.index(peak["x"])
-                ax.annotate(fmt(peak["value"]), (j, peak["value"]), textcoords="offset points", xytext=(0, 6),
-                            ha="center", color=TEXT_2, fontsize=8)
+                ax.annotate(
+                    fmt(peak["value"]),
+                    (j, peak["value"]),
+                    textcoords="offset points",
+                    xytext=(0, 6),
+                    ha="center",
+                    color=TEXT_2,
+                    fontsize=8,
+                )
     elif kind == "bar":
-        s = series[0]  # one measure per chart: the per-day rate stays in the table, never on a second axis
+        s = series[
+            0
+        ]  # one measure per chart: the per-day rate stays in the table, never on a second axis
         vals = [0 if v is None else v for v in s["values"]]
         worst = (chart.get("_highlight") or {}).get("worst")
         colors = [SERIES[1] if worst is not None and j == worst else SERIES[0] for j in idx]
@@ -174,29 +224,57 @@ def draw(chart: dict, path: str) -> bool:
         bottom = [0.0] * len(x)
         for i, s in enumerate(series):
             vals = [0 if v is None else v for v in s["values"]]
-            ax.bar(list(idx), vals, bottom=bottom, color=color(i, s["name"]), edgecolor="white", linewidth=1, label=s["name"], width=0.85)
+            ax.bar(
+                list(idx),
+                vals,
+                bottom=bottom,
+                color=color(i, s["name"]),
+                edgecolor="white",
+                linewidth=1,
+                label=s["name"],
+                width=0.85,
+            )
             bottom = [b + v for b, v in zip(bottom, vals)]
         no_data(ax, [all(s["values"][j] is None for s in series) for j in idx])
     elif kind == "ranking":
         h = 0.8 / len(series)
         for i, s in enumerate(series):
             vals = [0 if v is None else v for v in s["values"]]
-            ax.barh([j + i * h for j in idx], vals, height=h, color=color(i, s["name"]), edgecolor="white", linewidth=1, label=s["name"])
+            ax.barh(
+                [j + i * h for j in idx],
+                vals,
+                height=h,
+                color=color(i, s["name"]),
+                edgecolor="white",
+                linewidth=1,
+                label=s["name"],
+            )
         ax.set_yticks([j + h * (len(series) - 1) / 2 for j in idx], x)
         ax.invert_yaxis()
     if kind != "ranking":
         step = max(1, math.ceil(len(x) / 10))
-        ax.set_xticks(list(idx)[::step], [lab.split(" to ")[0] for lab in x][::step], rotation=30, ha="right")
+        ax.set_xticks(
+            list(idx)[::step], [lab.split(" to ")[0] for lab in x][::step], rotation=30, ha="right"
+        )
     ax.set_ylabel("" if kind == "ranking" else chart.get("unit", ""))
     if kind == "ranking":
         ax.set_xlabel(chart.get("unit", ""))
     from matplotlib.ticker import FuncFormatter
-    (ax.xaxis if kind == "ranking" else ax.yaxis).set_major_formatter(FuncFormatter(lambda v, _: f"{v:,.0f}"))
+
+    (ax.xaxis if kind == "ranking" else ax.yaxis).set_major_formatter(
+        FuncFormatter(lambda v, _: f"{v:,.0f}")
+    )
     if len(series) >= 2 and kind != "bar":
         # Long category values would squeeze the plot: the legend shows at most 40 characters.
         handles, labels = ax.get_legend_handles_labels()
-        ax.legend(handles, [lab if len(lab) <= 40 else lab[:39] + "…" for lab in labels],
-                  frameon=False, fontsize=8, loc="upper left", bbox_to_anchor=(1, 1))
+        ax.legend(
+            handles,
+            [lab if len(lab) <= 40 else lab[:39] + "…" for lab in labels],
+            frameon=False,
+            fontsize=8,
+            loc="upper left",
+            bbox_to_anchor=(1, 1),
+        )
     ax.set_title(chart["title"], loc="left", fontsize=10, color=TEXT)
     fig.tight_layout()
     fig.savefig(path)
@@ -208,8 +286,17 @@ def no_data(ax, missing: list[bool]) -> None:
     """A period without data is not a zero: say so on the baseline."""
     for j, m in enumerate(missing):
         if m:
-            ax.annotate("no data", (j, 0), textcoords="offset points", xytext=(0, 4), ha="center", va="bottom",
-                        rotation=90, color=NEUTRAL, fontsize=7)
+            ax.annotate(
+                "no data",
+                (j, 0),
+                textcoords="offset points",
+                xytext=(0, 4),
+                ha="center",
+                va="bottom",
+                rotation=90,
+                color=NEUTRAL,
+                fontsize=7,
+            )
 
 
 def same_as_line(report: dict) -> bool:
@@ -225,8 +312,11 @@ def facts_line(chart: dict) -> str:
         f = s["facts"]
         if not f.get("points"):
             continue
-        bits = [f"peak {fmt(f['peak']['value'])} ({f['peak']['x']})", f"low {fmt(f['low']['value'])} ({f['low']['x']})",
-                f"mean {fmt(f['mean'])}"]
+        bits = [
+            f"peak {fmt(f['peak']['value'])} ({f['peak']['x']})",
+            f"low {fmt(f['low']['value'])} ({f['low']['x']})",
+            f"mean {fmt(f['mean'])}",
+        ]
         if f.get("outliers"):
             bits.append("outliers " + ", ".join(o["x"] for o in f["outliers"][:5]))
         parts.append(f"{s['name']}: " + ", ".join(bits))
@@ -234,6 +324,7 @@ def facts_line(chart: dict) -> str:
 
 
 # --- Document blocks -------------------------------------------------------------------------------------------------
+
 
 def blocks(report: dict, extra: dict, narrative: dict, assets: str) -> list[tuple]:
     out: list[tuple] = []
@@ -265,26 +356,74 @@ def blocks(report: dict, extra: dict, narrative: dict, assets: str) -> list[tupl
 
     wfs = ", ".join(r["workflows"])
     out.append(("title", narrative.get("title") or f"Report: {wfs}"))
-    out.append(("small", f"{r['from']} to {r['to']} ({r['days']} UTC days, by {r['granularity']}); compared with "
-                         f"{r['compareFrom']} to {r['compareTo']}. Workflows: {wfs}."
-                + (" Built from fbmcp-query's plain tools." if report.get("source") == "standalone" else "")))
+    out.append(
+        (
+            "small",
+            f"{r['from']} to {r['to']} ({r['days']} UTC days, by {r['granularity']}); compared with "
+            f"{r['compareFrom']} to {r['compareTo']}. Workflows: {wfs}."
+            + (
+                " Built from fbmcp-query's plain tools."
+                if report.get("source") == "standalone"
+                else ""
+            ),
+        )
+    )
 
     out.append(("h1", "Summary"))
     text("summary")
     cur, prev = s["current"], s["previous"]
-    out.append(("table", ["", "Range", "Comparison", "Change"], [
-        ["Matches", fmt(cur["matched"]), fmt(prev["matched"]), ""],
-        ["Matches per day with data", fmt(cur["perDay"]), fmt(prev["perDay"]), change(s["changePct"])],
-        ["Days with data", fmt(cur["daysWithData"]), fmt(prev["daysWithData"]), ""],
-        ["Terminals checked", fmt(cur.get("terminalsChecked")), fmt(prev.get("terminalsChecked")), ""],
-        ["Rule failures", fmt(s["rules"]["failures"]), fmt(s["previousRules"]["failures"]), ""],
-        ["Rule failure share", fmt(s["rules"]["failureShare"], pct=True), fmt(s["previousRules"]["failureShare"], pct=True), ""],
-        ["Issues", fmt(s["issues"]), "", ""],
-    ]))
+    out.append(
+        (
+            "table",
+            ["", "Range", "Comparison", "Change"],
+            [
+                ["Matches", fmt(cur["matched"]), fmt(prev["matched"]), ""],
+                [
+                    "Matches per day with data",
+                    fmt(cur["perDay"]),
+                    fmt(prev["perDay"]),
+                    change(s["changePct"]),
+                ],
+                ["Days with data", fmt(cur["daysWithData"]), fmt(prev["daysWithData"]), ""],
+                [
+                    "Terminals checked",
+                    fmt(cur.get("terminalsChecked")),
+                    fmt(prev.get("terminalsChecked")),
+                    "",
+                ],
+                [
+                    "Rule failures",
+                    fmt(s["rules"]["failures"]),
+                    fmt(s["previousRules"]["failures"]),
+                    "",
+                ],
+                [
+                    "Rule failure share",
+                    fmt(s["rules"]["failureShare"], pct=True),
+                    fmt(s["previousRules"]["failureShare"], pct=True),
+                    "",
+                ],
+                ["Issues", fmt(s["issues"]), "", ""],
+            ],
+        )
+    )
     if len(s["workflows"]) > 1:
-        out.append(("table", ["Workflow", "Matches", "Per day", "Comparison per day", "Change"], [
-            [w["workflow"], fmt(w["current"]["matched"]), fmt(w["current"]["perDay"]), fmt(w["previous"]["perDay"]), change(w["changePct"])]
-            for w in s["workflows"]]))
+        out.append(
+            (
+                "table",
+                ["Workflow", "Matches", "Per day", "Comparison per day", "Change"],
+                [
+                    [
+                        w["workflow"],
+                        fmt(w["current"]["matched"]),
+                        fmt(w["current"]["perDay"]),
+                        fmt(w["previous"]["perDay"]),
+                        change(w["changePct"]),
+                    ]
+                    for w in s["workflows"]
+                ],
+            )
+        )
 
     out.append(("h1", "Periods"))
     text("periods")
@@ -293,9 +432,23 @@ def blocks(report: dict, extra: dict, narrative: dict, assets: str) -> list[tupl
     worst_i = next((i for i, p in enumerate(periods) if p["worst"]), None)
     if not same_as_line(report):
         chart("matches-per-period", {"worst": worst_i})
-    out.append(("table", ["Period", "Matches", "Per day with data", "Days with data", "Rule failure share", ""], [
-        [p["label"], fmt(p["counts"]["matched"]), fmt(p["counts"]["perDay"]), fmt(p["counts"]["daysWithData"]),
-         fmt(p["rules"]["failureShare"], pct=True), "worst" if p["worst"] else "best" if p["best"] else ""] for p in periods]))
+    out.append(
+        (
+            "table",
+            ["Period", "Matches", "Per day with data", "Days with data", "Rule failure share", ""],
+            [
+                [
+                    p["label"],
+                    fmt(p["counts"]["matched"]),
+                    fmt(p["counts"]["perDay"]),
+                    fmt(p["counts"]["daysWithData"]),
+                    fmt(p["rules"]["failureShare"], pct=True),
+                    "worst" if p["worst"] else "best" if p["best"] else "",
+                ]
+                for p in periods
+            ],
+        )
+    )
 
     d = report.get("drillDown")
     if d:
@@ -303,24 +456,71 @@ def blocks(report: dict, extra: dict, narrative: dict, assets: str) -> list[tupl
         out.append(("small", d["reason"]))
         text("drillDown")
         if d.get("parts"):
-            out.append(("table", [d.get("partsGranularity") or "Part", "Matches", "Per day with data", ""], [
-                [p["label"], fmt(p["counts"]["matched"]), fmt(p["counts"]["perDay"]), "worst" if p["worst"] else "best" if p["best"] else ""]
-                for p in d["parts"]]))
+            out.append(
+                (
+                    "table",
+                    [d.get("partsGranularity") or "Part", "Matches", "Per day with data", ""],
+                    [
+                        [
+                            p["label"],
+                            fmt(p["counts"]["matched"]),
+                            fmt(p["counts"]["perDay"]),
+                            "worst" if p["worst"] else "best" if p["best"] else "",
+                        ]
+                        for p in d["parts"]
+                    ],
+                )
+            )
         if d.get("topTerminals"):
             out.append(("h2", "Top terminals in this period"))
-            out.append(("table", ["Terminal", "Matches", "Per day", "Comparison per day", "Rule failures"], [
-                [t["terminal"], fmt(t["matched"]), fmt(t["perDay"]), fmt(t["previousPerDay"]), fmt(t["ruleFailures"])] for t in d["topTerminals"]]))
+            out.append(
+                (
+                    "table",
+                    ["Terminal", "Matches", "Per day", "Comparison per day", "Rule failures"],
+                    [
+                        [
+                            t["terminal"],
+                            fmt(t["matched"]),
+                            fmt(t["perDay"]),
+                            fmt(t["previousPerDay"]),
+                            fmt(t["ruleFailures"]),
+                        ]
+                        for t in d["topTerminals"]
+                    ],
+                )
+            )
         if d.get("topCategories"):
             out.append(("h2", "Top categories in this period"))
-            out.append(("table", ["Category", "Value", "Matches", "Change"], [
-                [c["name"], c["value"], fmt(c["matched"]), change(c["changePct"])] for c in d["topCategories"]]))
+            out.append(
+                (
+                    "table",
+                    ["Category", "Value", "Matches", "Change"],
+                    [
+                        [c["name"], c["value"], fmt(c["matched"]), change(c["changePct"])]
+                        for c in d["topCategories"]
+                    ],
+                )
+            )
         sub = extra.get("subDay")
         if sub:
             out.append(("h2", f"{sub['day']} hour by hour"))
             for c in sub["charts"]:
-                hours = [f"{h:02d}:00" for h in range(len(c["series"][0]["counts"]))] if c["series"] else []
-                fake = {"id": c["id"], "kind": "stacked", "title": c["title"], "unit": "per hour", "x": hours,
-                        "series": [{"name": s_["key"] or "other", "values": s_["counts"], "facts": {}} for s_ in c["series"]]}
+                hours = (
+                    [f"{h:02d}:00" for h in range(len(c["series"][0]["counts"]))]
+                    if c["series"]
+                    else []
+                )
+                fake = {
+                    "id": c["id"],
+                    "kind": "stacked",
+                    "title": c["title"],
+                    "unit": "per hour",
+                    "x": hours,
+                    "series": [
+                        {"name": s_["key"] or "other", "values": s_["counts"], "facts": {}}
+                        for s_ in c["series"]
+                    ],
+                }
                 path = os.path.join(assets, re.sub(r"[^A-Za-z0-9_-]", "_", c["id"]) + ".png")
                 if draw(fake, path):
                     out.append(("img", path, c["title"]))
@@ -331,10 +531,25 @@ def blocks(report: dict, extra: dict, narrative: dict, assets: str) -> list[tupl
     text("issues")
     issues = report.get("issues") or []
     if issues:
-        out.append(("table", ["Kind", "Subject", "Now", "Before", "Ratio", "Detail"], [
-            [i["kind"].replace("_", " "), i["subject"], fmt(i["current"]), fmt(i["previous"]),
-             "new" if i["ratio"] is None and i["kind"] not in ("missing_days", "no_data") else fmt(i["ratio"]), i["detail"]]
-            for i in issues]))
+        out.append(
+            (
+                "table",
+                ["Kind", "Subject", "Now", "Before", "Ratio", "Detail"],
+                [
+                    [
+                        i["kind"].replace("_", " "),
+                        i["subject"],
+                        fmt(i["current"]),
+                        fmt(i["previous"]),
+                        "new"
+                        if i["ratio"] is None and i["kind"] not in ("missing_days", "no_data")
+                        else fmt(i["ratio"]),
+                        i["detail"],
+                    ]
+                    for i in issues
+                ],
+            )
+        )
     else:
         out.append(("p", "No issue passed the attention thresholds."))
 
@@ -342,8 +557,22 @@ def blocks(report: dict, extra: dict, narrative: dict, assets: str) -> list[tupl
     text("categories")
     chart("categories-over-time")
     if report.get("topCategories"):
-        out.append(("table", ["Category", "Value", "Matches", "Comparison", "Change per day"], [
-            [c["name"], c["value"], fmt(c["matched"]), fmt(c["previousMatched"]), change(c["changePct"])] for c in report["topCategories"]]))
+        out.append(
+            (
+                "table",
+                ["Category", "Value", "Matches", "Comparison", "Change per day"],
+                [
+                    [
+                        c["name"],
+                        c["value"],
+                        fmt(c["matched"]),
+                        fmt(c["previousMatched"]),
+                        change(c["changePct"]),
+                    ]
+                    for c in report["topCategories"]
+                ],
+            )
+        )
 
     t = report["terminals"]
     out.append(("h1", "Worst and best terminals"))
@@ -352,11 +581,39 @@ def blocks(report: dict, extra: dict, narrative: dict, assets: str) -> list[tupl
     for title, rows_ in (("Worst", t["worst"]), ("Best", t["best"])):
         if rows_:
             out.append(("h2", f"{title} terminals"))
-            out.append(("table", ["Terminal", "Matches", "Per day", "Comparison per day", "Change", "Runs", "Rule failure share"], [
-                [x["terminal"], fmt(x["matched"]), fmt(x["perDay"]), fmt(x["previousPerDay"]), change(x["changePct"]), fmt(x["runs"]),
-                 fmt(x["failureShare"], pct=True)] for x in rows_]))
-    out.append(("small", f"Best terminals were reported by at least {t['minRunsForBest']} runs (half the median), "
-                         f"out of {t['ranked']} terminals ranked."))
+            out.append(
+                (
+                    "table",
+                    [
+                        "Terminal",
+                        "Matches",
+                        "Per day",
+                        "Comparison per day",
+                        "Change",
+                        "Runs",
+                        "Rule failure share",
+                    ],
+                    [
+                        [
+                            x["terminal"],
+                            fmt(x["matched"]),
+                            fmt(x["perDay"]),
+                            fmt(x["previousPerDay"]),
+                            change(x["changePct"]),
+                            fmt(x["runs"]),
+                            fmt(x["failureShare"], pct=True),
+                        ]
+                        for x in rows_
+                    ],
+                )
+            )
+    out.append(
+        (
+            "small",
+            f"Best terminals were reported by at least {t['minRunsForBest']} runs (half the median), "
+            f"out of {t['ranked']} terminals ranked.",
+        )
+    )
 
     rule_charts = [cid for cid in charts if cid.startswith("rule-")]
     rule_rows = [ru for w in s["workflows"] for ru in w.get("rules") or []]
@@ -364,9 +621,32 @@ def blocks(report: dict, extra: dict, narrative: dict, assets: str) -> list[tupl
         out.append(("h1", "Business rules"))
         text("rules")
         if rule_rows:
-            out.append(("table", ["Workflow", "Rule", "Instances", "Failure share", "Comparison", "p95 ms", "Comparison p95"], [
-                [ru["workflow"], ru["rule"], fmt(ru["current"]["instances"]), fmt(ru["current"]["failureShare"], pct=True),
-                 fmt(ru["previous"]["failureShare"], pct=True), fmt(ru["current"]["p95Ms"]), fmt(ru["previous"]["p95Ms"])] for ru in rule_rows]))
+            out.append(
+                (
+                    "table",
+                    [
+                        "Workflow",
+                        "Rule",
+                        "Instances",
+                        "Failure share",
+                        "Comparison",
+                        "p95 ms",
+                        "Comparison p95",
+                    ],
+                    [
+                        [
+                            ru["workflow"],
+                            ru["rule"],
+                            fmt(ru["current"]["instances"]),
+                            fmt(ru["current"]["failureShare"], pct=True),
+                            fmt(ru["previous"]["failureShare"], pct=True),
+                            fmt(ru["current"]["p95Ms"]),
+                            fmt(ru["previous"]["p95Ms"]),
+                        ]
+                        for ru in rule_rows
+                    ],
+                )
+            )
         for cid in rule_charts:
             chart(cid)
 
@@ -374,22 +654,32 @@ def blocks(report: dict, extra: dict, narrative: dict, assets: str) -> list[tupl
     text("coverage")
     lines = [f"Days with data: {cov['daysWithData']} of {r['days']}."]
     if cov.get("missingDays"):
-        spans = ", ".join(m["from"] if m["from"] == m["to"] else f"{m['from']} to {m['to']}" for m in cov["missingDays"][:20])
+        spans = ", ".join(
+            m["from"] if m["from"] == m["to"] else f"{m['from']} to {m['to']}"
+            for m in cov["missingDays"][:20]
+        )
         lines.append(f"No data on {cov['missingDayCount']} days: {spans}.")
     if cov.get("terminalsWithoutSummariesCount"):
-        lines.append(f"{cov['terminalsWithoutSummariesCount']} terminals had summaries in the comparison range but none in the "
-                     "range: they were either not checked, or checked and clean.")
+        lines.append(
+            f"{cov['terminalsWithoutSummariesCount']} terminals had summaries in the comparison range but none in the "
+            "range: they were either not checked, or checked and clean."
+        )
     lines += report.get("notes") or []
     for line in lines:
         out.append(("bullet", line))
     links = extra.get("links") or {}
-    for label, key in (("The range in the portal", "range"), ("The worst period", "worstPeriod"), ("The worst day", "worstDay")):
+    for label, key in (
+        ("The range in the portal", "range"),
+        ("The worst period", "worstPeriod"),
+        ("The worst day", "worstDay"),
+    ):
         if links.get(key):
             out.append(("bullet", f"{label}: {links[key]}"))
     return out
 
 
 # --- Writers ---------------------------------------------------------------------------------------------------------
+
 
 def md_cell(v: str) -> str:
     return str(v).replace("|", "\\|").replace("\n", " ")
@@ -443,7 +733,11 @@ def write_docx(bl: list[tuple], out: str) -> None:
             doc.add_paragraph(b[1])
         elif kind == "small":
             run = doc.add_paragraph().add_run(b[1])
-            run.font.size, run.italic, run.font.color.rgb = Pt(8.5), True, RGBColor(0x66, 0x66, 0x66)
+            run.font.size, run.italic, run.font.color.rgb = (
+                Pt(8.5),
+                True,
+                RGBColor(0x66, 0x66, 0x66),
+            )
         elif kind == "bullet":
             doc.add_paragraph(b[1], style="List Bullet")
         elif kind == "img":
@@ -470,14 +764,26 @@ def write_pdf(bl: list[tuple], out: str) -> None:
     try:
         from reportlab.lib import colors
         from reportlab.lib.pagesizes import A4
-        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+        from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
         from reportlab.lib.units import cm
-        from reportlab.platypus import CondPageBreak, Image, ListFlowable, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+        from reportlab.platypus import (
+            CondPageBreak,
+            Image,
+            ListFlowable,
+            Paragraph,
+            SimpleDocTemplate,
+            Spacer,
+            Table,
+            TableStyle,
+        )
     except ImportError:
         sys.exit("reportlab is not installed (pip install -r requirements.txt)")
     from xml.sax.saxutils import escape
+
     ss = getSampleStyleSheet()
-    small = ParagraphStyle("small", parent=ss["Normal"], fontSize=8, textColor=colors.HexColor(TEXT_2), leading=10)
+    small = ParagraphStyle(
+        "small", parent=ss["Normal"], fontSize=8, textColor=colors.HexColor(TEXT_2), leading=10
+    )
     cell = ParagraphStyle("cell", parent=ss["Normal"], fontSize=7.5, leading=9)
     width = A4[0] - 3 * cm
     story = []
@@ -493,48 +799,80 @@ def write_pdf(bl: list[tuple], out: str) -> None:
         elif kind == "small":
             story.append(Paragraph(escape(b[1]), small))
         elif kind == "bullet":
-            story.append(ListFlowable([Paragraph(escape(b[1]), ss["BodyText"])], bulletType="bullet", start="•"))
+            story.append(
+                ListFlowable(
+                    [Paragraph(escape(b[1]), ss["BodyText"])], bulletType="bullet", start="•"
+                )
+            )
         elif kind == "img":
             from reportlab.lib.utils import ImageReader
+
             w, h = ImageReader(b[1]).getSize()
             story.append(Image(b[1], width=width, height=width * h / w))
         elif kind == "table":
             data = [[Paragraph(escape(str(c)), cell) for c in row] for row in [b[1], *b[2]]]
             n = len(b[1])
             # A Detail column holds sentences: give it 40% of the width.
-            cols = ([width * 0.6 / (n - 1)] * (n - 1) + [width * 0.4]) if n > 1 and b[1][-1] == "Detail" else [width / n] * n
+            cols = (
+                ([width * 0.6 / (n - 1)] * (n - 1) + [width * 0.4])
+                if n > 1 and b[1][-1] == "Detail"
+                else [width / n] * n
+            )
             t = Table(data, repeatRows=1, hAlign="LEFT", colWidths=cols)
-            t.setStyle(TableStyle([
-                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f2f2f2")),
-                ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.HexColor(GRID)),
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ]))
+            t.setStyle(
+                TableStyle(
+                    [
+                        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f2f2f2")),
+                        ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.HexColor(GRID)),
+                        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ]
+                )
+            )
             story.append(t)
         story.append(Spacer(1, 6))
-    SimpleDocTemplate(out, pagesize=A4, leftMargin=1.5 * cm, rightMargin=1.5 * cm, topMargin=1.5 * cm, bottomMargin=1.5 * cm).build(story)
+    SimpleDocTemplate(
+        out,
+        pagesize=A4,
+        leftMargin=1.5 * cm,
+        rightMargin=1.5 * cm,
+        topMargin=1.5 * cm,
+        bottomMargin=1.5 * cm,
+    ).build(story)
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     p.add_argument("report")
     p.add_argument("narrative")
     p.add_argument("--format", choices=["md", "docx", "pdf"], default="md")
     p.add_argument("--out", required=True)
-    p.add_argument("--strict", action="store_true", help="stop when the narrative has numbers the report does not give")
+    p.add_argument(
+        "--strict",
+        action="store_true",
+        help="stop when the narrative has numbers the report does not give",
+    )
     a = p.parse_args()
     report, extra = load_report(a.report)
     with open(a.narrative, encoding="utf-8") as f:
         narrative = json.load(f)
     problems = check_numbers(narrative, report, extra)
     missing = [k for k in SECTIONS if not narrative.get(k)]
-    missing += [f"charts.{c['id']}" for c in report.get("charts") or []
-                if not (narrative.get("charts") or {}).get(c["id"]) and not (c["id"] == "matches-per-period" and same_as_line(report))]
+    missing += [
+        f"charts.{c['id']}"
+        for c in report.get("charts") or []
+        if not (narrative.get("charts") or {}).get(c["id"])
+        and not (c["id"] == "matches-per-period" and same_as_line(report))
+    ]
     for m in missing:
         print(f"warning: no narrative for {m}", file=sys.stderr)
     for prob in problems:
         print(f"warning: {prob}", file=sys.stderr)
     if problems and a.strict:
-        sys.exit("numbers in the narrative are not in the report: fix them, or quote the report's own numbers")
+        sys.exit(
+            "numbers in the narrative are not in the report: fix them, or quote the report's own numbers"
+        )
     assets = os.path.splitext(os.path.abspath(a.out))[0] + "_charts"
     bl = blocks(report, extra, narrative, assets)
     {"md": write_md, "docx": write_docx, "pdf": write_pdf}[a.format](bl, a.out)

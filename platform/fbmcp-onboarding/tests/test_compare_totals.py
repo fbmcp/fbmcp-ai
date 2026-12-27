@@ -6,7 +6,9 @@ import os
 import tempfile
 import unittest
 
-import clients
+import clients  # first: it adds the folder of the scripts to the path
+
+# isort: split
 import check
 import compare_totals
 
@@ -24,7 +26,9 @@ class Totals(unittest.TestCase):
         clients.save(self.dir.name, "portal.json", answer)
         with contextlib.redirect_stdout(io.StringIO()):
             code = compare_totals.main([self.dir.name, os.path.join(self.dir.name, "portal.json")])
-        return code, {t["what"]: t for t in check.load(os.path.join(self.dir.name, "setup.json"))["totals"]}
+        return code, {
+            t["what"]: t for t in check.load(os.path.join(self.dir.name, "setup.json"))["totals"]
+        }
 
     def test_equal(self):
         code, totals = self.run_with()
@@ -47,7 +51,9 @@ class Totals(unittest.TestCase):
         self.run_with(rows=59)
         path = os.path.join(self.dir.name, "setup.json")
         setup = check.load(path)
-        next(t for t in setup["totals"] if t["what"] == "rows")["explanation"] = "one test booking left out; the manager agreed"
+        next(t for t in setup["totals"] if t["what"] == "rows")["explanation"] = (
+            "one test booking left out; the manager agreed"
+        )
         clients.save(self.dir.name, "setup.json", setup)
         self.assertEqual(self.run_with(rows=59)[0], 0)
         self.assertEqual(self.run_with(rows=58)[0], 1)

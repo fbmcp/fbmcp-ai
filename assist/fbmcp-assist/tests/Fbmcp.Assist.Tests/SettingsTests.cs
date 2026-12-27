@@ -22,7 +22,11 @@ public sealed class SettingsTests : IDisposable
 
     private static readonly object OpenCode = new
     {
-        provider = "openai", baseUrl = "https://opencode.ai/inference/openai/v1", model = "glm-flash", cloud = true, apiKey = "oc_sk_test_1234abcd",
+        provider = "openai",
+        baseUrl = "https://opencode.ai/inference/openai/v1",
+        model = "glm-flash",
+        cloud = true,
+        apiKey = "oc_sk_test_1234abcd",
     };
 
     [Fact]
@@ -60,10 +64,7 @@ public sealed class SettingsTests : IDisposable
         Assert.True(info["cloud"]!.GetValue<bool>());
         Assert.Equal("opencode.ai", info["host"]!.GetValue<string>());
         Assert.Contains("oc_sk_test_1234abcd", await File.ReadAllTextAsync(f.SettingsFile), StringComparison.Ordinal);
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(f.SettingsFile));
-        }
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(f.SettingsFile));
 
         // A restart reads the saved change.
         using var again = new AssistFactory { SettingsFile = f.SettingsFile };

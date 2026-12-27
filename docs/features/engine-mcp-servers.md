@@ -9,7 +9,7 @@ All four servers (`mcp/fbme-mcp`, `mcp/fbmp-mcp`, `mcp/fbmdr-mcp`, `mcp/fbmcp-w-
 - **Stdio transport**: Use `.WithStdioServerTransport()`. All console logging is redirected to `stderr` (`LogToStandardErrorThreshold = LogLevel.Trace`, minimum level `Warning`) so `stdout` carries only MCP JSON-RPC frames.
 - **CLI inspection commands**: `--check` (runs an end-to-end engine self-check and prints version, license state, and folders; exit `0` only on success), `--version`, and `--help` / `-h`.
 - **Filesystem confinement (`PathGuard`)**: Tools can only read files under `--root <folder>` (repeatable; defaults to current directory). Write tools (`extract_files`, `run_report`, `run_workflow`) are disabled unless `--output <folder>` is explicitly passed, and can only write inside that folder.
-- **Native library build**: Each server has `scripts/build-native.sh` and `scripts/build-native.ps1` to build the required native shared library from sibling repositories pinned in `.github/dependencies.env` (`FBME_REF`, `FBMP_REF`, `FBMDR_REF`, `FBMCP_W_REF`).
+- **Native library build**: Each server has `scripts/build-native.sh` to build the required native shared library from sibling repositories pinned in `.github/dependencies.env` (`FBME_REF`, `FBMP_REF`, `FBMDR_REF`, `FBMCP_W_REF`).
 
 ## 1. `fbme-mcp` (`mcp/fbme-mcp`, `Fbmcp.FbmeMcp`)
 

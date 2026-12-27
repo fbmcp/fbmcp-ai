@@ -254,20 +254,13 @@ internal sealed class ArchiveTools(FbmeEngine engine, PathGuard guard)
     }
 
     private FileOut ToOut(FbmeFileRecord f) => new(
-        guard.Display(Local(f.SourceFile)), f.Path, f.UncompressedSize, f.CompressedSize, f.Method.ToString(),
+        guard.Display(f.SourceFile), f.Path, f.UncompressedSize, f.CompressedSize, f.Method.ToString(),
         FbmeEngine.Time(f.ModifiedTime, f.ModifiedTimeIsUtc),
         string.IsNullOrEmpty(f.InnerArchive) ? null : f.InnerArchive,
         f.DirectlyReadable ? true : null,
         f.Ok ? null : f.Status.ToString(),
         FbmeEngine.Hint(f.Status),
-        string.IsNullOrEmpty(f.DiskPath) ? null : guard.Output is { } o ? Path.GetRelativePath(o, f.DiskPath).Replace('\\', '/') : f.DiskPath);
-
-    /// <summary>
-    /// fbme reports archive paths with forward slashes on every platform; the inputs are full local paths
-    /// (backslashes on Windows). This gives fbme's path in the local form, so the two compare equal.
-    /// </summary>
-    private static string Local(string fbmePath) =>
-        Path.DirectorySeparatorChar == '\\' ? fbmePath.Replace('/', '\\') : fbmePath;
+        string.IsNullOrEmpty(f.DiskPath) ? null : guard.Output is { } o ? Path.GetRelativePath(o, f.DiskPath) : f.DiskPath);
 
     /// <summary>
     /// One line per input archive: its matched files, and its status. fbme writes an archive record only for an
@@ -276,20 +269,20 @@ internal sealed class ArchiveTools(FbmeEngine engine, PathGuard guard)
     private List<ArchiveOut> PerArchive(FbmeManifest manifest, IReadOnlyList<string> inputs)
     {
         Dictionary<string, int> counts = manifest.Files
-            .GroupBy(f => Local(f.SourceFile), StringComparer.Ordinal)
+            .GroupBy(f => f.SourceFile, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
         List<FbmeFileRecord> failures = manifest.Records.Where(r => r.Type == FbmeRecordType.Archive).ToList();
 
         var list = new List<ArchiveOut>(inputs.Count);
         foreach (string input in inputs)
         {
-            FbmeFileRecord? whole = failures.FirstOrDefault(r => Local(r.SourceFile) == input && string.IsNullOrEmpty(r.InnerArchive));
+            FbmeFileRecord? whole = failures.FirstOrDefault(r => r.SourceFile == input && string.IsNullOrEmpty(r.InnerArchive));
             FbmeStatus status = whole?.Status ?? FbmeStatus.Ok;
             list.Add(new ArchiveOut(guard.Display(input), status.ToString(), counts.GetValueOrDefault(input), FbmeEngine.Hint(status)));
         }
         foreach (FbmeFileRecord inner in failures.Where(r => !string.IsNullOrEmpty(r.InnerArchive)))
         {
-            list.Add(new ArchiveOut($"{guard.Display(Local(inner.SourceFile))} > {inner.InnerArchive}", inner.Status.ToString(), 0, FbmeEngine.Hint(inner.Status)));
+            list.Add(new ArchiveOut($"{guard.Display(inner.SourceFile)} > {inner.InnerArchive}", inner.Status.ToString(), 0, FbmeEngine.Hint(inner.Status)));
         }
         return list.Count <= PerArchiveShown
             ? list
@@ -305,7 +298,7 @@ internal sealed class ArchiveTools(FbmeEngine engine, PathGuard guard)
         }
     }
 
-    private static string Normalize(string p) => p.Replace('\\', '/').TrimStart('/');
+    private static string Normalize(string p) => p.TrimStart('/');
 
     /// <summary>A file name as a glob that matches only itself: *, ? and [ are put in brackets.</summary>
     internal static string EscapeGlob(string name)

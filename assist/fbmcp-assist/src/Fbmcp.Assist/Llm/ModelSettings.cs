@@ -214,10 +214,7 @@ internal sealed partial class ModelSettings : IDisposable
         Scrub(file);
         string temp = file + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(stored, Json));
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        }
+        File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         File.Move(temp, file, overwrite: true);
     }
 

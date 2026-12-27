@@ -36,8 +36,16 @@ def compare(xray, portal):
         want = d["controlTotals"]
 
         def line(what, expected, found, match):
-            out.append({"dataset": d["id"], "workflow": workflow, "what": what, "expected": str(expected),
-                        "found": None if found is None else str(found), "match": bool(match)})
+            out.append(
+                {
+                    "dataset": d["id"],
+                    "workflow": workflow,
+                    "what": what,
+                    "expected": str(expected),
+                    "found": None if found is None else str(found),
+                    "match": bool(match),
+                }
+            )
 
         line("rows", want["rows"], got.get("rows"), got.get("rows") == want["rows"])
         for name, expected in want["sums"].items():
@@ -45,7 +53,12 @@ def compare(xray, portal):
             line(f"sum of {name}", expected, found, found is not None and close(expected, found))
         for end in ("first", "last"):
             if d["time"] and end in got:
-                line(f"{end} day", d["time"][end], str(got[end])[:10], str(got[end])[:10] == d["time"][end])
+                line(
+                    f"{end} day",
+                    d["time"][end],
+                    str(got[end])[:10],
+                    str(got[end])[:10] == d["time"][end],
+                )
     return out
 
 
@@ -74,7 +87,9 @@ def main(argv):
         json.dump(setup, f, ensure_ascii=False, indent=2)
     for t in lines:
         word = "same" if t["match"] else "explained" if t.get("explanation") else "DIFFERENT"
-        print(f"{word:10}{t['workflow']}: {t['what']}: expected {t['expected']}, portal {t['found']}")
+        print(
+            f"{word:10}{t['workflow']}: {t['what']}: expected {t['expected']}, portal {t['found']}"
+        )
     return 0 if all(t["match"] or t.get("explanation") for t in lines) else 1
 
 

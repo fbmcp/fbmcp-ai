@@ -20,7 +20,7 @@ case "$os-$(uname -m)" in
   Darwin-x86_64) rid="osx-x64";     ext="dylib" ;;
   Linux-x86_64)  rid="linux-x64";   ext="so" ;;
   Linux-aarch64) rid="linux-arm64"; ext="so" ;;
-  *) echo "unsupported host $os-$(uname -m); use scripts/build-native.ps1 on Windows" >&2; exit 1 ;;
+  *) echo "unsupported host $os-$(uname -m)" >&2; exit 1 ;;
 esac
 if [ "$os" = "Darwin" ]; then
   export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-15.0}"
@@ -74,7 +74,7 @@ for lib in fbme fbmp fbmdr; do
     patchelf --set-soname "lib$lib.$ext" "$out/lib$lib.$ext" 2>/dev/null || true
   fi
 done
-if { [ "$os" = "Darwin" ] && otool -L "$out/libfbmp.dylib" | grep -q pcre2; } || { [ "$os" != "Darwin" ] && ldd "$out/libfbmp.so" | grep -q pcre2; }; then
+if { [ "$os" = "Darwin" ] && otool -L "$out/libfbmp.dylib" | grep pcre2 >/dev/null; } || { [ "$os" != "Darwin" ] && ldd "$out/libfbmp.so" | grep pcre2 >/dev/null; }; then
   echo "warning: libfbmp links PCRE2 dynamically; PCRE2 must be installed where fbmcp-w-mcp runs" >&2
 fi
 echo "libfbme, libfbmp and libfbmdr in $out"

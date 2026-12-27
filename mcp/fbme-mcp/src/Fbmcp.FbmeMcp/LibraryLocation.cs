@@ -14,7 +14,7 @@ internal static class LibraryLocation
     public const string EnvironmentVariable = "FBME_LIBRARY";
 
     public static string FileName { get; } =
-        OperatingSystem.IsWindows() ? "fbme.dll" : OperatingSystem.IsMacOS() ? "libfbme.dylib" : "libfbme.so";
+        OperatingSystem.IsMacOS() ? "libfbme.dylib" : "libfbme.so";
 
     /// <summary>Points the binding at a file, or at the file in a folder. Null keeps the default search.</summary>
     public static void Use(string? configured)
@@ -52,7 +52,7 @@ internal static class LibraryLocation
 
     private static string RuntimeIdentifier()
     {
-        string os = OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux";
+        string os = OperatingSystem.IsMacOS() ? "osx" : "linux";
         string arch = RuntimeInformation.ProcessArchitecture switch
         {
             Architecture.X64 => "x64",

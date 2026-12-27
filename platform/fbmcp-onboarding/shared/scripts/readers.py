@@ -20,7 +20,22 @@ from datetime import datetime, timedelta
 
 csv.field_size_limit(1 << 30)
 
-EXECUTABLE = {".exe", ".dll", ".so", ".dylib", ".msi", ".bat", ".cmd", ".ps1", ".sh", ".app", ".com", ".scr", ".vbs", ".jar"}
+EXECUTABLE = {
+    ".exe",
+    ".dll",
+    ".so",
+    ".dylib",
+    ".msi",
+    ".bat",
+    ".cmd",
+    ".ps1",
+    ".sh",
+    ".app",
+    ".com",
+    ".scr",
+    ".vbs",
+    ".jar",
+}
 LOG_EXTENSIONS = {".log", ".trc", ".trace", ".jrn"}
 JSON_LIMIT = 500 * 1024 * 1024
 
@@ -48,6 +63,7 @@ class Log:
 
 # --- Files and archives ----------------------------------------------------------------------------------------------
 
+
 def find(paths):
     """Every file under the paths, by name (numbers in order). Leftovers and programs are left out."""
     out = []
@@ -60,7 +76,12 @@ def find(paths):
             out.append(p)
         else:
             raise Unreadable(f"{p}: no such file or folder")
-    keep = [p for p in out if not os.path.basename(p).startswith((".", "~$")) and os.path.splitext(p)[1].lower() not in EXECUTABLE]
+    keep = [
+        p
+        for p in out
+        if not os.path.basename(p).startswith((".", "~$"))
+        and os.path.splitext(p)[1].lower() not in EXECUTABLE
+    ]
     return sorted(set(keep), key=natural)
 
 
@@ -76,11 +97,17 @@ def open_file(path, tmp, options, name=None, depth=0):
     if not head:
         raise Unreadable(f"{name}: the file is empty")
     if head[:4] == b"MSCF":
-        raise Unreadable(f"{name}: a .cab archive. Unpack it first: `tar -xf` on Windows 10+ and macOS, `cabextract` on Linux")
+        raise Unreadable(
+            f"{name}: a .cab archive. Unpack it first: `tar -xf` on Windows 10+ and macOS, `cabextract` on Linux"
+        )
     if head[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
-        raise Unreadable(f"{name}: an old Excel (.xls) or password-protected workbook. The suite reads .xlsx, CSV and XML")
+        raise Unreadable(
+            f"{name}: an old Excel (.xls) or password-protected workbook. The suite reads .xlsx, CSV and XML"
+        )
     if head[:5] == b"%PDF-":
-        raise Unreadable(f"{name}: a PDF. It is a report for people, not an export the suite can read")
+        raise Unreadable(
+            f"{name}: a PDF. It is a report for people, not an export the suite can read"
+        )
     if head[:2] == b"\x1f\x8b":
         inner = os.path.join(tempfile.mkdtemp(dir=tmp), "data")
         with gzip.open(path) as src, open(inner, "wb") as dst:
@@ -96,9 +123,15 @@ def open_file(path, tmp, options, name=None, depth=0):
                 return
             if depth >= 3:
                 raise Unreadable(f"{name}: archives nested more than 3 deep")
-            for info in sorted((i for i in z.infolist() if not i.is_dir()), key=lambda i: natural(i.filename)):
+            for info in sorted(
+                (i for i in z.infolist() if not i.is_dir()), key=lambda i: natural(i.filename)
+            ):
                 base = os.path.basename(info.filename)
-                if base.startswith((".", "~$")) or "__MACOSX" in info.filename or os.path.splitext(base)[1].lower() in EXECUTABLE:
+                if (
+                    base.startswith((".", "~$"))
+                    or "__MACOSX" in info.filename
+                    or os.path.splitext(base)[1].lower() in EXECUTABLE
+                ):
                     continue
                 inner = os.path.join(tempfile.mkdtemp(dir=tmp), "data")
                 with z.open(info) as src, open(inner, "wb") as dst:
@@ -110,6 +143,7 @@ def open_file(path, tmp, options, name=None, depth=0):
 
 
 # --- Text ------------------------------------------------------------------------------------------------------------
+
 
 def encoding_of(path, head):
     """(encoding, sure). Only a guess when the file is not UTF-8 or UTF-16."""
@@ -170,7 +204,11 @@ def delimiter_of(text):
     best, best_score = None, 0
     for d in ",;\t|":
         try:
-            widths = [len(r) for r in csv.reader(io.StringIO(text[:text.rfind("\n") + 1] or text), delimiter=d) if r][:200]
+            widths = [
+                len(r)
+                for r in csv.reader(io.StringIO(text[: text.rfind("\n") + 1] or text), delimiter=d)
+                if r
+            ][:200]
         except csv.Error:
             continue
         if not widths:
@@ -199,8 +237,10 @@ def header_at(rows, options):
     if options.get("header") == "yes":
         return skip, first
     named = [c for c in first if c]
-    below = rows[skip + 1:]
-    repeats = any(c and any(i < len(r) and r[i].strip() == c for r in below) for i, c in enumerate(first))
+    below = rows[skip + 1 :]
+    repeats = any(
+        c and any(i < len(r) and r[i].strip() == c for r in below) for i, c in enumerate(first)
+    )
     if any(looks_like_data(c) for c in named) or len(set(named)) < len(named) or repeats:
         return skip, None
     return skip, first
@@ -248,6 +288,7 @@ def read_csv(path, name, fmt, delimiter, text, options):
 
 # --- JSON and XML ----------------------------------------------------------------------------------------------------
 
+
 def flatten(node, prefix=""):
     out = {}
     for k, v in node.items():
@@ -256,7 +297,9 @@ def flatten(node, prefix=""):
         elif isinstance(v, list):
             out[prefix + k] = json.dumps(v, ensure_ascii=False)
         else:
-            out[prefix + k] = "" if v is None else ("true" if v is True else "false" if v is False else str(v))
+            out[prefix + k] = (
+                "" if v is None else ("true" if v is True else "false" if v is False else str(v))
+            )
     return out
 
 
@@ -268,7 +311,9 @@ def from_records(name, kind, fmt, records):
             columns.setdefault(k)
     columns = list(columns)
     fmt.update(header=True, skipRows=0)
-    return Table(name, kind, fmt, columns, lambda: ([r.get(c, "") for c in columns] for r in records()))
+    return Table(
+        name, kind, fmt, columns, lambda: ([r.get(c, "") for c in columns] for r in records())
+    )
 
 
 def read_json(path, name, fmt):
@@ -294,7 +339,9 @@ def read_json(path, name, fmt):
         return None
     where = ""
     while isinstance(node, dict):
-        lists = [(k, v) for k, v in node.items() if isinstance(v, list) and v and isinstance(v[0], dict)]
+        lists = [
+            (k, v) for k, v in node.items() if isinstance(v, list) and v and isinstance(v[0], dict)
+        ]
         inner = [(k, v) for k, v in node.items() if isinstance(v, dict)]
         if lists:
             key, node = max(lists, key=lambda kv: len(kv[1]))
@@ -322,7 +369,7 @@ def read_xml(path, name, fmt, options):
     depth_of_record = record_path.count("/")
 
     def records():
-        stack, fields, taken = [], None, []
+        stack, fields = [], None
         for event, el in ET.iterparse(path, events=("start", "end")):
             if event == "start":
                 stack.append(local(el.tag))
@@ -385,16 +432,26 @@ def part(z, name):
 def text_of(node):
     """The text of a cell or shared string. Phonetic hints (rPh) are not part of it."""
     direct = "".join(t.text or "" for t in node.findall(MAIN + "t"))
-    return direct + "".join(t.text or "" for r in node.findall(MAIN + "r") for t in r.findall(MAIN + "t"))
+    return direct + "".join(
+        t.text or "" for r in node.findall(MAIN + "r") for t in r.findall(MAIN + "t")
+    )
 
 
 def read_xlsx(z, name, options):
     names = set(z.namelist())
     book = part(z, "xl/workbook.xml")
     pr = book.find(MAIN + "workbookPr")
-    epoch = datetime(1904, 1, 1) if pr is not None and pr.get("date1904") in ("1", "true") else datetime(1899, 12, 30)
+    epoch = (
+        datetime(1904, 1, 1)
+        if pr is not None and pr.get("date1904") in ("1", "true")
+        else datetime(1899, 12, 30)
+    )
     targets = {r.get("Id"): r.get("Target") for r in part(z, "xl/_rels/workbook.xml.rels")}
-    shared = [text_of(s) for s in part(z, "xl/sharedStrings.xml").findall(MAIN + "si")] if "xl/sharedStrings.xml" in names else []
+    shared = (
+        [text_of(s) for s in part(z, "xl/sharedStrings.xml").findall(MAIN + "si")]
+        if "xl/sharedStrings.xml" in names
+        else []
+    )
     dated = date_styles(z) if "xl/styles.xml" in names else set()
     for sheet in book.find(MAIN + "sheets"):
         target = (targets.get(sheet.get(REL + "id")) or "").lstrip("/")
@@ -411,7 +468,12 @@ def read_xlsx(z, name, options):
                         if any(c.strip() for c in row):
                             yield row
 
-        fmt = {"encoding": "utf-8", "encodingSure": True, "sheet": sheet.get("name"), "hidden": sheet.get("state", "visible") != "visible"}
+        fmt = {
+            "encoding": "utf-8",
+            "encodingSure": True,
+            "sheet": sheet.get("name"),
+            "hidden": sheet.get("state", "visible") != "visible",
+        }
         table = table_of(f"{name}#{sheet.get('name')}", "xlsx", fmt, source, options)
         if table.columns:
             yield table
@@ -422,7 +484,9 @@ def date_styles(z):
     custom = {}
     for f in styles.iter(MAIN + "numFmt"):
         code = re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', "", f.get("formatCode") or "")
-        custom[int(f.get("numFmtId"))] = bool(re.search(r"[ymdhs]", code, re.I)) and "general" not in code.lower()
+        custom[int(f.get("numFmtId"))] = (
+            bool(re.search(r"[ymdhs]", code, re.I)) and "general" not in code.lower()
+        )
     cells = styles.find(MAIN + "cellXfs")
     out = set()
     for i, xf in enumerate(cells if cells is not None else []):
@@ -456,7 +520,9 @@ def sheet_row(el, shared, dated, epoch):
         elif kind in (None, "n") and value and int(c.get("s") or 0) in dated:
             try:
                 when = epoch + timedelta(seconds=round(float(value) * 86400))
-                value = when.strftime("%Y-%m-%d" if when.time() == datetime.min.time() else "%Y-%m-%dT%H:%M:%S")
+                value = when.strftime(
+                    "%Y-%m-%d" if when.time() == datetime.min.time() else "%Y-%m-%dT%H:%M:%S"
+                )
             except (ValueError, OverflowError):
                 pass
         elif kind in (None, "n") and re.search(r"\.\d{12,}|[eE]", value):
