@@ -162,6 +162,19 @@ jobs:
           ref: ${{ env.FBMDR_REF }}
           path: fbmdr
           token: ${{ secrets.FBMCP_REPOS_TOKEN || github.token }}
+      # fbmcp-w compiles the C# bindings of these two in; their native libraries are not needed.
+      - uses: actions/checkout@v5
+        with:
+          repository: fbmcp/fbma
+          ref: ${{ env.FBMA_REF }}
+          path: fbma
+          token: ${{ secrets.FBMCP_REPOS_TOKEN || github.token }}
+      - uses: actions/checkout@v5
+        with:
+          repository: fbmcp/fbmq
+          ref: ${{ env.FBMQ_REF }}
+          path: fbmq
+          token: ${{ secrets.FBMCP_REPOS_TOKEN || github.token }}
       - uses: actions/checkout@v5
         with:
           repository: fbmcp/fbmcp-w

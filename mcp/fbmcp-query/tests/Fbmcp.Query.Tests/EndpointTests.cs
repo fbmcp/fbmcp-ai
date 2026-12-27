@@ -72,7 +72,7 @@ public sealed class EndpointTests : IClassFixture<EndpointTests.Factory>
         Assert.Contains("resource_metadata=", challenge, StringComparison.Ordinal);
         string metadata = challenge[(challenge.IndexOf("resource_metadata=\"", StringComparison.Ordinal) + 19)..].Split('"')[0];
         string json = await http.GetStringAsync(new Uri(new Uri(metadata).PathAndQuery, UriKind.Relative));
-        Assert.Equal("http://localhost:5090/mcp/hotels", JsonDocument.Parse(json).RootElement.GetProperty("resource").GetString());
+        Assert.Equal("http://localhost:5090/mcp/hotels", JsonElement.Parse(json).GetProperty("resource").GetString());
     }
 
     [Theory]
