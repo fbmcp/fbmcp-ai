@@ -17,7 +17,7 @@ internal sealed class ProposeOutlineFunction(AssistTurn turn) : AIFunction
     public const string ToolName = "propose_outline";
     public const int MaxSections = 7;
 
-    private static readonly JsonElement Schema = JsonDocument.Parse("""
+    private static readonly JsonElement Schema = JsonElement.Parse("""
         {
           "type": "object",
           "properties": {
@@ -36,7 +36,7 @@ internal sealed class ProposeOutlineFunction(AssistTurn turn) : AIFunction
           },
           "required": ["title", "sections"]
         }
-        """).RootElement.Clone();
+        """);
 
     public override string Name => ToolName;
 
@@ -99,7 +99,7 @@ internal sealed class WriteSectionFunction(AssistTurn turn) : AIFunction
 
     private bool askedForChart;
 
-    private static readonly JsonElement Schema = JsonDocument.Parse("""
+    private static readonly JsonElement Schema = JsonElement.Parse("""
         {
           "type": "object",
           "properties": {
@@ -108,7 +108,7 @@ internal sealed class WriteSectionFunction(AssistTurn turn) : AIFunction
           },
           "required": ["text"]
         }
-        """).RootElement.Clone();
+        """);
 
     public override string Name => ToolName;
 
