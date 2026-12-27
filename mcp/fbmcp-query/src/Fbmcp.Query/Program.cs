@@ -72,7 +72,7 @@ builder.Services.AddAuthentication().AddMcp(options =>
 
 builder.Services.AddMcpServer(options =>
     {
-        options.ServerInfo = new() { Name = "fbmcp-query", Title = "fbmcp query", Version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "4.0.0" };
+        options.ServerInfo = new() { Name = "fbmcp-query", Title = "fbmcp query", Version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "4.1.0" };
         options.ServerInstructions =
             "Answers analytical questions across arbitrary workflows (event logs, financial series, school data, real-estate records, timed or dateless) " +
             "from fbmcp-c's data. For 'is anything wrong' or 'what needs attention', start with workflow_overview. Otherwise start with " +

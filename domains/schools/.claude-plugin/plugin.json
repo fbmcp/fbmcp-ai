@@ -1,6 +1,6 @@
 {
   "name": "fbmcp-schools",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "description": "Ask about school datasets: grades per school, class or subject, at-risk students, and what sets groups of students apart, without exposing personal data.",
   "author": {
     "name": "Ioannis Brant-Ioannidis"

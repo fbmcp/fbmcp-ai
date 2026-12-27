@@ -43,7 +43,7 @@ internal sealed class McpQueryTools(IOptions<QueryOptions> options, IAuthTokenSe
         }, http.CreateClient(HttpClientName), logs);
         McpClient client = await McpClient.CreateAsync(transport, new McpClientOptions
         {
-            ClientInfo = new() { Name = "fbmcp-assist", Version = typeof(McpQueryTools).Assembly.GetName().Version?.ToString(3) ?? "4.0.0" },
+            ClientInfo = new() { Name = "fbmcp-assist", Version = typeof(McpQueryTools).Assembly.GetName().Version?.ToString(3) ?? "4.1.0" },
         }, logs, ct).ConfigureAwait(false);
         try
         {

@@ -1,6 +1,6 @@
 {
   "name": "fbmcp-real-estate",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "description": "Ask about the property market (median prices, trends, areas, property types) and your own houses in fbmcp-crud (bookings, ledger, maintenance, summaries).",
   "author": {
     "name": "Ioannis Brant-Ioannidis"

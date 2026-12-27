@@ -1,6 +1,6 @@
 {
   "name": "fbmcp-hotels",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "description": "Ask about hotels: occupancy, ADR, RevPAR, revenue, GOP, booking pace, channels and cancellations, per property or for the portfolio.",
   "author": {
     "name": "Ioannis Brant-Ioannidis"

@@ -1,6 +1,6 @@
 # Platform Skills and Plugins
 
-The `platform/` directory contains three cross-domain plugins registered in `.claude-plugin/marketplace.json` (version `4.0.0`).
+The `platform/` directory contains three cross-domain plugins registered in `.claude-plugin/marketplace.json` (version `4.1.0`).
 
 ## 1. `platform/fbmcp-admin`
 

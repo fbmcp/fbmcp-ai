@@ -57,7 +57,7 @@ Key differences:
 
 ## 5. Domain Packs and Platform Plugins
 
-`.claude-plugin/marketplace.json` registers 8 plugins (version `4.0.0`):
+`.claude-plugin/marketplace.json` registers 8 plugins (version `4.1.0`):
 - **5 domain plugins** under `domains/` (`fbmcp-monitoring`, `fbmcp-hotels`, `fbmcp-real-estate`, `fbmcp-schools`, `fbmcp-financial`), each with `.claude-plugin/plugin.json`, `.mcp.json`, `domain.json`, `assistant/prompt.md` (plus `assistant/houses.md` for `real-estate`), and `skills/*/SKILL.md`.
 - **3 platform plugins** under `platform/`:
   - `fbmcp-admin` (connects to `fbmcp-admin` MCP, includes `fbmcp-rule-from-logs` skill)

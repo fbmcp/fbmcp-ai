@@ -52,7 +52,7 @@ builder.Services.AddAuthentication().AddMcp(options =>
 
 builder.Services.AddMcpServer(options =>
     {
-        options.ServerInfo = new() { Name = "fbmcp-houses-mcp", Title = "fbmcp houses", Version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "4.0.0" };
+        options.ServerInfo = new() { Name = "fbmcp-houses-mcp", Title = "fbmcp houses", Version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "4.1.0" };
         options.ServerInstructions =
             "Reads the signed-in user's own houses in fbmcp-crud: the houses, their bookings, maintenance tasks and ledger, " +
             "and fbmcp-crud's summaries of them. Read-only. Start with list_houses to get house ids. For what needs the user use needs_me. For totals use " +
