@@ -8,6 +8,7 @@ using Fbmcp.Auth;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.AspNetCore.Authentication;
 using ModelContextProtocol.Authentication;
+using ModelContextProtocol.Server;
 
 Fbmcp.Integrity.StartupIntegrity.VerifyOnStartup("fbmcp-query");
 
@@ -86,6 +87,14 @@ builder.Services.AddMcpServer(options =>
         {
             options.ServerInstructions += $" This endpoint serves the {domain} domain only: list_workflows lists its workflows, " +
                 "a workflow of another domain is not found, and 'every workflow' means every workflow of this domain.";
+            // Alerts, traces and the service map are about monitored systems: other domains do not have them.
+            if (domain != DomainScope.Monitoring && options.ToolCollection is { } tools)
+            {
+                foreach (string name in MonitoringTools.MonitoringOnly)
+                {
+                    if (tools.TryGetPrimitive(name, out McpServerTool? tool)) tools.Remove(tool);
+                }
+            }
         }
         return Task.CompletedTask;
     })

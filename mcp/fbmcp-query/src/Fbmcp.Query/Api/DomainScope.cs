@@ -12,8 +12,11 @@ internal sealed class DomainScope
 {
     public const string RouteKey = "domain";
 
+    /// <summary>The domain whose workflows are about the customer's own systems.</summary>
+    public const string Monitoring = "monitoring";
+
     /// <summary>The domains, as fbmcp-c names them (fbmcp-c docs/features/datasets.md, "The domain").</summary>
-    public static readonly IReadOnlyList<string> Known = ["monitoring", "schools", "hotels", "financial", "real-estate"];
+    public static readonly IReadOnlyList<string> Known = [Monitoring, "schools", "hotels", "financial", "real-estate"];
 
     private static readonly object IdsKey = new();
     private readonly Func<string?> _domain;

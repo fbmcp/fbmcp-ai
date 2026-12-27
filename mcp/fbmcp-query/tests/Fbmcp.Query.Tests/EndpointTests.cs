@@ -4,8 +4,14 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Fbmcp.Auth;
+using Fbmcp.Query.Tools;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using ModelContextProtocol.Client;
 
 namespace Fbmcp.Query.Tests;
 
@@ -81,6 +87,39 @@ public sealed class EndpointTests : IClassFixture<EndpointTests.Factory>
         using HttpResponseMessage response = await http.PostAsync(new Uri(path, UriKind.Relative), body);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/mcp/real-estate", false)]
+    [InlineData("/mcp/financial", false)]
+    [InlineData("/mcp/monitoring", true)]
+    [InlineData("/mcp", true)]
+    public async Task Only_monitoring_has_the_alert_and_trace_tools(string path, bool monitoring)
+    {
+        // The order of the calls must not matter: a session may not change the tools of another.
+        using WebApplicationFactory<Program> host = _factory.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddTransient<AuthApiClient, AnyUser>()));
+        await ToolNames(host, "/mcp/real-estate");
+        string[] tools = await ToolNames(host, path);
+
+        Assert.All(MonitoringTools.MonitoringOnly, name => Assert.Equal(monitoring, tools.Contains(name)));
+        Assert.Contains("list_workflows", tools);
+        Assert.Contains("export_report_markdown", tools);
+    }
+
+    private static async Task<string[]> ToolNames(WebApplicationFactory<Program> host, string path)
+    {
+        using HttpClient http = host.CreateClient();
+        http.DefaultRequestHeaders.Authorization = new("Bearer", "a-token");
+        await using var transport = new HttpClientTransport(new() { Endpoint = new Uri(http.BaseAddress!, path), TransportMode = HttpTransportMode.StreamableHttp }, http);
+        await using McpClient client = await McpClient.CreateAsync(transport);
+        return [.. (await client.ListToolsAsync()).Select(t => t.Name)];
+    }
+
+    /// <summary>fbmcp-a for these tests: every token is a viewer's.</summary>
+    private sealed class AnyUser(IMemoryCache cache, IOptions<AuthOptions> options) : AuthApiClient(new HttpClient(), cache, options)
+    {
+        public override Task<AuthUser?> IntrospectAsync(string token, CancellationToken ct) =>
+            Task.FromResult<AuthUser?>(new AuthUser("u1", "ann", ["viewer"]));
     }
 
     [Fact]

@@ -13,6 +13,7 @@
 
 `DomainScope.Known` defines the five valid domains: `monitoring`, `schools`, `hotels`, `financial`, `real-estate`. On a domain-scoped route:
 - `ConfigureSessionOptions` appends domain-scoping instructions to the MCP `ServerInstructions`.
+- On every domain except `monitoring`, the session has none of the tools in `MonitoringTools.MonitoringOnly` (alerts, traces, topology, root cause, change events and monitoring status). `get_log_patterns` and `export_report_markdown` stay.
 - `OperatorClient` caches the domain's workflow IDs per HTTP request (`HttpContext.Items`) and rejects access to workflows outside that domain.
 
 ## Authentication and Token Exchange

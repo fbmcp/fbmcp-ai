@@ -16,6 +16,10 @@ namespace Fbmcp.Query.Tools;
 [McpServerToolType]
 internal sealed class MonitoringTools(OperatorClient api)
 {
+    /// <summary>The tools only the monitoring domain has. The rest, log patterns and report export, read any domain's data.</summary>
+    public static readonly IReadOnlyList<string> MonitoringOnly =
+        ["get_monitoring_status", "list_alerts", "get_alert", "list_traces", "get_trace", "get_topology", "analyze_root_cause", "list_change_events"];
+
     [McpServerTool(Name = "get_monitoring_status", Title = "Get monitoring health status", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Returns the server-evaluated monitoring verdict, KPIs, attention items, and per-entity health states for one workspace or all monitoring workspaces.")]
     public Task<JsonNode> GetMonitoringStatus(
