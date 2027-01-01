@@ -13,7 +13,7 @@ namespace Fbmcp.Houses.Tools;
 
 /// <summary>
 /// Read-only tools over the signed-in user's own houses in fbmcp-crud: the houses, their bookings, tenants,
-/// platforms, reviews, maintenance and money. Nothing here changes anything; another user's house is "not found".
+/// platforms, reviews, maintenance, money and what guests should know. Nothing here changes anything; another user's house is "not found".
 /// </summary>
 [McpServerToolType]
 internal sealed class HouseTools(CrudClient api)
@@ -41,6 +41,27 @@ internal sealed class HouseTools(CrudClient api)
     [Description("One of the user's houses, with every field fbmcp-crud keeps for it.")]
     public Task<JsonNode> GetHouse([Description(HouseIdHelp)] string houseId, CancellationToken ct = default) =>
         Run(() => api.HouseAsync(Id(houseId), ct));
+
+    [McpServerTool(Name = "good_to_know", Title = "What guests should know", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("What the owner wrote about one house for its guests and tenants, such as parking, Wi-Fi, pets or how to get in: all of " +
+        "it, in 'items'. 'text' is the fact, or the answer to 'question'; always give its 'caveat' too. 'audience' says who may be told: " +
+        "'booked' is only guests with a confirmed booking and tenants, 'anyone' is everybody. The user may see both. What is not in it, the owner has not written: say so, never guess.")]
+    public Task<JsonNode> GoodToKnow([Description(HouseIdHelp)] string houseId, CancellationToken ct = default) =>
+        Run(async () => Words(await api.FactsAsync(Id(houseId), ct).ConfigureAwait(false)));
+
+    /// <summary>The entries without what says nothing to a reader: ids, times and how much room is left.</summary>
+    private static JsonObject Words(JsonNode facts)
+    {
+        JsonArray items = facts["items"]!.AsArray();
+        foreach (JsonObject f in items.OfType<JsonObject>())
+        {
+            foreach (string field in (string[])["id", "houseId", "createdAt", "updatedAt"])
+            {
+                f.Remove(field);
+            }
+        }
+        return new JsonObject { ["items"] = items.DeepClone() };
+    }
 
     [McpServerTool(Name = "portfolio_summary", Title = "All my houses in numbers", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("fbmcp-crud's summary of all the user's houses: revenue (confirmed bookings and ledger income), costs " +

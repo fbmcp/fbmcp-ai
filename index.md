@@ -16,7 +16,7 @@ Map of all repository documentation in `fbmcp-ai`.
 
 - [docs/features/fbmcp-assist.md](./docs/features/fbmcp-assist.md) — Chat SSE streaming, LLM provider abstraction, model profiles, tile validation, report drafting/summaries, rate limiting, and usage tracking.
 - [docs/features/fbmcp-query.md](./docs/features/fbmcp-query.md) — Read-only HTTP MCP server over `fbmcp-c`, domain-scoped `/mcp/{domain}` routing, and complete tool reference.
-- [docs/features/fbmcp-admin.md](./docs/features/fbmcp-admin.md) — Operator and admin HTTP MCP server for `fbmcp-c` and `fbmcp-assist`, including two-step config save confirmation and MCP elicitation.
+- [docs/features/fbmcp-admin.md](./docs/features/fbmcp-admin.md) — Admin HTTP MCP server for `fbmcp-c` and `fbmcp-assist`, including two-step config save confirmation and MCP elicitation.
 - [docs/features/fbmcp-houses-mcp.md](./docs/features/fbmcp-houses-mcp.md) — Read-only real-estate HTTP MCP server over `fbmcp-crud` for a signed-in user's properties, bookings, tenancies, maintenance, and finances.
 - [docs/features/engine-mcp-servers.md](./docs/features/engine-mcp-servers.md) — Local stdio MCP servers (`fbme-mcp`, `fbmp-mcp`, `fbmdr-mcp`, `fbmcp-w-mcp`), CLI options, path guards, and tool catalogs.
 - [docs/features/domain-packs.md](./docs/features/domain-packs.md) — Structure and compilation of the five domain packs (`monitoring`, `schools`, `hotels`, `financial`, `real-estate`) and `.claude-plugin/marketplace.json`.

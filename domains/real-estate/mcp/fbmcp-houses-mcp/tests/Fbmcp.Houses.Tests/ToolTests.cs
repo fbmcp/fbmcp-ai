@@ -75,6 +75,19 @@ public class ToolTests
     }
 
     [Fact]
+    public async Task What_guests_should_know_is_read_whole_with_who_may_be_told()
+    {
+        (HouseTools tools, FakeHandler h) = Create(body: """
+            {"items":[{"id":"f1","houseId":"h1","text":"One space.","question":"Parking?","caveat":"No vans.","topic":null,"audience":"booked","createdAt":"x","updatedAt":"x"}],"used":26,"limit":5000}
+            """);
+
+        JsonNode result = await tools.GoodToKnow(House);
+
+        Assert.Equal("""{"items":[{"text":"One space.","question":"Parking?","caveat":"No vans.","topic":null,"audience":"booked"}]}""", result.ToJsonString());
+        Assert.Equal($"/api/v1/houses/{House}/facts", Assert.Single(h.Requests).RequestUri!.PathAndQuery);
+    }
+
+    [Fact]
     public async Task A_refusal_names_the_field_that_is_wrong()
     {
         (HouseTools tools, _) = Create(HttpStatusCode.BadRequest, """{"title":"Bad","errors":{"to":["Ask for 1 to 100 days."]}}""");

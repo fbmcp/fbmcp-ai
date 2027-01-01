@@ -1,2 +1,10 @@
 .DS_Store
 .fbmcp-local/
+
+# What the .NET and Python tools make
+bin/
+obj/
+TestResults/
+*.user
+__pycache__/
+.venv/

@@ -23,11 +23,12 @@
 
 ## Configuration Options
 
-- `FbmcpC:BaseUrl` (default `http://localhost:5080`) and `FbmcpC:Timeout` (default `30s`)
+- `FbmcpC:BaseUrl` (default `https://localhost:5081`) and `FbmcpC:Timeout` (default `30s`)
 - `Keycloak:Authority` (default `http://localhost:8080/realms/fbmcp`) and `Keycloak:ClientId` (default `fbmcp-mcp`)
 - `Mcp:PublicUrl` (default `http://localhost:5090/mcp`)
 - `Mcp:PortalUrl` (optional `daph` URL used by `PortalLinks` to attach clickable portal links to answers)
-- `Auth:ServiceUrl`, `Auth:ServiceSecret`, `Auth:Audience`
+- `Auth:ServiceUrl`, `Auth:Audience`
+- `Service:Certificates` (required), `Service:Port` (`5090`), `Service:LocalPort` (`5091`)
 
 ## MCP Tools (All Read-Only, Idempotent)
 
@@ -74,7 +75,7 @@
 - `export_report_markdown` — Exports a report as Markdown.
 
 ### System (`SystemTools`)
-- `list_runs` — Lists workflow ingestion runs.
-- `get_run` — Retrieves details for one run.
-- `list_agents` — Lists registered ingestion agents.
+- `list_runs` — Lists workflow ingestion runs. Needs `operations.read`.
+- `get_run` — Retrieves details for one run. Needs `operations.read`.
+- `list_agents` — Lists registered ingestion agents. Needs `operations.read`.
 - `whoami` — Returns the authenticated user's identity and roles.

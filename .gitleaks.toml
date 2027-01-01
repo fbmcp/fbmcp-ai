@@ -1,0 +1,8 @@
+# What the secret scan may pass over. Everything else it knows stays on.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "An invented key in the tests of the model settings"
+regexTarget = "line"
+regexes = ['oc_sk_test_1234abcd']

@@ -18,7 +18,7 @@ internal sealed class LicenseTools(OperatorClient api)
     public Task<JsonNode?> ListLicenses(CancellationToken ct = default) => Run(() => api.LicensesAsync(ct));
 
     [McpServerTool(Name = "upload_license", Title = "Upload a license", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Installs a license for fbmcp-c or daph. fbmcp-c checks it before keeping it. Needs the admin role.")]
+    [Description("Installs a license for fbmcp-c or daph. fbmcp-c checks it before keeping it.")]
     public Task<JsonNode?> UploadLicense(
         [Description("fbmcp-c or daph.")] string product,
         [Description("The license text, exactly as delivered.")] string license,

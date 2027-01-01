@@ -4,6 +4,7 @@
 using System.Text;
 using Fbmcp.Assist.Llm;
 using Fbmcp.Assist.Tools;
+using Fbmcp.Auth;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
@@ -40,7 +41,7 @@ internal sealed record ChatRequest(
     IReadOnlyList<ChatTurn>? Messages, DashboardContext? Dashboard, string? ConversationId = null, ScopeContext? Scope = null,
     string? Mode = null, SectionRequest? Section = null);
 
-/// <summary>A vertical as daph's Settings > AI prompts shows it: the shipped module (read-only) and starter questions.</summary>
+/// <summary>A vertical as daph's Administration > AI prompts shows it: the shipped module (read-only) and starter questions.</summary>
 internal sealed record VerticalDto(string Preset, string Title, string Module, IReadOnlyList<string> Starters);
 
 /// <summary>
@@ -69,20 +70,20 @@ internal static partial class ChatEndpoints
             ModelProfile profile = o.ResolvedProfile;
             return settings.Enabled
                 ? TypedResults.Ok(new InfoDto(true, o.IsAnthropic ? "anthropic" : "openai", o.ResolvedModel, o.IsCloud, o.MaxToolRounds, o.Host,
-                    profile.Name, o.DailyTokensPerUser, query.Value.HasHouses))
+                    profile.Name, o.DailyTokensPerUser, query.Value.HasHouses && o.MaySeePeople))
                 : TypedResults.Ok(new InfoDto(false, "", "", false, o.MaxToolRounds, ""));
-        }).RequireAuthorization().RequireCors(Cors.Portal);
+        }).RequireAuthorization(Permissions.AssistantUse);
 
-        // The shipped modules and starter questions, for Settings > AI prompts and the chat's empty state.
-        app.MapGet("/v1/verticals", (IOptions<QueryOptions> query) => TypedResults.Ok<IReadOnlyList<VerticalDto>>(
-            [.. Verticals.All.Concat(query.Value.HasHouses ? [Verticals.Houses] : []).Select(v => new VerticalDto(v.Preset, v.Title, v.Module.Trim(), v.Starters))]))
-            .RequireAuthorization().RequireCors(Cors.Portal);
+        // The shipped modules and starter questions, for Administration > AI prompts and the chat's empty state.
+        app.MapGet("/v1/verticals", (ModelSettings settings, IOptions<QueryOptions> query) => TypedResults.Ok<IReadOnlyList<VerticalDto>>(
+            [.. Verticals.All.Concat(query.Value.HasHouses && settings.Current.MaySeePeople ? [Verticals.Houses] : []).Select(v => new VerticalDto(v.Preset, v.Title, v.Module.Trim(), v.Starters))]))
+            .RequireAuthorization(Permissions.AssistantUse);
 
         // Questions and tokens per user, model and UTC day (admins).
-        app.MapGet("/v1/usage", (int? days, UsageLedger usage) => TypedResults.Ok(usage.Recent(days ?? 30)))
-            .RequireAuthorization(Fbmcp.Auth.AuthPolicies.Admin).RequireCors(Cors.Portal);
+        app.MapGet("/v1/usage", async (int? days, UsageLedger usage, CancellationToken ct) => TypedResults.Ok(await usage.RecentAsync(days ?? 30, ct).ConfigureAwait(false)))
+            .RequireAuthorization(Permissions.UsageRead);
 
-        app.MapPost("/v1/chat", ChatAsync).RequireAuthorization().RequireCors(Cors.Portal).RequireRateLimiting(ChatRateLimit.Policy);
+        app.MapPost("/v1/chat", ChatAsync).RequireAuthorization(Permissions.AssistantUse).RequireRateLimiting(ChatRateLimit.Policy);
     }
 
     /// <summary>Checks the request; null when it is good.</summary>
@@ -142,7 +143,7 @@ internal static partial class ChatEndpoints
         ChatRequest body, HttpContext http, IChatClient model, IQueryTools queryTools, TileChecker checker,
         ModelSettings settings, PromptStore prompts, UsageLedger usage, TimeProvider clock, IOptions<QueryOptions> query, ILoggerFactory logs)
     {
-        if (Validate(body, query.Value.HasHouses) is { } errors)
+        if (Validate(body, query.Value.HasHouses && settings.Current.MaySeePeople) is { } errors)
         {
             await TypedResults.ValidationProblem(errors).ExecuteAsync(http).ConfigureAwait(false);
             return;
@@ -152,16 +153,33 @@ internal static partial class ChatEndpoints
             await TypedResults.Problem(Off, statusCode: StatusCodes.Status409Conflict).ExecuteAsync(http).ConfigureAwait(false);
             return;
         }
+        LlmOptions o = settings.Current;
+        (string userId, string userName) = UsageLedger.Who(http.User);
+        Reservation reserved = await usage.ReserveAsync(userId, userName, o.ResolvedModel, o.TokensPerAnswer, o.DailyTokensPerUser, http.RequestAborted).ConfigureAwait(false);
+        if (reserved.Id is not { } reservation)
+        {
+            (string why, int status) = UsageLedger.Why(reserved);
+            await TypedResults.Problem(why, statusCode: status).ExecuteAsync(http).ConfigureAwait(false);
+            return;
+        }
+        var meter = new TokenMeter(o.TokensPerAnswer);
+        try
+        {
+            await AnswerAsync(body, http, model, queryTools, checker, settings, prompts, meter, reserved.UserToday, clock, logs).ConfigureAwait(false);
+        }
+        finally
+        {
+            await usage.SettleAsync(reservation, meter).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task AnswerAsync(
+        ChatRequest body, HttpContext http, IChatClient model, IQueryTools queryTools, TileChecker checker,
+        ModelSettings settings, PromptStore prompts, TokenMeter meter, long usedToday, TimeProvider clock, ILoggerFactory logs)
+    {
         string subject = http.Request.Headers[HeaderNames.Authorization].ToString()["Bearer ".Length..].Trim();
         LlmOptions o = settings.Current;
         ILogger log = logs.CreateLogger("Fbmcp.Assist.Chat");
-        string userId = http.User.FindFirst("sub")?.Value ?? "";
-        string userName = http.User.FindFirst("preferred_username")?.Value is { Length: > 0 } n ? n : userId;
-        if (o.DailyTokensPerUser > 0 && usage.TodayTokens(userId) >= o.DailyTokensPerUser)
-        {
-            await TypedResults.Problem(DailyLimit(o.DailyTokensPerUser), statusCode: StatusCodes.Status429TooManyRequests).ExecuteAsync(http).ConfigureAwait(false);
-            return;
-        }
         string mode = body.Mode ?? ChatModes.Chat;
         ModelProfile profile = o.ResolvedProfile;
         bool houses = Verticals.IsHouses(body.Scope?.Preset);
@@ -179,7 +197,6 @@ internal static partial class ChatEndpoints
         CancellationToken ct = timeout.Token;
         using var turn = new AssistTurn(http.Response, subject);
         using IDisposable session = ModelSession.Use("fbmcp-assist-" + (body.ConversationId ?? Guid.NewGuid().ToString("N")));
-        long inputTokens = 0, outputTokens = 0;
         try
         {
             // A rewrite reads no data: it gets no tools at all.
@@ -202,11 +219,13 @@ internal static partial class ChatEndpoints
 
             string notes = vertical is null || houses ? "" : await prompts.NotesAsync(vertical.Preset, subject, ct).ConfigureAwait(false);
             var context = new PromptContext(profile.CompactPrompt, mode, vertical, notes, body.Scope, body.Section);
-            List<ChatMessage> messages = [new(ChatRole.System, Prompt.Build(clock.GetUtcNow(), body.Dashboard, o.MaxToolRounds, context))];
+            string prompt = Prompt.Build(clock.GetUtcNow(), body.Dashboard, o.MaxToolRounds, context);
+            List<ChatMessage> messages = [new(ChatRole.System, prompt) { AdditionalProperties = new() { [PromptCacheClient.StableLength] = Prompt.StableLength(prompt) } }];
             messages.AddRange(Recent(body.Messages!, profile.HistoryAnswers).Select(m => new ChatMessage(m.Role == "user" ? ChatRole.User : ChatRole.Assistant, m.Content)));
 
             // Every model call of this answer, the retry's included, counts against one budget: MaxToolRounds.
-            using var counted = new CountingChatClient(model);
+            // And every one is counted in tokens.
+            using var counted = new CountingChatClient(new MeteredModel(model, meter), meter, keepTools: o.IsAnthropic);
             using var loop = new FunctionInvokingChatClient(counted, logs)
             {
                 MaximumIterationsPerRequest = o.MaxToolRounds,
@@ -235,11 +254,6 @@ internal static partial class ChatEndpoints
                 {
                     updates.Add(update);
                     if (update.FinishReason is { } finish) finishes.Add(finish.Value);
-                    foreach (UsageContent u in update.Contents.OfType<UsageContent>())
-                    {
-                        inputTokens += u.Details.InputTokenCount ?? 0;
-                        outputTokens += u.Details.OutputTokenCount ?? 0;
-                    }
                     if (update.Contents.Any(c => c is FunctionCallContent or FunctionResultContent))
                     {
                         toolSinceText = true;
@@ -269,7 +283,7 @@ internal static partial class ChatEndpoints
                 ChatModes.Rewrite => false,
                 _ => (turn.Tiles == 0 && !HasAnswer(answer.ToString())) || IsPlanOnly(lastRound.ToString()),
             };
-            if (left > 0 && missing)
+            if (left > 0 && missing && !meter.Spent)
             {
                 // Models sometimes end with nothing, with only copies of daph's notes (which daph hides), or with only
                 // what they were about to do ("I'll compare totals with the previous week ..."): the user would see no
@@ -301,7 +315,7 @@ internal static partial class ChatEndpoints
                     await turn.ErrorAsync(OutOfTokens(o.MaxOutputTokens), ct).ConfigureAwait(false);
                 }
             }
-            await turn.DoneAsync(inputTokens, outputTokens, ct).ConfigureAwait(false);
+            await turn.DoneAsync(meter.Input, meter.Output, LimitNotice(usedToday + meter.Input + meter.Output, o.DailyTokensPerUser), ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested)
         {
@@ -311,15 +325,10 @@ internal static partial class ChatEndpoints
         {
             await turn.ErrorAsync(Off, CancellationToken.None).ConfigureAwait(false);
         }
-        catch (Exception e) when (e is OperationCanceledException or Fbmcp.Auth.AuthServiceException or HttpRequestException or InvalidOperationException
-                                      or ModelContextProtocol.McpException or System.ClientModel.ClientResultException or Anthropic.Exceptions.AnthropicException)
+        catch (Exception e) when (e is Fbmcp.Auth.AuthServiceException or ModelContextProtocol.McpException || ModelErrors.IsKnown(e))
         {
             AnswerFailed(log, e);
             await turn.ErrorAsync(Explain(e, houses), CancellationToken.None).ConfigureAwait(false);
-        }
-        finally
-        {
-            usage.Record(userId, userName, o.ResolvedModel, inputTokens, outputTokens);
         }
     }
 
@@ -337,7 +346,7 @@ internal static partial class ChatEndpoints
     }
 
     /// <summary>Counts the calls to the model of one answer, so a retry stays within the answer's budget.</summary>
-    private sealed class CountingChatClient(IChatClient inner) : DelegatingChatClient(inner)
+    private sealed class CountingChatClient(IChatClient inner, TokenMeter meter, bool keepTools) : DelegatingChatClient(inner)
     {
         private int runCalls;
         private int runRounds;
@@ -346,8 +355,9 @@ internal static partial class ChatEndpoints
 
         /// <summary>
         /// Starts a run of the loop that may make <paramref name="rounds"/> rounds of tool calls. Its call after the last
-        /// round is the one that must write the answer, so it gets no tools: a model that keeps calling tools there would
-        /// end the answer with nothing.
+        /// round, or after the tokens set aside for the answer are used, is the one that must write the answer, so it gets no tools: a model that keeps calling tools there would
+        /// end the answer with nothing. Claude still gets their list and is told not to call any: without the list it
+        /// would have to read everything again at the full price.
         /// </summary>
         public void StartRun(int rounds)
         {
@@ -358,12 +368,12 @@ internal static partial class ChatEndpoints
         private ChatOptions? Next(ChatOptions? options)
         {
             Calls++;
-            if (++runCalls <= runRounds || options is null)
+            if ((++runCalls <= runRounds && !meter.Spent) || options is null)
             {
                 return options;
             }
             ChatOptions last = options.Clone();
-            last.Tools = null;
+            if (!keepTools) last.Tools = null;
             last.ToolMode = ChatToolMode.None;
             return last;
         }
@@ -380,8 +390,13 @@ internal static partial class ChatEndpoints
     }
 
     /// <summary>What daph shows when the user used their tokens for the day.</summary>
-    internal static string DailyLimit(long tokens) =>
-        $"You used today's {tokens:N0} tokens for the assistant. It answers again tomorrow (UTC), or an admin can raise the limit (LLM_DAILY_TOKENS_PER_USER).";
+    internal const string LimitReached = "You've reached today's limit. You can ask again tomorrow.";
+
+    /// <summary>What daph shows from 80% of the day's limit on. The answer that crosses the limit is always finished.</summary>
+    internal static string? LimitNotice(long used, long limit) =>
+        limit <= 0 || used < limit * 0.8 ? null
+        : used >= limit ? LimitReached
+        : "You're close to today's limit. Tomorrow you start fresh.";
 
     internal const string NoOutline = "The model did not propose an outline. Try again, or write the sections yourself.";
 
@@ -396,7 +411,7 @@ internal static partial class ChatEndpoints
         "(From the portal, not the user.) You did not write the section. Call write_section now with the text, using the data you already read.";
 
     /// <summary>What daph shows when AI mode is off.</summary>
-    internal const string Off = "AI mode is off. An admin can switch it on in Settings > AI model.";
+    internal const string Off = "AI mode is off. An admin can switch it on in Administration > AI model.";
 
     /// <summary>What daph shows when the model used all its output tokens before it wrote an answer.</summary>
     internal static string OutOfTokens(int limit) =>
@@ -454,7 +469,7 @@ internal static partial class ChatEndpoints
     private static partial void AnswerFailed(ILogger logger, Exception error);
 
     /// <summary>A message for the user. It never holds prompts, tokens or tool results.</summary>
-    internal static string Explain(Exception e, bool houses = false) => e switch
+    internal static string Explain(Exception e, bool houses = false) => ModelErrors.Cause(e) switch
     {
         ModelContextProtocol.McpException when houses => "Your houses could not be read. Try again in a moment.",
         HttpRequestException when houses => "Your houses or the model could not be reached. Try again in a moment.",

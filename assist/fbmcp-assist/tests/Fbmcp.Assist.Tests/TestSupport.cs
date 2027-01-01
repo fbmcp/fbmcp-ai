@@ -8,6 +8,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using Fbmcp.Assist.Chat;
+using Fbmcp.Assist.Llm;
 using Fbmcp.Assist.Tools;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -17,6 +18,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Fbmcp.Auth;
+using Fbmcp.Auth.Identity;
+using Fbmcp.Auth.Tests;
+using Fbmcp.Auth.Keys;
 
 namespace Fbmcp.Assist.Tests;
 
@@ -49,7 +53,6 @@ internal sealed class TestAuthApi() : AuthApiClient(
     Microsoft.Extensions.Options.Options.Create(new AuthOptions
     {
         ServiceUrl = new Uri("http://fbmcp-a.test"),
-        ServiceSecret = "test-secret",
         Audience = "fbmcp-assist",
     }))
 {
@@ -89,7 +92,7 @@ internal sealed class TestAuthApi() : AuthApiClient(
                 roles.AddRange(list.EnumerateArray().Where(r => r.ValueKind == JsonValueKind.String).Select(r => r.GetString()!));
             }
         }
-        return Task.FromResult<AuthUser?>(new AuthUser(sub, name, roles));
+        return Task.FromResult<AuthUser?>(new AuthUser(sub, name, roles) { SignedInAt = DateTimeOffset.UtcNow });
     }
 
     public override Task<AuthUser> MeAsync(string token, CancellationToken ct) =>
@@ -130,6 +133,9 @@ internal sealed class FakeQueryTools : IQueryTools
 internal sealed class ScriptedModel : IChatClient
 {
     public Queue<Func<IList<ChatMessage>, ChatResponseUpdate[]>> Script { get; } = new();
+    /// <summary>False: like a server that never says what a call used.</summary>
+    public bool ReportsUse { get; set; } = true;
+
     public List<List<ChatMessage>> Seen { get; } = [];
     public List<int> ToolCounts { get; } = []; // how many tools each call was offered
     public List<ChatOptions?> Options { get; } = [];
@@ -164,6 +170,10 @@ internal sealed class ScriptedModel : IChatClient
             await Task.Yield();
             yield return u;
         }
+        if (ReportsUse && !updates.Any(u => u.Contents.OfType<UsageContent>().Any()))
+        {
+            yield return new(ChatRole.Assistant, [new UsageContent(new UsageDetails { InputTokenCount = 1, OutputTokenCount = 1 })]);
+        }
     }
 
     public static ChatResponseUpdate Call(string id, string name, Dictionary<string, object?> args) =>
@@ -175,6 +185,24 @@ internal sealed class ScriptedModel : IChatClient
 
     public void Dispose()
     {
+    }
+}
+
+internal sealed record CountedAnswer(string UserId, string UserName, string Model, long Reserved, long Input, long Output);
+
+/// <summary>Keeps the model settings for one test, or does not answer.</summary>
+internal sealed class SavedInMemory : ISavedModel
+{
+    public string? Text { get; set; }
+
+    public bool Up { get; set; } = true;
+
+    public Task<string?> ReadAsync(CancellationToken ct) => Up ? Task.FromResult(Text) : throw new KeysUnavailableException("test");
+
+    public Task WriteAsync(string settings, CancellationToken ct)
+    {
+        Text = Up ? settings : throw new KeysUnavailableException("test");
+        return Task.CompletedTask;
     }
 }
 
@@ -197,11 +225,20 @@ public sealed class AssistFactory : WebApplicationFactory<Program>
 
     internal FakeHandler FbmcpCPrompts { get; }
 
-    /// <summary>Where this instance counts tokens; a new file for each test.</summary>
-    internal string UsageFile { get; } = Path.Combine(Path.GetTempPath(), $"fbmcp-assist-usage-{Guid.NewGuid():N}.json");
+    /// <summary>fbmcp-c's counts.</summary>
+    internal FakeHandler Usage { get; }
 
-    /// <summary>What fbmcp-c sends with its internal calls; empty: they are off.</summary>
-    internal string InternalSecret { get; init; } = "test-internal";
+    /// <summary>The answers this service settled, with what was set aside for each.</summary>
+    internal List<CountedAnswer> Counted { get; } = [];
+
+    /// <summary>False: the installation's month is used up.</summary>
+    internal bool MonthLeft { get; set; } = true;
+
+    /// <summary>How many settlements get lost on their way.</summary>
+    internal int LostSettlements { get; set; }
+
+    /// <summary>False: fbmcp-c does not answer for the counts.</summary>
+    internal bool UsageUp { get; set; } = true;
 
     /// <summary>The daily token limit per user; 0: none.</summary>
     internal long DailyTokens { get; init; }
@@ -213,18 +250,61 @@ public sealed class AssistFactory : WebApplicationFactory<Program>
     internal FakeHandler ModelServer { get; } = new((_, _) => (HttpStatusCode.OK,
         """{"data":[{"id":"glm-flash","capabilities":{"tools":{"supported":true}}},{"id":"embed","capabilities":{"tools":{"supported":false}}},{"id":"big"}]}"""));
 
+    /// <summary>Whether the admin says that the model runs at a provider; null: nothing was said.</summary>
+    public bool? Cloud { get; init; }
+
     /// <summary>Where the user's own houses are read; empty: this installation has none.</summary>
     internal string HousesUrl { get; init; } = "";
 
     /// <summary>False: the deployment sets up no model, so AI mode starts off.</summary>
     internal bool Configured { get; init; } = true;
 
-    /// <summary>Where this instance keeps the model settings; a new file for each test unless set.</summary>
+    /// <summary>Where this instance keeps the model settings; a new place for each test unless set. Null: in the key service.</summary>
+    internal ISavedModel? Saved { get; init; } = new SavedInMemory();
+
+    /// <summary>The key service's settings, for <see cref="Saved"/> null.</summary>
+    internal IEnumerable<KeyValuePair<string, string?>> Keys { get; init; } = [];
+
+    /// <summary>A file with settings from before they were kept in the key service.</summary>
     internal string SettingsFile { get; init; } = Path.Combine(Path.GetTempPath(), $"fbmcp-assist-{Guid.NewGuid():N}.json");
 
     public AssistFactory()
     {
         FbmcpC = new FakeHandler((_, body) => Check(body));
+        var open = new Dictionary<string, JsonElement>();
+        Usage = new FakeHandler((req, body) =>
+        {
+            if (!UsageUp) return (HttpStatusCode.ServiceUnavailable, "");
+            string path = req.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/reservations", StringComparison.Ordinal))
+            {
+                JsonElement asked = JsonDocument.Parse(body).RootElement;
+                long day = Counted.Sum(c => c.Input + c.Output), daily = asked.GetProperty("dailyTokens").GetInt64();
+                string? reached = daily > 0 && day >= daily ? "day" : MonthLeft ? null : "month";
+                string id = Guid.NewGuid().ToString();
+                if (reached is null) open[id] = asked;
+                return (HttpStatusCode.OK, JsonSerializer.Serialize(new { id = reached is null ? id : null, reached, userToday = day }));
+            }
+            if (path.EndsWith("/settle", StringComparison.Ordinal))
+            {
+                if (LostSettlements-- > 0) return (HttpStatusCode.BadGateway, "");
+                if (!open.Remove(path.Split('/')[^2], out JsonElement asked)) return (HttpStatusCode.NotFound, "");
+                JsonElement used = JsonDocument.Parse(body).RootElement;
+                Counted.Add(new CountedAnswer(asked.GetProperty("userId").GetString()!, asked.GetProperty("userName").GetString()!, asked.GetProperty("model").GetString()!,
+                    asked.GetProperty("tokens").GetInt64(), used.GetProperty("inputTokens").GetInt64(), used.GetProperty("outputTokens").GetInt64()));
+                return (HttpStatusCode.NoContent, "");
+            }
+            return (HttpStatusCode.OK, JsonSerializer.Serialize(Counted.Select(c => new
+            {
+                day = "2026-12-01",
+                userId = c.UserId,
+                userName = c.UserName,
+                model = c.Model,
+                questions = 1,
+                inputTokens = c.Input,
+                outputTokens = c.Output,
+            })));
+        });
         FbmcpCPrompts = new FakeHandler((req, _) =>
         {
             string preset = req.RequestUri!.AbsolutePath.Split('/')[^1];
@@ -237,12 +317,10 @@ public sealed class AssistFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("Auth:ServiceUrl", "http://fbmcp-a.test");
-        builder.UseSetting("Auth:ServiceSecret", "test-secret");
         builder.UseSetting("Auth:Audience", "fbmcp-assist");
         builder.UseSetting("Query:HousesMcpUrl", HousesUrl);
-        builder.UseSetting("Internal:Secret", InternalSecret);
         builder.UseSetting("Llm:Provider", "openai");
-        builder.UseSetting("Llm:AllowedHosts", "llm.test, opencode.ai, elsewhere.example");
+        builder.UseSetting("Llm:AllowedHosts", "localhost, llm.test, opencode.ai, elsewhere.example");
         if (Configured)
         {
             builder.UseSetting("Llm:BaseUrl", "http://llm.test/v1");
@@ -255,12 +333,25 @@ public sealed class AssistFactory : WebApplicationFactory<Program>
             builder.UseSetting("Llm:Model", "");
             builder.UseSetting("Llm:ApiKey", "");
         }
+        foreach ((string name, string? value) in Keys)
+        {
+            builder.UseSetting(name, value);
+        }
         builder.UseSetting("Llm:SettingsFile", SettingsFile);
-        builder.UseSetting("Llm:UsageFile", UsageFile);
         builder.UseSetting("Llm:DailyTokensPerUser", DailyTokens.ToString(System.Globalization.CultureInfo.InvariantCulture));
         builder.UseSetting("Llm:Profile", Profile);
+        if (Cloud is { } cloud)
+        {
+            builder.UseSetting("Llm:Cloud", cloud ? "true" : "false");
+        }
         builder.ConfigureServices(s =>
         {
+            s.AddTestCaller(ServiceNames.Gateway);
+            if (Saved is { } saved)
+            {
+                s.RemoveAll<ISavedModel>();
+                s.AddSingleton(saved);
+            }
             s.RemoveAll<IChatClient>();
             s.AddSingleton<IChatClient>(Model);
             s.RemoveAll<IQueryTools>();
@@ -271,12 +362,14 @@ public sealed class AssistFactory : WebApplicationFactory<Program>
             s.AddSingleton<AuthApiClient, TestAuthApi>();
             s.AddHttpClient(TileChecker.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => FbmcpC);
             s.AddHttpClient(PromptStore.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => FbmcpCPrompts);
+            s.AddHttpClient(UsageLedger.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => Usage);
             s.AddHttpClient(Fbmcp.Assist.Llm.ModelSettings.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => ModelServer);
         });
     }
 
     public HttpClient Admin() => SignedIn("fbmcp-assist", "admin", "viewer");
 
+    /// <summary>A viewer when no role is given.</summary>
     public HttpClient SignedIn(string audience = "fbmcp-assist", params string[] roles)
     {
         HttpClient c = CreateClient();
@@ -289,7 +382,7 @@ public sealed class AssistFactory : WebApplicationFactory<Program>
             Subject = new ClaimsIdentity([new Claim("sub", "user-1"), new Claim("preferred_username", "elena")]),
             Claims = new Dictionary<string, object>
             {
-                ["resource_access"] = new Dictionary<string, object> { ["fbmcp-c"] = new Dictionary<string, object> { ["roles"] = roles } },
+                ["resource_access"] = new Dictionary<string, object> { ["fbmcp-c"] = new Dictionary<string, object> { ["roles"] = roles.Length == 0 ? ["viewer"] : roles } },
             },
         }));
         return c;

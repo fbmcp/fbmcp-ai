@@ -3,7 +3,7 @@
 
 namespace Fbmcp.Assist;
 
-/// <summary>Where fbmcp-c is. fbmcp-assist calls it only to check tile specs (<c>POST /api/v1/tiles/check</c>).</summary>
+/// <summary>Where fbmcp-c is. It checks tile specs, keeps the installation's notes and counts the tokens.</summary>
 internal sealed class FbmcpCOptions
 {
     public const string Section = "FbmcpC";
@@ -93,10 +93,13 @@ internal sealed class LlmOptions
     public string Profile { get; set; } = "";
 
     /// <summary>The most tokens (input and output) one user may use in a UTC day. 0: no limit.</summary>
-    public long DailyTokensPerUser { get; set; }
+    public long DailyTokensPerUser { get; set; } = 300_000;
 
-    /// <summary>Where the token counts per user and day are kept, relative to the content root.</summary>
-    public string UsageFile { get; set; } = "data/usage.json";
+    /// <summary>
+    /// The tokens set aside for one answer before it begins. An answer that used them reads no more data: its next call
+    /// to the model is the one that writes the answer.
+    /// </summary>
+    public long TokensPerAnswer { get; set; } = 150_000;
 
     /// <summary>The most model calls with tool calls in one answer. Each round is one call to the model.</summary>
     public int MaxToolRounds { get; set; } = 6;
@@ -108,8 +111,8 @@ internal sealed class LlmOptions
     public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(10);
 
     /// <summary>
-    /// Where the model settings an admin changes in daph are kept, relative to the content root. They win over
-    /// Provider, BaseUrl, Model, ApiKey and Cloud. The file holds the API key: keep it readable by this service only.
+    /// A file with model settings, relative to the content root. The settings are kept in the key service: a file that is
+    /// here at the start is moved there and removed.
     /// </summary>
     public string SettingsFile { get; set; } = "data/model-settings.json";
 
@@ -132,6 +135,13 @@ internal sealed class LlmOptions
     public string Host => BaseUrl?.Host ?? (IsAnthropic ? "api.anthropic.com" : "api.openai.com");
 
     public bool IsCloud => Cloud ?? (IsAnthropic || BaseUrl is null);
+
+    /// <summary>
+    /// Whether the model may be told about guests and tenants. Only one that runs where the admin has it under their own
+    /// control may: a provider's cloud never gets personal details of people who know nothing of it. An address does not show
+    /// who runs the model, so the admin has to have said that it is no cloud.
+    /// </summary>
+    public bool MaySeePeople => !IsAnthropic && BaseUrl is not null && Cloud == false;
 
     public string ResolvedModel => Model.Length > 0 ? Model : IsAnthropic ? "claude-opus-5-5" : "";
 
@@ -174,16 +184,4 @@ internal static class ModelProfiles
         "large" => Large,
         _ => cloud ? Large : Medium,
     };
-}
-
-/// <summary>Calls from fbmcp-c without a user: the summaries of automatic reports.</summary>
-internal sealed class InternalOptions
-{
-    public const string Section = "Internal";
-
-    /// <summary>
-    /// The secret fbmcp-c sends (its <c>Assist:Secret</c>). Empty: the internal endpoint is off. It is not fbmcp-a's
-    /// service secret, which allows much more.
-    /// </summary>
-    public string Secret { get; set; } = "";
 }

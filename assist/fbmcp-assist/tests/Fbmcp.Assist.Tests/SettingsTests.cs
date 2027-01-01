@@ -10,13 +10,12 @@ namespace Fbmcp.Assist.Tests;
 
 public sealed class SettingsTests : IDisposable
 {
-    private readonly AssistFactory f = new();
+    private readonly SavedInMemory saved = new();
+    private readonly AssistFactory f;
 
-    public void Dispose()
-    {
-        f.Dispose();
-        File.Delete(f.SettingsFile);
-    }
+    public SettingsTests() => f = new AssistFactory { Saved = saved };
+
+    public void Dispose() => f.Dispose();
 
     private static async Task<JsonNode> Json(HttpResponseMessage r) => JsonNode.Parse(await r.Content.ReadAsStringAsync())!;
 
@@ -35,7 +34,7 @@ public sealed class SettingsTests : IDisposable
         using HttpClient viewer = f.SignedIn("fbmcp-assist", "viewer");
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/v1/settings")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PutAsJsonAsync("/v1/settings", OpenCode)).StatusCode);
-        Assert.False(File.Exists(f.SettingsFile));
+        Assert.Null(saved.Text);
     }
 
     [Fact]
@@ -63,11 +62,11 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal("glm-flash", info["model"]!.GetValue<string>());
         Assert.True(info["cloud"]!.GetValue<bool>());
         Assert.Equal("opencode.ai", info["host"]!.GetValue<string>());
-        Assert.Contains("oc_sk_test_1234abcd", await File.ReadAllTextAsync(f.SettingsFile), StringComparison.Ordinal);
-        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(f.SettingsFile));
+        Assert.Contains("oc_sk_test_1234abcd", saved.Text, StringComparison.Ordinal);
+        Assert.False(File.Exists(f.SettingsFile));
 
         // A restart reads the saved change.
-        using var again = new AssistFactory { SettingsFile = f.SettingsFile };
+        using var again = new AssistFactory { Saved = saved };
         using HttpClient admin2 = again.Admin();
         JsonNode s = await Json(await admin2.GetAsync("/v1/settings"));
         Assert.Equal("glm-flash", s["model"]!.GetValue<string>());
@@ -83,7 +82,7 @@ public sealed class SettingsTests : IDisposable
         JsonNode errors = (await Json(r))["errors"]!;
         Assert.NotNull(errors["provider"]);
         Assert.NotNull(errors["baseUrl"]);
-        Assert.False(File.Exists(f.SettingsFile));
+        Assert.Null(saved.Text);
     }
 
     [Fact]
@@ -94,7 +93,7 @@ public sealed class SettingsTests : IDisposable
         using HttpResponseMessage r = await admin.PutAsJsonAsync("/v1/settings", new { baseUrl = "http://fbmcp-c:5080/v1" });
         Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
         Assert.Contains("fbmcp-c", (await Json(r))["errors"]!["baseUrl"]![0]!.GetValue<string>());
-        Assert.False(File.Exists(f.SettingsFile));
+        Assert.Null(saved.Text);
 
         using HttpResponseMessage known = await admin.PutAsJsonAsync("/v1/settings", new { baseUrl = "https://api.openai.com/v1" });
         Assert.Equal(HttpStatusCode.OK, known.StatusCode);
@@ -135,7 +134,6 @@ public sealed class SettingsTests : IDisposable
         using HttpResponseMessage on = await admin.PutAsJsonAsync("/v1/settings", OpenCode);
         Assert.True((await Json(on))["enabled"]!.GetValue<bool>());
         Assert.True((await Json(await admin.GetAsync("/v1/info")))["enabled"]!.GetValue<bool>());
-        File.Delete(bare.SettingsFile);
     }
 
     [Fact]
@@ -171,12 +169,12 @@ public sealed class SettingsTests : IDisposable
         Assert.False(s["apiKeySet"]!.GetValue<bool>());
         Assert.Null(s["baseUrl"]);
         Assert.True(running.IsCancellationRequested);
-        Assert.DoesNotContain("oc_sk_test", await File.ReadAllTextAsync(f.SettingsFile), StringComparison.Ordinal);
+        Assert.DoesNotContain("oc_sk_test", saved.Text, StringComparison.Ordinal);
         Assert.False((await Json(await admin.GetAsync("/v1/info")))["enabled"]!.GetValue<bool>());
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync("/v1/chat", Question())).StatusCode);
 
         // A restart stays off, although the deployment's own settings name a model.
-        using var again = new AssistFactory { SettingsFile = f.SettingsFile };
+        using var again = new AssistFactory { Saved = saved };
         using HttpClient admin2 = again.Admin();
         Assert.False((await Json(await admin2.GetAsync("/v1/info")))["enabled"]!.GetValue<bool>());
 
@@ -185,6 +183,90 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, noKey.StatusCode);
         using HttpResponseMessage on = await admin2.PutAsJsonAsync("/v1/settings", OpenCode);
         Assert.True((await Json(on))["enabled"]!.GetValue<bool>());
+    }
+
+    private static readonly string Before = System.Text.Json.JsonSerializer.Serialize(new
+    {
+        provider = "openai",
+        baseUrl = "https://opencode.ai/v1",
+        model = "old-model",
+        apiKey = "old-old-old-old-key",
+        cloud = true,
+        enabled = true,
+    });
+
+    [Fact]
+    public async Task Settings_of_a_file_move_to_the_key_service_and_the_file_goes_away()
+    {
+        await File.WriteAllTextAsync(f.SettingsFile, Before);
+        using HttpClient admin = f.Admin();
+        JsonNode s = await Json(await admin.GetAsync("/v1/settings"));
+        Assert.Equal(("old-model", "…-key"), (s["model"]!.GetValue<string>(), s["apiKeyHint"]!.GetValue<string>()));
+        Assert.Contains("old-old-old-old-key", saved.Text, StringComparison.Ordinal);
+        Assert.False(File.Exists(f.SettingsFile));
+
+        // One that comes back from an old backup changes nothing, and goes away too.
+        (await admin.PutAsJsonAsync("/v1/settings", OpenCode)).EnsureSuccessStatusCode();
+        using var again = new AssistFactory { Saved = saved };
+        await File.WriteAllTextAsync(again.SettingsFile, Before);
+        using HttpClient admin2 = again.Admin();
+        Assert.Equal("glm-flash", (await Json(await admin2.GetAsync("/v1/settings")))["model"]!.GetValue<string>());
+        Assert.False(File.Exists(again.SettingsFile));
+    }
+
+    [Fact]
+    public async Task Without_the_key_service_AI_mode_stays_off_and_nothing_gets_lost()
+    {
+        await File.WriteAllTextAsync(f.SettingsFile, Before);
+        saved.Up = false;
+        using HttpClient admin = f.Admin();
+        // Not the deployment's own model: an admin may have switched it off.
+        Assert.False((await Json(await admin.GetAsync("/v1/info")))["enabled"]!.GetValue<bool>());
+        Assert.True(File.Exists(f.SettingsFile));
+        using HttpResponseMessage noKey = await admin.PutAsJsonAsync("/v1/settings", new { model = "other" });
+        Assert.NotNull((await Json(noKey))["errors"]!["apiKey"]);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await admin.PutAsJsonAsync("/v1/settings", OpenCode)).StatusCode);
+        Assert.False((await Json(await admin.GetAsync("/v1/info")))["enabled"]!.GetValue<bool>());
+
+        saved.Up = true;
+        await f.Services.GetRequiredService<Fbmcp.Assist.Llm.ModelSettings>().LoadAsync(CancellationToken.None);
+        Assert.Equal("old-model", (await Json(await admin.GetAsync("/v1/settings")))["model"]!.GetValue<string>());
+
+        // Off is off at once, and the admin is told that the key is still there.
+        saved.Up = false;
+        using HttpResponseMessage off = await admin.DeleteAsync("/v1/settings");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, off.StatusCode);
+        Assert.False((await Json(await admin.GetAsync("/v1/info")))["enabled"]!.GetValue<bool>());
+        saved.Up = true;
+        (await admin.DeleteAsync("/v1/settings")).EnsureSuccessStatusCode();
+        Assert.DoesNotContain("oc_sk", saved.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Damaged_settings_switch_it_off()
+    {
+        saved.Text = "{\"apiKey\": oc_sk";
+        using HttpClient admin = f.Admin();
+        Assert.False((await Json(await admin.GetAsync("/v1/info")))["enabled"]!.GetValue<bool>());
+    }
+
+    /// <summary>The only test that uses the real place, which all copies share.</summary>
+    [Fact]
+    public async Task The_key_service_keeps_them()
+    {
+        IEnumerable<KeyValuePair<string, string?>> keys = Fbmcp.Auth.Database.Tests.TestKeys.Settings("assist");
+        using (var one = new AssistFactory { Saved = null, Keys = keys })
+        using (HttpClient admin = one.Admin())
+        {
+            (await admin.PutAsJsonAsync("/v1/settings", OpenCode)).EnsureSuccessStatusCode();
+        }
+        using var two = new AssistFactory { Saved = null, Keys = keys };
+        using HttpClient admin2 = two.Admin();
+        Assert.Equal("…abcd", (await Json(await admin2.GetAsync("/v1/settings")))["apiKeyHint"]!.GetValue<string>());
+        (await admin2.DeleteAsync("/v1/settings")).EnsureSuccessStatusCode();
+        using var three = new AssistFactory { Saved = null, Keys = keys };
+        using HttpClient admin3 = three.Admin();
+        Assert.False((await Json(await admin3.GetAsync("/v1/settings")))["enabled"]!.GetValue<bool>());
     }
 
     [Fact]

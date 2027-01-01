@@ -5,6 +5,7 @@ using Fbmcp.Query;
 using Fbmcp.Query.Api;
 using Fbmcp.Query.Tools;
 using Fbmcp.Auth;
+using Fbmcp.Auth.Identity;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.AspNetCore.Authentication;
 using ModelContextProtocol.Authentication;
@@ -15,6 +16,7 @@ Fbmcp.Integrity.StartupIntegrity.VerifyOnStartup("fbmcp-query");
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false);
 
+builder.AddServiceIdentity();
 builder.Services.AddOptions<FbmcpCOptions>().Bind(builder.Configuration.GetSection(FbmcpCOptions.Section));
 builder.Services.AddOptions<KeycloakOptions>().Bind(builder.Configuration.GetSection(KeycloakOptions.Section));
 builder.Services.AddOptions<McpOptions>().Bind(builder.Configuration.GetSection(McpOptions.Section));
@@ -40,6 +42,7 @@ builder.Services.AddHttpClient<OperatorClient>(OperatorClient.HttpClientName, (s
         http.BaseAddress = o.BaseUrl;
         http.Timeout = o.Timeout;
     })
+    .ToService(ServiceNames.Core)
     .AddFbmcpAuthTokenHandler("fbmcp-c");
 
 // Incoming tokens: issued by the fbmcp realm for this server (audience fbmcp-mcp), checked by fbmcp-a. Unauthenticated
@@ -109,15 +112,19 @@ builder.Services.AddMcpServer(options =>
 
 WebApplication app = builder.Build();
 
+// Programs of users come through the proxy, and the assistant asks for them too.
+app.UseServiceCallers(new ServiceCallers()
+    .AllowLocal("/health")
+    .Allow("/", ServiceNames.Proxy, ServiceNames.Assist));
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 string mcpPath = mcp.PublicUrl.AbsolutePath.TrimEnd('/');
-app.MapMcp(mcpPath).RequireAuthorization();
+app.MapMcp(mcpPath).RequireAuthorization(Permissions.DataRead);
 
 // One domain's workflows only. The route takes only known domains, so any other path is 404.
-app.MapMcp(mcpPath + "/{" + DomainScope.RouteKey + ":" + DomainRouteConstraint.Name + "}").RequireAuthorization();
+app.MapMcp(mcpPath + "/{" + DomainScope.RouteKey + ":" + DomainRouteConstraint.Name + "}").RequireAuthorization(Permissions.DataRead);
 
 await app.RunAsync().ConfigureAwait(false);
 

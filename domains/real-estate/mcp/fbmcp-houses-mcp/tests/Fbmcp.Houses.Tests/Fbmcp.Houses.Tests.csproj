@@ -20,4 +20,8 @@
   </ItemGroup>
   <ItemGroup>
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="$(FbmcpARoot)/tests/Shared/TestCaller.cs" LinkBase="Shared" />
+  </ItemGroup>
+
 </Project>

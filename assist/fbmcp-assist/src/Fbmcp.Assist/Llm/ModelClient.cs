@@ -44,7 +44,7 @@ internal static class ModelClient
                 AnthropicClient anthropic = o.ApiKey.Length > 0
                     ? new AnthropicClient { ApiKey = o.ApiKey, HttpClient = http }
                     : new AnthropicClient { HttpClient = http };
-                inner = anthropic.AsIChatClient(o.ResolvedModel, o.MaxOutputTokens);
+                inner = new PromptCacheClient(anthropic.AsIChatClient(o.ResolvedModel, o.MaxOutputTokens));
             }
             else
             {

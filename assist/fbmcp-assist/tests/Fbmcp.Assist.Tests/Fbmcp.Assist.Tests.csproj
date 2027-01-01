@@ -20,5 +20,8 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="$(FbmcpARoot)/tests/Shared/TestCaller.cs" LinkBase="Shared" />
+    <Compile Include="$(FbmcpARoot)/tests/Shared/TestKeys.cs" LinkBase="Shared" />
+    <Compile Include="$(FbmcpARoot)/tests/Shared/KeyServiceLine.cs" LinkBase="Shared" />
   </ItemGroup>
 </Project>

@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
+using Fbmcp.Auth.Identity;
+using Fbmcp.Auth.Tests;
 using Microsoft.AspNetCore.Hosting;
 using System.Net;
 using System.Net.Http.Json;
@@ -175,6 +177,7 @@ public class ChatTests
         using HttpClient wrongAudience = f.SignedIn("fbmcp-c");
         Assert.Equal(HttpStatusCode.Unauthorized, (await wrongAudience.GetAsync("/v1/info")).StatusCode);
         using HttpClient health = f.CreateClient();
+        health.DefaultRequestHeaders.Add(TestCaller.Header, TestCaller.Local);
         Assert.Equal(HttpStatusCode.OK, (await health.GetAsync("/health")).StatusCode);
     }
 

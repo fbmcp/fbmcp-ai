@@ -1,11 +1,8 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-using System.Security.Cryptography;
-using System.Text;
 using Fbmcp.Assist.Llm;
 using Microsoft.Extensions.AI;
-using Microsoft.Extensions.Options;
 
 namespace Fbmcp.Assist.Chat;
 
@@ -16,32 +13,28 @@ internal sealed record ReportSummaryResponse(string Text, string Model);
 
 /// <summary>
 /// <c>POST /internal/v1/report-summary</c>: writes the summary of an automatic report for fbmcp-c. No user
-/// is behind the call, so it has its own secret and is off without one. The model gets the report's text and no tools:
+/// is behind the call; only fbmcp-c may make it. The model gets the report's text and no tools:
 /// it can read nothing else. A text with a number that is not in the report is refused.
 /// </summary>
 internal static partial class ReportSummaryEndpoint
 {
     public const string Path = "/internal/v1/report-summary";
-    public const string SecretHeader = "X-Fbmcp-Internal-Secret";
     public const int MaxFacts = 20_000;
     public const int MaxText = 2_000;
 
-    /// <summary>Who the tokens are counted for in Settings > AI usage.</summary>
+    /// <summary>The most a summary uses: the report twice, and two answers.</summary>
+    private const long MaxTokens = 60_000;
+
+    /// <summary>Who the tokens are counted for in Administration > Usage.</summary>
     public const string UserId = "scheduled-reports";
     public const string UserName = "Scheduled reports";
 
     public static void Map(WebApplication app) => app.MapPost(Path, WriteAsync).AllowAnonymous().ExcludeFromDescription();
 
     private static async Task<IResult> WriteAsync(
-        ReportSummaryRequest body, HttpContext http, IOptions<InternalOptions> secret, IChatClient model, ModelSettings settings,
+        ReportSummaryRequest body, HttpContext http, IChatClient model, ModelSettings settings,
         UsageLedger usage, ILoggerFactory logs)
     {
-        if (secret.Value.Secret.Length == 0) return TypedResults.NotFound();
-        if (!CryptographicOperations.FixedTimeEquals(
-            Encoding.UTF8.GetBytes(http.Request.Headers[SecretHeader].ToString()), Encoding.UTF8.GetBytes(secret.Value.Secret)))
-        {
-            return TypedResults.Unauthorized();
-        }
         if (string.IsNullOrWhiteSpace(body.Facts) || body.Facts.Length > MaxFacts || body.Title is { Length: > 200 } || body.Notes is { Length: > 2000 })
         {
             return TypedResults.ValidationProblem(new Dictionary<string, string[]>
@@ -52,20 +45,22 @@ internal static partial class ReportSummaryEndpoint
         if (!settings.Enabled) return TypedResults.Problem(ChatEndpoints.Off, statusCode: StatusCodes.Status409Conflict);
 
         LlmOptions o = settings.Current;
+        // Reports belong to no user, so only the installation's month limits them.
+        Reservation reserved = await usage.ReserveAsync(UserId, UserName, o.ResolvedModel, Math.Min(o.TokensPerAnswer, MaxTokens), 0, http.RequestAborted).ConfigureAwait(false);
+        if (reserved.Id is not { } reservation) return Refused(UsageLedger.Why(reserved).Text);
+        var meter = new TokenMeter(Math.Min(o.TokensPerAnswer, MaxTokens));
+        var counted = new MeteredModel(model, meter); // Not disposed: the model belongs to the service.
         CancellationToken off = settings.AnswersToken;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted, off);
         timeout.CancelAfter(o.Timeout);
         using IDisposable session = ModelSession.Use("fbmcp-assist-" + Guid.NewGuid().ToString("N"));
         List<ChatMessage> messages = [new(ChatRole.System, Instructions(body)), new(ChatRole.User, $"The report \"{body.Title}\":\n\n{body.Facts}")];
-        long input = 0, output = 0;
         try
         {
             IReadOnlyList<string> unknown = [];
-            for (int attempt = 0; attempt < 2; attempt++)
+            for (int attempt = 0; attempt < 2 && !(attempt > 0 && meter.Spent); attempt++)
             {
-                ChatResponse answer = await model.GetResponseAsync(messages, new ChatOptions { MaxOutputTokens = o.MaxOutputTokens, ToolMode = ChatToolMode.None }, timeout.Token).ConfigureAwait(false);
-                input += answer.Usage?.InputTokenCount ?? 0;
-                output += answer.Usage?.OutputTokenCount ?? 0;
+                ChatResponse answer = await counted.GetResponseAsync(messages, new ChatOptions { MaxOutputTokens = o.MaxOutputTokens, ToolMode = ChatToolMode.None }, timeout.Token).ConfigureAwait(false);
                 string text = answer.Text.Trim();
                 if (answer.FinishReason == ChatFinishReason.Length) return Refused(ChatEndpoints.OutOfTokens(o.MaxOutputTokens));
                 if (text.Length is 0 or > MaxText) return Refused("The model wrote no text of a usable length.");
@@ -81,16 +76,14 @@ internal static partial class ReportSummaryEndpoint
         {
             return TypedResults.Problem(ChatEndpoints.Off, statusCode: StatusCodes.Status409Conflict);
         }
-        catch (Exception e) when (!http.RequestAborted.IsCancellationRequested && e is OperationCanceledException or HttpRequestException or InvalidOperationException
-                                      or System.ClientModel.ClientResultException or Anthropic.Exceptions.AnthropicException
-                                      or AggregateException) // The OpenAI client's error after its retries.
+        catch (Exception e) when (!http.RequestAborted.IsCancellationRequested && ModelErrors.IsKnown(e))
         {
             SummaryFailed(logs.CreateLogger("Fbmcp.Assist.ReportSummary"), e);
-            return Refused(e is OperationCanceledException ? "The model took too long." : "The model did not answer.");
+            return Refused(ModelErrors.Cause(e) is OperationCanceledException ? "The model took too long." : "The model did not answer.");
         }
         finally
         {
-            usage.Record(UserId, UserName, o.ResolvedModel, input, output);
+            await usage.SettleAsync(reservation, meter).ConfigureAwait(false);
         }
     }
 

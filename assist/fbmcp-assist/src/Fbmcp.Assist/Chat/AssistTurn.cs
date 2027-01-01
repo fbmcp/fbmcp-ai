@@ -76,11 +76,12 @@ internal sealed class AssistTurn(HttpResponse response, string subjectToken) : I
 
     public Task ErrorAsync(string message, CancellationToken ct) => SendAsync("error", new { message }, ct);
 
-    public Task DoneAsync(CancellationToken ct) => DoneAsync(0, 0, ct);
+    public Task DoneAsync(CancellationToken ct) => DoneAsync(0, 0, null, ct);
 
     /// <summary>The end of the answer, with the tokens the model used for it (0 when the server did not say).</summary>
-    public Task DoneAsync(long inputTokens, long outputTokens, CancellationToken ct) =>
-        SendAsync("done", new { tiles = Tiles, usage = new { inputTokens, outputTokens } }, ct);
+    /// <param name="notice">What the user should know about their day's limit; null: nothing.</param>
+    public Task DoneAsync(long inputTokens, long outputTokens, string? notice, CancellationToken ct) =>
+        SendAsync("done", new { tiles = Tiles, usage = new { inputTokens, outputTokens }, notice }, ct);
 
     private async Task SendAsync(string name, object data, CancellationToken ct)
     {

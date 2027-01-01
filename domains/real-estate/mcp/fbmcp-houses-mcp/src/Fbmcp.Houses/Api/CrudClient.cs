@@ -56,6 +56,9 @@ internal sealed class CrudClient(HttpClient http)
     public Task<JsonNode> LedgerAsync(Guid houseId, DateOnly? from, DateOnly? to, int page, CancellationToken ct) =>
         GetAsync(Url($"/api/v1/houses/{houseId}/ledger", ("from", Day(from)), ("to", Day(to)), ("page", Page(page))), ct);
 
+    /// <summary>What the owner wrote about a house for guests and tenants, all of it.</summary>
+    public Task<JsonNode> FactsAsync(Guid houseId, CancellationToken ct) => GetAsync($"/api/v1/houses/{houseId}/facts", ct);
+
     private static string? Page(int page) => page == 1 ? null : page.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>The tenancies of all active houses, with their rents.</summary>

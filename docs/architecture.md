@@ -6,9 +6,9 @@
 
 | Component | Type | Runtime / SDK | Transport | Auth / Access |
 |---|---|---|---|---|
-| `assist/fbmcp-assist` | Web API | .NET 10, ASP.NET Core | HTTP + SSE | `Fbmcp.Auth.Client` (`fbmcp-assist`) + `X-Fbmcp-Internal-Secret` |
+| `assist/fbmcp-assist` | Web API | .NET 10, ASP.NET Core | HTTP + SSE | `Fbmcp.Auth.Client` (`fbmcp-assist`); `/internal` by certificate |
 | `mcp/fbmcp-query` | HTTP MCP server | .NET 10, MCP SDK `2.4.0` | Streamable HTTP | `Fbmcp.Auth.Client` (`fbmcp-mcp`) + RFC 9728 metadata |
-| `mcp/fbmcp-admin` | HTTP MCP server | .NET 10, MCP SDK `2.4.0` | Streamable HTTP | `Fbmcp.Auth.Client` (`fbmcp-admin`, `Operator` policy) + RFC 9728 |
+| `mcp/fbmcp-admin` | HTTP MCP server | .NET 10, MCP SDK `2.4.0` | Streamable HTTP | `Fbmcp.Auth.Client` (`fbmcp-admin`, `administration.use` permission) + RFC 9728 |
 | `domains/real-estate/mcp/fbmcp-houses-mcp` | HTTP MCP server | .NET 10, MCP SDK `2.4.0` | Streamable HTTP | `Fbmcp.Auth.Client` (`fbmcp-mcp`) + RFC 9728 |
 | `mcp/fbme-mcp` | Local MCP server | .NET 10 + `libfbme` | stdio | `--root` / `--output` `PathGuard`, `fbme.lic` |
 | `mcp/fbmp-mcp` | Local MCP server | .NET 10 + `libfbmp` | stdio | `--root` `PathGuard`, `fbmp.lic` |
@@ -21,7 +21,7 @@
 
 ### Request Pipeline
 1. **Startup verification**: `StartupIntegrity.VerifyOnStartup("fbmcp-assist")` runs before `WebApplication.CreateBuilder`.
-2. **Authentication and authorization**: `AddFbmcpAuth` validates bearer tokens for audience `fbmcp-assist` via `fbmcp-a`. Admin endpoints (`/v1/settings/*`, `/v1/usage`) require `AuthPolicies.Admin`. `/internal/v1/report-summary` allows anonymous access at the ASP.NET Core layer and authenticates with a constant-time comparison against `Internal:Secret` via `X-Fbmcp-Internal-Secret`.
+2. **Authentication and authorization**: `AddFbmcpAuth` validates bearer tokens for audience `fbmcp-assist` via `fbmcp-a`. Admin endpoints (`/v1/settings/*`, `/v1/usage`) require `ai.manage` and `usage.read`, and the chat requires `assistant.use`. `/internal/v1/report-summary` answers only the certificate of `fbmcp-c`. Every networked service names who may call it (`UseServiceCallers`): `fbmcp-assist` the gateway, `fbmcp-admin` and `fbmcp-c`; `fbmcp-query` and `fbmcp-houses-mcp` the proxy and `fbmcp-assist`; `fbmcp-admin` the proxy.
 3. **Rate limiting**: `ChatRateLimit` applies a fixed-window limiter (`RateLimit:ChatPerMinute`, default `20`) partitioned by `sub` claim (or remote IP) to `POST /v1/chat`.
 4. **Per-turn MCP connection**: `McpQueryTools.OpenAsync` exchanges the user's bearer token via `IAuthTokenService.ForAudienceAsync` for audience `Query:Audience` (default `fbmcp-mcp`), then opens a fresh `McpClient` over Streamable HTTP to either:
    - `Query:HousesMcpUrl` when `scope.preset == "houses"`,
@@ -31,8 +31,8 @@
 5. **Tool loop and SSE streaming**: `ChatEndpoints.ChatAsync` wraps `IChatClient` in `CountingChatClient` and `FunctionInvokingChatClient` (`MaximumIterationsPerRequest = Llm:MaxToolRounds`, default `6`; `MaximumConsecutiveErrorsPerRequest = 2`). Tool calls emit `step` SSE frames via `StepFunction`, text streams via `text` frames, validated tiles via `tile` frames, report drafts via `outline` and `section` frames, and completion via `done` with token counts.
 6. **Domain prompt compilation**: `Fbmcp.Assist.csproj` embeds `domains/*/domain.json` and `domains/*/assistant/**/*` as assembly resources (`domains/<id>/...`). `Verticals` loads them from assembly resources at runtime so the service reads no prompt files from disk. Installation-specific notes are fetched from `fbmcp-c` (`GET /api/v1/assistant/prompts/{preset}`) by `PromptStore` and cached for 1 minute.
 7. **Persistence**:
-   - `ModelSettings` persists admin-configured LLM settings to `Llm:SettingsFile` (default `data/model-settings.json`, mode `0600` on Unix, zero-scrubbed before overwrite). Calling `DELETE /v1/settings` cancels active answers via `AnswersToken`, disposes the active `IChatClient`, writes `Enabled: false` and `IgnoreEnvironmentKey: true`, and keeps AI mode off across restarts.
-   - `UsageLedger` persists daily per-user/per-model question and token counts to `Llm:UsageFile` (default `data/usage.json`), retaining 90 UTC days and enforcing `Llm:DailyTokensPerUser`.
+   - `ModelSettings` keeps the settings an admin saves, with the provider's API key, as one value in the key service (`SavedModel`, `Fbmcp.Auth.Keys`). No file and no database holds them. `ModelLoader` reads them after the start and tries again every 5 seconds; until then AI mode is off. `DELETE /v1/settings` cancels active answers via `AnswersToken`, disposes the active `IChatClient`, and saves settings without address, model and key, so AI mode stays off across restarts. A file from an older version (`Llm:SettingsFile`) is moved to the key service at the start, overwritten and deleted.
+   - `UsageLedger` sets tokens aside in `fbmcp-c` before each answer and settles the real use after it, for the limit of each user's day (`Llm:DailyTokensPerUser`) and the installation's month. Without `fbmcp-c`'s answer no model is asked.
 
 ## 3. HTTP MCP Servers (`fbmcp-query`, `fbmcp-admin`, `fbmcp-houses-mcp`)
 
@@ -44,7 +44,7 @@ All three HTTP MCP servers share the same structural pattern:
 
 Key differences:
 - **`fbmcp-query`** maps both `/mcp` and `/mcp/{domain:fbmcpdomain}` where `DomainScope.Known` is `monitoring`, `schools`, `hotels`, `financial`, `real-estate`. On a domain route, `OperatorClient` restricts workflow visibility to that domain and `OnResourceMetadataRequest` serves per-domain RFC 9728 metadata. All tools are `ReadOnly = true`.
-- **`fbmcp-admin`** restricts its `/mcp` endpoint with `AuthPolicies.Operator`. It talks to both `fbmcp-c` (audience `fbmcp-c`) and `fbmcp-assist` (audience `fbmcp-assist`). `save_workflow_config` enforces user confirmation using MCP elicitation when supported by the client, or a SHA-256 confirmation code (`ConfigChange.Code`) bound to workflow ID, eTag, and canonicalized JSON otherwise.
+- **`fbmcp-admin`** restricts its `/mcp` endpoint with the permission `administration.use`, which only admins have. It talks to both `fbmcp-c` (audience `fbmcp-c`) and `fbmcp-assist` (audience `fbmcp-assist`). `save_workflow_config` enforces user confirmation using MCP elicitation when supported by the client, or a SHA-256 confirmation code (`ConfigChange.Code`) bound to workflow ID, eTag, and canonicalized JSON otherwise.
 - **`fbmcp-houses-mcp`** targets `fbmcp-crud` (`Crud:Audience`, default `fbmcp-crud`) and exposes 13 read-only tools for the signed-in user's own houses.
 
 ## 4. Native Engine Stdio MCP Servers

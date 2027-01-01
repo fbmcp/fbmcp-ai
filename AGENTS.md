@@ -21,7 +21,7 @@ Rules for agents reading, modifying, or documenting this repository.
 
 - `assist/fbmcp-assist/` — ASP.NET Core AI assistant and report-summary service (`Fbmcp.Assist`).
 - `mcp/fbmcp-query/` — Read-only HTTP MCP server over `fbmcp-c` (`Fbmcp.Query`).
-- `mcp/fbmcp-admin/` — Operator/admin HTTP MCP server over `fbmcp-c` and `fbmcp-assist` (`Fbmcp.Admin`).
+- `mcp/fbmcp-admin/` — Admin-only HTTP MCP server over `fbmcp-c` and `fbmcp-assist` (`Fbmcp.Admin`).
 - `mcp/fbme-mcp/` — Stdio MCP server wrapping `libfbme` (`Fbmcp.FbmeMcp`).
 - `mcp/fbmp-mcp/` — Stdio MCP server wrapping `libfbmp` (`Fbmcp.FbmpMcp`).
 - `mcp/fbmdr-mcp/` — Stdio MCP server wrapping `libfbmdr` (`Fbmcp.FbmdrMcp`).
@@ -37,6 +37,7 @@ Rules for agents reading, modifying, or documenting this repository.
 
 - Run `scripts/lint.sh --fix` after every change; `scripts/lint.sh` must pass. The release pipeline runs it as the `lint` job, and `.githooks/pre-commit` runs it before a commit in clones where `git config core.hooksPath .githooks` is set.
 - The same `scripts/lint.sh` is used in every repository of the suite, with fixed tool versions. It skips vendored and generated files.
+- Run `scripts/scan.sh` before a release and after changing packages; it needs Docker and `uv`. It looks for secrets, packages with known weaknesses, and dangerous code. `.github/workflows/security.yml` runs it on pull requests, on `main`, every week and in the release pipeline. An exception (`.gitleaks.toml`, or a `nosemgrep` comment on the line) says why.
 
 ## Build and Test Commands
 
@@ -46,6 +47,8 @@ All .NET projects target `net10.0` (SDK `10.0.100`) with `TreatWarningsAsErrors=
 # HTTP services (requires ../fbmcp-a; houses contract tests also read ../fbmcp-crud)
 dotnet test mcp/fbmcp-query/fbmcp-query.slnx -c Release
 dotnet test mcp/fbmcp-admin/fbmcp-admin.slnx -c Release
+# The assistant also needs the key service (Docker)
+eval "$(../fbmcp-docker/fbmcp-docker/scripts/test-key-service.sh start)"
 dotnet test assist/fbmcp-assist/fbmcp-assist.slnx -c Release
 dotnet test domains/real-estate/mcp/fbmcp-houses-mcp/fbmcp-houses-mcp.slnx -c Release
 

@@ -32,6 +32,7 @@ its name or address; ask when two fit. `archived=true` also lists houses they no
 | What needs doing | `list_maintenance` (no house id: the open tasks of all houses) |
 | When someone stays, by name | `find_person` |
 | What guests like or complain about | `reviews_summary` (no house id: all houses) |
+| What guests and tenants should know: parking, Wi-Fi, pets, how to get in | `good_to_know` |
 | The reviews behind it | `list_reviews` with `topic` and `good` |
 
 - Quote the summaries' numbers as they are. fbmcp-crud counts revenue as confirmed bookings plus ledger income, and
@@ -42,6 +43,8 @@ its name or address; ask when two fit. `archived=true` also lists houses they no
   reviews, platform problems, late rents, overdue tasks, repeated complaints and replies to read in one list. Only open `platform_status` for the houses it names.
 - `platform_status` says "missing" details only while the house is not on the platforms. Do not press the user for them.
 - When you add up rows yourself (the ledger of one quarter), say so and list what you added.
+- `good_to_know` has only what the owner wrote. Give its `caveat` with it, and say so when something is not there. When the
+  user wants a text to send to someone without a booking, use only entries whose `audience` is `anyone`.
 - Days are `yyyy-MM-dd`, both ends included.
 
 ## 3. Against the market

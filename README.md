@@ -6,7 +6,7 @@
 
 - **`assist/fbmcp-assist`** — ASP.NET Core chat and report-summary service (port `5100`) used by `daph` and `fbmcp-c`. Connects to OpenAI-compatible servers or the Anthropic Claude API, invokes `fbmcp-query` and `fbmcp-houses-mcp` over Streamable HTTP MCP, and validates dashboard tile proposals against `fbmcp-c`.
 - **`mcp/fbmcp-query`** — Read-only HTTP MCP server (port `5090`) over `fbmcp-c`'s operator API, with all-domain (`/mcp`) and domain-scoped (`/mcp/{domain}`) endpoints.
-- **`mcp/fbmcp-admin`** — Operator and admin HTTP MCP server (port `5110`) for configuring `fbmcp-c` workflows, rules, thresholds, agents, credentials, licenses, monitoring alerts/silences, and `fbmcp-assist` AI mode settings.
+- **`mcp/fbmcp-admin`** — Admin HTTP MCP server (port `5110`) for configuring `fbmcp-c` workflows, rules, thresholds, agents, credentials, licenses, monitoring alerts/silences, and `fbmcp-assist` AI mode settings.
 - **`domains/real-estate/mcp/fbmcp-houses-mcp`** — Read-only HTTP MCP server (port `5140`) over `fbmcp-crud`'s real-estate API for a signed-in user's own properties, bookings, tenancies, maintenance, and ledger.
 - **`mcp/fbme-mcp`, `mcp/fbmp-mcp`, `mcp/fbmdr-mcp`, `mcp/fbmcp-w-mcp`** — Local stdio MCP servers wrapping the native `fbme`, `fbmp`, `fbmdr`, and `fbmcp-w` engines for local archive inspection, log parsing, reporting, and workflow authoring.
 - **`domains/`** — Five domain packs (`monitoring`, `schools`, `hotels`, `financial`, `real-estate`), each providing `domain.json`, embedded assistant prompts, `.mcp.json`, and domain skills.

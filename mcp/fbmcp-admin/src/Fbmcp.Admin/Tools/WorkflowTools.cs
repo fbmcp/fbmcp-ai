@@ -86,7 +86,7 @@ internal sealed class WorkflowTools(OperatorClient api)
     [Description(
         "Tries one condition rule (an item of rules.conditions) on the data already stored and returns what it would " +
         "find: cases, groups, impact. Nothing is saved. Use it before save_workflow_config, and tell the user how many " +
-        "cases it finds. A rule about events (rules.entries) is tried with test_workflow_config instead. Needs fbmcp-c's operator role.")]
+        "cases it finds. A rule about events (rules.entries) is tried with test_workflow_config instead.")]
     public Task<JsonNode?> PreviewRule(
         [Description("Workflow id from list_workflows.")] string workflowId,
         [Description(
@@ -106,7 +106,7 @@ internal sealed class WorkflowTools(OperatorClient api)
         "The user must confirm. Where the client can ask them, this server does, and saves on their yes. Elsewhere the " +
         "first call saves nothing (saved false) and returns the changes and a confirmation code: show the user the " +
         "changes, wait for their yes, then call again with the same arguments and the code. Never use the code without " +
-        "that yes. Needs fbmcp-c's operator role.")]
+        "that yes.")]
     public Task<SavedOut> SaveWorkflowConfig(
         [Description("Workflow id. For a new workflow: letters, digits and dashes.")] string workflowId,
         [Description("The whole config, a JSON object (not only the changed part). Passwords and tokens of a source are ${env:NAME}, never values: the config is stored and shown.")] JsonElement config,
@@ -158,7 +158,7 @@ internal sealed class WorkflowTools(OperatorClient api)
         "Deletes a workflow definition, its revisions, retention policy, and removes it from all agents' workflow lists. " +
         "Stored historical events and runs are preserved and never wiped. Refuses if the workflow has active runs. " +
         "The user must confirm (via elicitation when supported, otherwise by passing the confirmation code returned on " +
-        "the first call after the user says yes). Needs fbmcp-c's operator role.")]
+        "the first call after the user says yes).")]
     public Task<JsonNode?> DeleteWorkflow(
         [Description("Workflow id from list_workflows.")] string workflowId,
         [Description("Confirmation code from the first call, only after the user said yes. Empty at the first call.")] string? confirmation = null,
@@ -184,7 +184,7 @@ internal sealed class WorkflowTools(OperatorClient api)
     [McpServerTool(Name = "reset_workflow_cursor", Title = "Reset a workflow's source cursor", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
     [Description(
         "Clears the saved source cursor for a workflow (DB or API source) so the next run reads from the start. " +
-        "Confirm with the user first. Needs fbmcp-c's operator role.")]
+        "Confirm with the user first.")]
     public Task<DoneOut> ResetWorkflowCursor(
         [Description("Workflow id from list_workflows.")] string workflowId,
         CancellationToken ct = default) => Run(async () =>
@@ -267,7 +267,7 @@ internal sealed class WorkflowTools(OperatorClient api)
         "a rule's problems or its slow cases count as unusual. Keys: eventsRatio, eventsMinExtra, terminalRatio, " +
         "terminalMinExtra, failRatio, failMin, slowRatio, slowMin; a key left out uses the portal's default. The " +
         "whole set is replaced: read the current one (thresholds in list_workflows) and keep the keys to keep. {} " +
-        "goes back to the defaults. Needs fbmcp-c's operator role. Tell the user what will change first.")]
+        "goes back to the defaults. Tell the user what will change first.")]
     public Task<JsonNode?> SetAttentionThresholds(
         [Description("Workflow id from list_workflows.")] string workflowId,
         [Description(
@@ -295,7 +295,7 @@ internal sealed class WorkflowTools(OperatorClient api)
         "Runs a workflow config on pasted log text through fbmcp-c's sandbox (fbmcp-w's real pipeline) and returns " +
         "what it would match, count and categorise, the rule cases it would find, and for each line why it did or did " +
         "not match. Nothing is stored and agents are not touched. Use it before save_workflow_config. status invalid " +
-        "means the config has errors (issues). A config with a source (it reads an API or a database) cannot be tried here. Needs fbmcp-c's operator role and the sandbox switched on (sandbox_status).")]
+        "means the config has errors (issues). A config with a source (it reads an API or a database) cannot be tried here. Needs the sandbox switched on (sandbox_status).")]
     public Task<JsonNode?> TestWorkflowConfig(
         [Description("The whole workflow config, a JSON object (as get_workflow returns it in config).")] JsonElement config,
         [Description("The log text to run it on, as it is in the log file.")] string text,

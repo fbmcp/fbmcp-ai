@@ -5,6 +5,7 @@ using Fbmcp.Admin;
 using Fbmcp.Admin.Api;
 using Fbmcp.Admin.Tools;
 using Fbmcp.Auth;
+using Fbmcp.Auth.Identity;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.AspNetCore.Authentication;
 using ModelContextProtocol.Authentication;
@@ -14,6 +15,8 @@ Fbmcp.Integrity.StartupIntegrity.VerifyOnStartup("fbmcp-admin");
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false);
 
+builder.AddServiceIdentity();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddOptions<FbmcpCOptions>().Bind(builder.Configuration.GetSection(FbmcpCOptions.Section));
 builder.Services.AddOptions<AssistOptions>().Bind(builder.Configuration.GetSection(AssistOptions.Section));
 builder.Services.AddOptions<KeycloakOptions>().Bind(builder.Configuration.GetSection(KeycloakOptions.Section));
@@ -35,6 +38,7 @@ builder.Services.AddHttpClient<OperatorClient>(OperatorClient.HttpClientName, (s
         http.BaseAddress = o.BaseUrl;
         http.Timeout = o.Timeout;
     })
+    .ToService(ServiceNames.Core)
     .AddFbmcpAuthTokenHandler("fbmcp-c");
 builder.Services.AddHttpClient<AssistClient>(AssistClient.HttpClientName, (sp, http) =>
     {
@@ -42,6 +46,7 @@ builder.Services.AddHttpClient<AssistClient>(AssistClient.HttpClientName, (sp, h
         http.BaseAddress = o.BaseUrl;
         http.Timeout = o.Timeout;
     })
+    .ToService(ServiceNames.Assist)
     .AddFbmcpAuthTokenHandler(assist.Audience);
 
 // Incoming tokens: issued by the fbmcp realm for this server (audience fbmcp-admin). Unauthenticated callers get a 401
@@ -58,8 +63,8 @@ builder.Services.AddAuthentication().AddMcp(options =>
             ResourceName = "fbmcp admin",
         };
     });
-// Only operators and admins configure the portal. fbmcp-c and fbmcp-assist check each change again; this stops a
-// viewer's token at the door.
+// Only admins configure the portal. fbmcp-c and fbmcp-assist check each change again; this stops everyone else's token
+// at the door.
 
 builder.Services.AddMcpServer(options =>
     {
@@ -67,7 +72,7 @@ builder.Services.AddMcpServer(options =>
         options.ServerInstructions =
             "Configures the fbmcp portal (daph) as the signed-in user: workflow configs and their business rules, " +
             "the Overview's attention thresholds per workflow, agents and their credentials, licenses, and daph's AI " +
-            "mode (on or off, and its model). fbmcp-c and fbmcp-assist check the user's roles for every change. Read " +
+            "mode (on or off, and its model). Only admins can use this server, and fbmcp-c and fbmcp-assist check the user again for every change. Read " +
             "before you write: get_workflow before save_workflow_config (pass its eTag), get_ai_mode before " +
             "set_ai_model. Call workflow_help before writing a config or a rule. Try a changed config on sample lines with " +
             "test_workflow_config before saving it. save_workflow_config never saves at the first call: the user is asked, " +
@@ -85,11 +90,14 @@ builder.Services.AddMcpServer(options =>
 
 WebApplication app = builder.Build();
 
+app.UseServiceCallers(new ServiceCallers()
+    .AllowLocal("/health")
+    .Allow("/", ServiceNames.Proxy));
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
-app.MapMcp(mcp.PublicUrl.AbsolutePath).RequireAuthorization(AuthPolicies.Operator);
+app.MapMcp(mcp.PublicUrl.AbsolutePath).RequireAuthorization(Permissions.AdministrationUse);
 
 await app.RunAsync().ConfigureAwait(false);
 

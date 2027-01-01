@@ -48,8 +48,9 @@ public class CrudContractTests(ITestOutputHelper output)
         await client.PeopleAsync(ct);
         await client.ReviewsAsync(id, "wifi", false, true, true, 2, ct);
         await client.ReviewSummaryAsync(id, ct);
+        await client.FactsAsync(id, ct);
 
-        Assert.Equal(17, handler.Requests.Count);
+        Assert.Equal(18, handler.Requests.Count);
         foreach (HttpRequestMessage request in handler.Requests)
         {
             Assert.Equal(HttpMethod.Get, request.Method);

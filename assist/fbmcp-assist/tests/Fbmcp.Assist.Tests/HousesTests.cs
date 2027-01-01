@@ -34,7 +34,7 @@ public class HousesTests
     [InlineData("large")]
     public async Task An_answer_reads_the_houses_only_and_shows_no_tiles(string profile)
     {
-        using var f = new AssistFactory { HousesUrl = Url, Profile = profile };
+        using var f = new AssistFactory { HousesUrl = Url, Cloud = false, Profile = profile };
         f.Model.Script.Enqueue(_ => [ScriptedModel.Call("c1", "list_tenancies", [])]);
         f.Model.Script.Enqueue(_ => [ScriptedModel.Say("**One rent is late.** Omar, Sea view.")]);
 
@@ -56,7 +56,7 @@ public class HousesTests
     [Fact]
     public async Task An_empty_answer_is_asked_again_without_a_word_on_tiles()
     {
-        using var f = new AssistFactory { HousesUrl = Url };
+        using var f = new AssistFactory { HousesUrl = Url, Cloud = false };
         f.Model.Script.Enqueue(_ => [ScriptedModel.Say("I'll check the rents.")]);
         f.Model.Script.Enqueue(_ => [ScriptedModel.Say("**No rent is late.**")]);
 
@@ -68,7 +68,7 @@ public class HousesTests
     [Fact]
     public async Task Houses_that_cannot_be_read_are_said_in_plain_words()
     {
-        using var f = new AssistFactory { HousesUrl = Url };
+        using var f = new AssistFactory { HousesUrl = Url, Cloud = false };
         f.Query.Failure = new HttpRequestException("refused", null, HttpStatusCode.Unauthorized);
 
         (string name, string data) = Assert.Single(await Ask(f));
@@ -82,7 +82,7 @@ public class HousesTests
     [InlineData(Url, "outline", "mode")]
     public async Task Houses_are_asked_only_where_there_are_some_and_only_in_the_chat(string url, string? mode, string field)
     {
-        using var f = new AssistFactory { HousesUrl = url };
+        using var f = new AssistFactory { HousesUrl = url, Cloud = false };
         using HttpClient c = f.SignedIn();
         using HttpResponseMessage r = await c.PostAsJsonAsync("/v1/chat", Question(mode));
 
@@ -95,13 +95,36 @@ public class HousesTests
     [InlineData(Url, true)]
     public async Task Info_and_the_starters_say_whether_there_are_houses(string url, bool expected)
     {
-        using var f = new AssistFactory { HousesUrl = url };
+        using var f = new AssistFactory { HousesUrl = url, Cloud = false };
         using HttpClient c = f.SignedIn();
 
         Assert.Equal(expected, JsonNode.Parse(await c.GetStringAsync("/v1/info"))!["houses"]!.GetValue<bool>());
         JsonArray verticals = JsonNode.Parse(await c.GetStringAsync("/v1/verticals"))!.AsArray();
         Assert.Equal(expected, verticals.Any(v => v!["preset"]!.GetValue<string>() == "houses"));
     }
+
+    [Fact]
+    public async Task A_cloud_model_hears_nothing_of_guests()
+    {
+        using var f = new AssistFactory { HousesUrl = Url, Cloud = true };
+        using HttpClient c = f.SignedIn();
+        using HttpResponseMessage r = await c.PostAsJsonAsync("/v1/chat", Question());
+
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        Assert.Empty(f.Model.Seen);
+        Assert.Empty(f.Query.Domains);
+        Assert.False(JsonNode.Parse(await c.GetStringAsync("/v1/info"))!["houses"]!.GetValue<bool>());
+    }
+
+    [Theory]
+    [InlineData("openai", "https://models.internal/v1", false, true)]
+    [InlineData("openai", "https://models.internal/v1", null, false)]
+    [InlineData("openai", "https://models.internal/v1", true, false)]
+    [InlineData("openai", null, false, false)]
+    [InlineData("anthropic", null, null, false)]
+    [InlineData("anthropic", "https://proxy.internal", false, false)]
+    public void Only_a_model_of_the_installation_may_see_people(string provider, string? url, bool? cloud, bool may) =>
+        Assert.Equal(may, new LlmOptions { Provider = provider, BaseUrl = url is null ? null : new Uri(url), Cloud = cloud, Model = "m" }.MaySeePeople);
 
     [Fact]
     public void The_days_that_words_mean_include_the_last_one()

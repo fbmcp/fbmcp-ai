@@ -10,8 +10,7 @@ namespace Fbmcp.Admin.Api;
 /// <summary>
 /// The part of fbmcp-c's operator API (<c>/api/v1</c>) that configures the portal: workflows (with their rules and
 /// attention thresholds, and the sandbox that tries a config), agents and their credentials, and licenses. fbmcp-c
-/// checks the caller's roles: viewer reads, operator saves workflows and runs the sandbox, admin changes agents,
-/// credentials and licenses.
+/// checks the caller's permission again on every call.
 /// </summary>
 internal sealed class OperatorClient(HttpClient http) : JsonApi(http, "fbmcp-c")
 {

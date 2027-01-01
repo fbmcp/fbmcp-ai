@@ -157,14 +157,14 @@ public class ToolTests
     }
 
     [Fact]
-    public async Task A_missing_viewer_role_becomes_a_readable_tool_error()
+    public async Task A_missing_permission_becomes_a_readable_tool_error()
     {
         (OperatorClient api, PortalLinks links, _) = Create(_ => (HttpStatusCode.Forbidden, ""));
         var tools = new SummaryTools(api, links, Clock);
 
         McpException e = await Assert.ThrowsAsync<McpException>(() => tools.CountMatches("w", ct: CancellationToken.None));
 
-        Assert.Contains("viewer", e.Message, StringComparison.Ordinal);
+        Assert.Contains("lacks the permission", e.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -438,6 +438,6 @@ public class ToolTests
 
         Assert.Null(result.Result);
         Assert.NotNull(result.Note);
-        Assert.Equal("http://portal:4200/settings/runs/w1", result.Run.Link);
+        Assert.Equal("http://portal:4200/runs/w1", result.Run.Link);
     }
 }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 using Fbmcp.Auth;
+using Fbmcp.Auth.Identity;
 using Fbmcp.Houses;
 using Fbmcp.Houses.Api;
 using Fbmcp.Houses.Tools;
@@ -14,6 +15,8 @@ Fbmcp.Integrity.StartupIntegrity.VerifyOnStartup("fbmcp-houses-mcp");
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false);
 
+builder.AddServiceIdentity();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddOptions<CrudOptions>().Bind(builder.Configuration.GetSection(CrudOptions.Section));
 builder.Services.AddOptions<KeycloakOptions>().Bind(builder.Configuration.GetSection(KeycloakOptions.Section));
 builder.Services.AddOptions<McpOptions>().Bind(builder.Configuration.GetSection(McpOptions.Section));
@@ -35,6 +38,7 @@ builder.Services.AddHttpClient<CrudClient>(CrudClient.HttpClientName, (sp, http)
         http.BaseAddress = o.BaseUrl;
         http.Timeout = o.Timeout;
     })
+    .ToService(ServiceNames.Houses)
     .AddFbmcpAuthTokenHandler(crud.Audience);
 
 // Unauthenticated callers get a 401 with the protected resource metadata (RFC 9728), which tells MCP clients to sign
@@ -64,11 +68,15 @@ builder.Services.AddMcpServer(options =>
 
 WebApplication app = builder.Build();
 
+// Programs of users come through the proxy, and the assistant asks for them too.
+app.UseServiceCallers(new ServiceCallers()
+    .AllowLocal("/health")
+    .Allow("/", ServiceNames.Proxy, ServiceNames.Assist));
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
-app.MapMcp(mcp.PublicUrl.AbsolutePath).RequireAuthorization();
+app.MapMcp(mcp.PublicUrl.AbsolutePath).RequireAuthorization(Permissions.RecordsUse);
 
 await app.RunAsync().ConfigureAwait(false);
 

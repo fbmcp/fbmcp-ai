@@ -15,7 +15,7 @@ internal sealed record Vertical(string Preset, string Title, string Module, IRea
 /// (<c>domains/&lt;id&gt;/domain.json</c> and <c>domains/&lt;id&gt;/assistant/prompt.md</c>) and are compiled into this
 /// assembly as resources (see the .csproj), so the domain owns its words and the service reads no files at run time.
 /// A module is short on purpose: it names the vertical's words, what people usually want to know, and which tiles fit.
-/// The installation adds its own notes in daph (Settings > AI prompts); they come after the module and cannot replace
+/// The installation adds its own notes in daph (Administration > AI prompts); they come after the module and cannot replace
 /// the rules. <c>general</c> is not a domain: it is the chat's own fallback for mixed dashboards.
 /// </summary>
 internal static class Verticals

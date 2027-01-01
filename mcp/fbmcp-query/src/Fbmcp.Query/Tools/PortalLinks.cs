@@ -72,9 +72,9 @@ internal sealed class PortalLinks(IOptions<McpOptions> options, OperatorClient a
     /// <summary>The list of workspaces, whose first page shows what needs attention.</summary>
     public string? Overview() => _portal is null ? null : Base() + "/workspaces";
 
-    /// <summary>A work item under Settings > Runs.</summary>
+    /// <summary>A work item on the Runs page.</summary>
     public string? Run(string? workId) =>
-        _portal is null || string.IsNullOrEmpty(workId) ? null : $"{Base()}/settings/runs/{Uri.EscapeDataString(workId)}";
+        _portal is null || string.IsNullOrEmpty(workId) ? null : $"{Base()}/runs/{Uri.EscapeDataString(workId)}";
 
     private string? Link(PortalView? view, TimeRange? range, string? terminal, (string, string?)[] look)
     {

@@ -112,13 +112,13 @@ public class AgentAndLicenseToolTests
     }
 
     [Fact]
-    public async Task A_missing_role_is_said_in_words()
+    public async Task A_missing_permission_is_said_in_words()
     {
         (OperatorClient api, _) = Fake.Operator(_ => (HttpStatusCode.Forbidden, ""));
 
         McpException e = await Assert.ThrowsAsync<McpException>(() => new AgentTools(api).RevokeCredential("c1"));
 
-        Assert.Contains("lacks the role", e.Message, StringComparison.Ordinal);
+        Assert.Contains("lacks the permission", e.Message, StringComparison.Ordinal);
     }
 
     [Fact]

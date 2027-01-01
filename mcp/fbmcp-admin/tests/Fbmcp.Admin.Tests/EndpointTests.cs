@@ -4,11 +4,15 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Fbmcp.Auth;
+using Fbmcp.Auth.Identity;
+using Fbmcp.Auth.Tests;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.Server;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Fbmcp.Admin.Tests;
 
@@ -21,7 +25,7 @@ public sealed class EndpointTests(EndpointTests.Factory factory) : IClassFixture
         {
             builder.UseSetting("Keycloak:Authority", "http://kc.test/realms/fbmcp");
             builder.UseSetting("Auth:ServiceUrl", "http://fbmcp-a.test");
-            builder.UseSetting("Auth:ServiceSecret", "test-secret");
+            builder.ConfigureServices(s => s.AddTestCaller(ServiceNames.Proxy));
             builder.UseSetting("Auth:Audience", "fbmcp-admin");
             builder.UseSetting("Mcp:PublicUrl", "http://localhost:5110/mcp");
         }
@@ -52,10 +56,39 @@ public sealed class EndpointTests(EndpointTests.Factory factory) : IClassFixture
         Assert.Equal("http://kc.test/realms/fbmcp", doc.RootElement.GetProperty("authorization_servers")[0].GetString());
     }
 
+    [Theory]
+    [InlineData("none", false)]
+    [InlineData("viewer", false)]
+    [InlineData("operator", false)]
+    [InlineData("admin", true)]
+    public async Task Only_an_admin_gets_in(string role, bool allowed)
+    {
+        using WebApplicationFactory<Program> host = factory.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddTransient<AuthApiClient, RoleIsToken>()));
+        using HttpClient http = host.CreateClient();
+        http.DefaultRequestHeaders.Authorization = new("Bearer", role);
+        http.DefaultRequestHeaders.Accept.ParseAdd("application/json, text/event-stream");
+        foreach (string path in new[] { "/mcp" })
+        {
+            using var body = new StringContent(
+                """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}""",
+                Encoding.UTF8, "application/json");
+            using HttpResponseMessage response = await http.PostAsync(new Uri(path, UriKind.Relative), body);
+            Assert.Equal(allowed ? HttpStatusCode.OK : HttpStatusCode.Forbidden, response.StatusCode);
+        }
+    }
+
+    /// <summary>fbmcp-a for this test: the token is the name of the user's only role.</summary>
+    private sealed class RoleIsToken(IMemoryCache cache, IOptions<AuthOptions> options) : AuthApiClient(new HttpClient(), cache, options)
+    {
+        public override Task<AuthUser?> IntrospectAsync(string token, CancellationToken ct) =>
+            Task.FromResult<AuthUser?>(new AuthUser("u1", "ann", token == "none" ? [] : [token]));
+    }
+
     [Fact]
     public async Task Health_needs_no_sign_in()
     {
         using HttpClient http = factory.CreateClient();
+        http.DefaultRequestHeaders.Add(TestCaller.Header, TestCaller.Local);
         using HttpResponseMessage response = await http.GetAsync(new Uri("/health", UriKind.Relative));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }

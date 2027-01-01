@@ -4,6 +4,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using Fbmcp.Auth.Identity;
+using Fbmcp.Auth.Tests;
 using Fbmcp.Assist.Chat;
 using Microsoft.Extensions.AI;
 
@@ -14,10 +16,10 @@ public class ReportSummaryTests
 {
     private const string Facts = "Summary\n**6 outages, 12 hours in all.** The week before: 2.\nTerminal | Errors\nT1 | 1,204\nT3 | 100";
 
-    private static async Task<(HttpStatusCode Status, JsonObject Body)> Ask(AssistFactory f, string? secret = "test-internal", string facts = Facts, string preset = "monitoring")
+    private static async Task<(HttpStatusCode Status, JsonObject Body)> Ask(AssistFactory f, string caller = ServiceNames.Core, string facts = Facts, string preset = "monitoring")
     {
         using HttpClient c = f.CreateClient();
-        if (secret is not null) c.DefaultRequestHeaders.Add(ReportSummaryEndpoint.SecretHeader, secret);
+        c.DefaultRequestHeaders.Add(TestCaller.Header, caller);
         using HttpResponseMessage r = await c.PostAsJsonAsync(ReportSummaryEndpoint.Path, new { preset, title = "ATMs: weekly report, 9–15 Nov 2026", facts, notes = "Call us the ATM desk." });
         string text = await r.Content.ReadAsStringAsync();
         return (r.StatusCode, text.Length == 0 ? [] : JsonNode.Parse(text)!.AsObject());
@@ -72,16 +74,15 @@ public class ReportSummaryTests
     }
 
     [Fact]
-    public async Task Only_the_right_secret_opens_it_and_a_users_token_does_not()
+    public async Task Only_fbmcp_c_may_ask_and_a_users_token_does_not_help()
     {
         await using var f = new AssistFactory();
-        Assert.Equal(HttpStatusCode.Unauthorized, (await Ask(f, secret: null)).Status);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await Ask(f, secret: "test-secret")).Status); // fbmcp-a's is another one.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Ask(f, ServiceNames.Gateway)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Ask(f, ServiceNames.Admin)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Ask(f, TestCaller.Local)).Status);
         using HttpClient admin = f.Admin();
         using HttpResponseMessage signedIn = await admin.PostAsJsonAsync(ReportSummaryEndpoint.Path, new { facts = Facts });
-        Assert.Equal(HttpStatusCode.Unauthorized, signedIn.StatusCode);
-        await using var closed = new AssistFactory { InternalSecret = "" };
-        Assert.Equal(HttpStatusCode.NotFound, (await Ask(closed, secret: "")).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, signedIn.StatusCode);
         Assert.Empty(f.Model.Seen);
     }
 

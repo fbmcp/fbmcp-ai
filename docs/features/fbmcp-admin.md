@@ -1,17 +1,17 @@
 # `fbmcp-admin`
 
-`mcp/fbmcp-admin` (`Fbmcp.Admin`) is an ASP.NET Core Streamable HTTP MCP server listening on port `5110` for configuring `fbmcp-c` and `fbmcp-assist` as a signed-in operator or administrator.
+`mcp/fbmcp-admin` (`Fbmcp.Admin`) is an ASP.NET Core Streamable HTTP MCP server listening on port `5110` for configuring `fbmcp-c` and `fbmcp-assist` as a signed-in administrator.
 
 ## Endpoints and Authorization
 
 | Route | Auth | Purpose |
 |---|---|---|
 | `GET /health` | Anonymous | Returns `{ "status": "ok" }`. |
-| `/mcp` (from `Mcp:PublicUrl`) | `AuthPolicies.Operator` (`fbmcp-admin`) | Streamable HTTP MCP endpoint. Rejects viewer tokens before tool invocation. |
+| `/mcp` (from `Mcp:PublicUrl`) | `administration.use` (`fbmcp-admin`) | Streamable HTTP MCP endpoint. Rejects the tokens of viewers and operators before any tool runs. |
 | `/.well-known/oauth-protected-resource/...` | Anonymous | RFC 9728 metadata pointing to `Keycloak:Authority` with scopes `openid` and `fbmcp-admin`. |
 
 Downstream HTTP clients exchange the incoming user token via `fbmcp-a`:
-- `OperatorClient` exchanges for audience `fbmcp-c` (`FbmcpC:BaseUrl`, default `http://localhost:5080`, timeout `30s`).
+- `OperatorClient` exchanges for audience `fbmcp-c` (`FbmcpC:BaseUrl`, default `https://localhost:5081`, timeout `30s`).
 - `AssistClient` exchanges for audience `Assist:Audience` (default `fbmcp-assist`, `Assist:BaseUrl`, timeout `90s`).
 
 Every write operation is additionally authorized by `fbmcp-c` or `fbmcp-assist` using the user's roles in the exchanged token.

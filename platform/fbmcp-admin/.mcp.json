@@ -2,7 +2,7 @@
   "mcpServers": {
     "fbmcp-admin": {
       "type": "http",
-      "url": "${FBMCP_ADMIN_URL:-http://localhost:5110}/mcp"
+      "url": "http://localhost:${FBMCP_ADMIN_PORT:-5110}/mcp"
     }
   }
 }

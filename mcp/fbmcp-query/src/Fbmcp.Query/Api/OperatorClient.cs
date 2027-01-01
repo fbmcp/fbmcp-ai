@@ -386,7 +386,7 @@ internal sealed class OperatorClient(HttpClient http, DomainScope? scope = null)
         string what = status switch
         {
             HttpStatusCode.Unauthorized => "fbmcp-c did not accept the sign-in",
-            HttpStatusCode.Forbidden => "the signed-in user lacks the role fbmcp-c needs for this (viewer)",
+            HttpStatusCode.Forbidden => "the signed-in user lacks the permission fbmcp-c needs for this",
             HttpStatusCode.NotFound => "fbmcp-c has no such item",
             HttpStatusCode.BadRequest => "fbmcp-c refused the query",
             HttpStatusCode.ServiceUnavailable => "fbmcp-c is not ready (it may be starting, or its license is not usable)",

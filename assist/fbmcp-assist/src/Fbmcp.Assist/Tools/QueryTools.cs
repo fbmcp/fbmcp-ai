@@ -29,6 +29,7 @@ internal interface IQueryTools
 internal sealed class McpQueryTools(IOptions<QueryOptions> options, IAuthTokenService tokens, IHttpClientFactory http, ILoggerFactory logs) : IQueryTools
 {
     public const string HttpClientName = "fbmcp-query";
+    public const string HousesClientName = "fbmcp-houses-mcp";
 
     public async Task<ToolSet> OpenAsync(AssistTurn turn, string? domain, CancellationToken ct)
     {
@@ -40,7 +41,7 @@ internal sealed class McpQueryTools(IOptions<QueryOptions> options, IAuthTokenSe
             Endpoint = o.EndpointFor(domain),
             TransportMode = HttpTransportMode.StreamableHttp,
             AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = "Bearer " + token },
-        }, http.CreateClient(HttpClientName), logs);
+        }, http.CreateClient(Verticals.IsHouses(domain) ? HousesClientName : HttpClientName), logs);
         McpClient client = await McpClient.CreateAsync(transport, new McpClientOptions
         {
             ClientInfo = new() { Name = "fbmcp-assist", Version = typeof(McpQueryTools).Assembly.GetName().Version?.ToString(3) ?? "4.1.0" },
@@ -108,6 +109,7 @@ internal sealed class StepFunction(AIFunction inner, AssistTurn turn) : Delegati
             "find_person" => "Looking for a guest or tenant",
             "reviews_summary" => "Checking what guests say",
             "list_reviews" => "Reading guests' reviews",
+            "good_to_know" => "Reading what guests should know",
             _ => "Running " + tool,
         };
         var details = new List<string>();

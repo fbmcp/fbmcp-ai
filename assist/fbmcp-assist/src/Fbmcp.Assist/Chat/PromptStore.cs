@@ -9,7 +9,7 @@ using Fbmcp.Auth;
 namespace Fbmcp.Assist.Chat;
 
 /// <summary>
-/// The installation's notes for each vertical, which admins write in daph (Settings > AI prompts) and fbmcp-c keeps
+/// The installation's notes for each vertical, which admins write in daph (Administration > AI prompts) and fbmcp-c keeps
 /// (<c>GET /api/v1/assistant/prompts/{preset}</c>). Read as the asking user and kept for a minute, as they are the same
 /// for everyone. When fbmcp-c cannot say (down, or a version without them), the answer goes on without notes.
 /// </summary>

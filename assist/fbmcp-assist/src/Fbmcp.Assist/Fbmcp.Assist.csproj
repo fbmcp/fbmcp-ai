@@ -23,6 +23,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(FbmcpARoot)/src/Fbmcp.Auth.Client/Fbmcp.Auth.Client.csproj" />
+    <ProjectReference Include="$(FbmcpARoot)/src/Fbmcp.Auth.Keys/Fbmcp.Auth.Keys.csproj" />
   </ItemGroup>
   <!--
     The domain packs' assistant texts (fbmcp-ai/domains/<id>/domain.json and assistant/*), compiled in as resources named

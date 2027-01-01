@@ -11,7 +11,7 @@ namespace Fbmcp.Admin.Tools;
 
 internal sealed record DoneOut(string Message);
 
-/// <summary>Agents (the fbmcp-w machines) and the credentials they sign in with. Changes need fbmcp-c's admin role.</summary>
+/// <summary>Agents (the fbmcp-w machines) and the credentials they sign in with.</summary>
 [McpServerToolType]
 internal sealed class AgentTools(OperatorClient api)
 {
@@ -28,7 +28,7 @@ internal sealed class AgentTools(OperatorClient api)
         CancellationToken ct = default) => Run(() => api.AgentAsync(Required(agentId, "agentId", FindAgent), ct));
 
     [McpServerTool(Name = "register_agent", Title = "Register an agent", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
-    [Description("Registers a new agent id, so it can be given a credential (issue_credential) and work. Needs the admin role.")]
+    [Description("Registers a new agent id, so it can be given a credential (issue_credential) and work.")]
     public Task<JsonNode?> RegisterAgent(
         [Description("The new agent's id, for example docker-agent-02.")] string agentId,
         [Description("A name people recognise. Optional.")] string? displayName = null,
@@ -38,7 +38,7 @@ internal sealed class AgentTools(OperatorClient api)
     [McpServerTool(Name = "disable_agent", Title = "Disable an agent", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
     [Description(
         "Disables an agent: it gets no more work and its calls are refused until enabled again. Confirm with the user " +
-        "first. Needs the admin role.")]
+        "first.")]
     public Task<DoneOut> DisableAgent(
         [Description("Agent id from list_agents.")] string agentId,
         CancellationToken ct = default) => Run(async () =>
@@ -49,7 +49,7 @@ internal sealed class AgentTools(OperatorClient api)
     });
 
     [McpServerTool(Name = "enable_agent", Title = "Enable an agent", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Enables a disabled agent again. Needs the admin role.")]
+    [Description("Enables a disabled agent again.")]
     public Task<DoneOut> EnableAgent(
         [Description("Agent id from list_agents.")] string agentId,
         CancellationToken ct = default) => Run(async () =>
@@ -62,7 +62,7 @@ internal sealed class AgentTools(OperatorClient api)
     [McpServerTool(Name = "set_agent_workflows", Title = "Set an agent's workflow list", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description(
         "Replaces the list of workflow ids assigned to an existing agent. Every id must already exist (list_workflows). " +
-        "The agent picks up added and removed workflows on its next config sync without restarting. Needs fbmcp-c's operator role.")]
+        "The agent picks up added and removed workflows on its next config sync without restarting.")]
     public Task<JsonNode?> SetAgentWorkflows(
         [Description("Agent id from list_agents.")] string agentId,
         [Description("Full list of workflow ids the agent should run (replaces its current list).")] IReadOnlyList<string> workflows,
@@ -77,7 +77,7 @@ internal sealed class AgentTools(OperatorClient api)
     });
 
     [McpServerTool(Name = "list_credentials", Title = "List an agent's credentials", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Lists an agent's credentials: name, token prefix, expiry, revoked or not, last use. Tokens themselves never come back. Needs the admin role.")]
+    [Description("Lists an agent's credentials: name, token prefix, expiry, revoked or not, last use. Tokens themselves never come back.")]
     public Task<JsonNode?> ListCredentials(
         [Description("Agent id from list_agents.")] string agentId,
         CancellationToken ct = default) => Run(() => api.CredentialsAsync(Required(agentId, "agentId", FindAgent), ct));
@@ -85,7 +85,7 @@ internal sealed class AgentTools(OperatorClient api)
     [McpServerTool(Name = "issue_credential", Title = "Issue an agent credential", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
     [Description(
         "Issues a new credential for an agent. The answer holds the token once; it cannot be read again. Give it to the " +
-        "user to put in the agent's configuration, and do not repeat it elsewhere. Needs the admin role.")]
+        "user to put in the agent's configuration, and do not repeat it elsewhere.")]
     public Task<JsonNode?> IssueCredential(
         [Description("Agent id from list_agents.")] string agentId,
         [Description("A name for the credential, for example the machine it is for.")] string name,
@@ -94,7 +94,7 @@ internal sealed class AgentTools(OperatorClient api)
             api.CreateCredentialAsync(Required(agentId, "agentId", FindAgent), Required(name, "name", "Name the credential."), expiresAt, ct));
 
     [McpServerTool(Name = "revoke_credential", Title = "Revoke an agent credential", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
-    [Description("Revokes a credential: the agent using it can no longer sign in. It cannot be undone. Confirm with the user first. Needs the admin role.")]
+    [Description("Revokes a credential: the agent using it can no longer sign in. It cannot be undone. Confirm with the user first.")]
     public Task<DoneOut> RevokeCredential(
         [Description("Credential id from list_credentials.")] string credentialId,
         CancellationToken ct = default) => Run(async () =>

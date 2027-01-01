@@ -60,7 +60,7 @@ internal abstract class JsonApi(HttpClient http, string service)
         string what = status switch
         {
             HttpStatusCode.Unauthorized => $"{Service} did not accept the sign-in",
-            HttpStatusCode.Forbidden => $"the signed-in user lacks the role {Service} needs for this (call whoami to see the roles)",
+            HttpStatusCode.Forbidden => $"the signed-in user lacks the permission {Service} needs for this (call whoami to see the roles)",
             HttpStatusCode.NotFound => $"{Service} has no such item",
             HttpStatusCode.BadRequest => $"{Service} refused the change",
             HttpStatusCode.Conflict => $"{Service} refused the change because it conflicts with what is there",

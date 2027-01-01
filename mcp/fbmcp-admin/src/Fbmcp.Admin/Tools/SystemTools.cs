@@ -16,8 +16,8 @@ internal sealed class SystemTools(AuthApiClient auth, IHttpContextAccessor http)
 {
     [McpServerTool(Name = "whoami", Title = "Who am I", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(
-        "The signed-in user as fbmcp-a sees them, with their roles. viewer reads; operator also saves workflows; admin " +
-        "also changes agents, credentials, licenses and AI mode. Use it when a tool reports a permission error.")]
+        "The signed-in user as fbmcp-a sees them, with their roles. Everything this server changes " +
+        "needs the admin role. Use it when a tool reports a permission error.")]
     public Task<JsonNode?> WhoAmI(CancellationToken ct = default) => Run<JsonNode?>(async () =>
     {
         string token = AuthTokens.Bearer(http.HttpContext!.Request)

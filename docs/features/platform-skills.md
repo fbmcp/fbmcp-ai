@@ -8,7 +8,7 @@ The `platform/` directory contains three cross-domain plugins registered in `.cl
 - **Plugin manifest**: `.claude-plugin/plugin.json`
 - **MCP config**: `.mcp.json` (connects to the `fbmcp-admin` HTTP MCP server)
 - **Skills**:
-  - `skills/fbmcp-rule-from-logs/SKILL.md` — Guides operators through deriving and saving `fbmcp-c` business rules from log data using `fbmcp-admin` tools.
+  - `skills/fbmcp-rule-from-logs/SKILL.md` — Guides admins through deriving and saving `fbmcp-c` business rules from log data using `fbmcp-admin` tools.
 
 ## 2. `platform/fbmcp-workflow-authoring`
 

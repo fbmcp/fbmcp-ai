@@ -230,6 +230,9 @@ public class VerticalAndReportTests
         using HttpClient c = f.SignedIn();
         using HttpResponseMessage over = await c.PostAsJsonAsync("/v1/chat", new { messages = One("again?") });
         Assert.Equal(HttpStatusCode.TooManyRequests, over.StatusCode);
+        Assert.Equal("You've reached today's limit. You can ask again tomorrow.", JsonNode.Parse(await over.Content.ReadAsStringAsync())!["detail"]!.GetValue<string>());
+        // The answer that crossed the limit was finished, and said so.
+        Assert.StartsWith("You've reached today's limit", done["notice"]!.GetValue<string>(), StringComparison.Ordinal);
 
         using HttpClient admin = f.Admin();
         JsonArray rows = (await admin.GetFromJsonAsync<JsonArray>("/v1/usage"))!;
@@ -238,6 +241,19 @@ public class VerticalAndReportTests
         Assert.Equal(1, row["questions"]!.GetValue<int>());
         Assert.Equal(20, row["outputTokens"]!.GetValue<long>());
         Assert.Equal(HttpStatusCode.Forbidden, (await c.GetAsync("/v1/usage")).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_user_is_warned_near_the_limit_and_not_before()
+    {
+        using var f = new AssistFactory { DailyTokens = 1000 };
+        async Task<string?> Notice(int tokens)
+        {
+            f.Model.Script.Enqueue(_ => [ScriptedModel.Say("**Fine.**"), new ChatResponseUpdate(ChatRole.Assistant, [new UsageContent(new UsageDetails { InputTokenCount = tokens })])]);
+            return JsonNode.Parse((await Ask(f, new { messages = One("ok?") })).Single(e => e.Event == "done").Data)!["notice"]?.GetValue<string>();
+        }
+        Assert.Null(await Notice(799));
+        Assert.StartsWith("You're close to today's limit", await Notice(1), StringComparison.Ordinal);
     }
 
     [Fact]
