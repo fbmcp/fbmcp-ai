@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 using Fbmcp.Assist.Chat;
+using Fbmcp.Auth.Identity;
 using Fbmcp.Auth.Keys;
 
 namespace Fbmcp.Assist.Llm;
@@ -54,13 +55,13 @@ internal static partial class SettingsEndpoints
         group.MapPost("/test", (ModelSettingsRequest body, HttpContext http, ModelSettings settings, UsageLedger usage, ILoggerFactory logs, CancellationToken ct) =>
             TryAsync(body, TestTokens, http, settings, usage, logs, async (candidate, meter) =>
             {
-                string reply = await ModelSettings.TestAsync(candidate, meter, ct).ConfigureAwait(false);
+                string reply = await settings.TestAsync(candidate, meter, ct).ConfigureAwait(false);
                 return new TestResult(true, reply.Length == 0 ? "The model answered." : $"The model answered: \"{Short(reply)}\"");
             }, why => new TestResult(false, why), ct));
 
         // Tries the model of a change on a stand-in tool and suggests a profile. Nothing is saved; no data is read.
         group.MapPost("/check", (ModelSettingsRequest body, HttpContext http, ModelSettings settings, UsageLedger usage, ILoggerFactory logs, CancellationToken ct) =>
-            TryAsync(body, CheckTokens, http, settings, usage, logs, (candidate, meter) => ModelSettings.CheckAsync(candidate, meter, ct),
+            TryAsync(body, CheckTokens, http, settings, usage, logs, (candidate, meter) => settings.CheckAsync(candidate, meter, ct),
                 why => new ModelCheck([new ModelCheckStep("reach", "Answers", false, why, 0)], "", why), ct));
 
         group.MapPost("/models", async (ModelSettingsRequest body, ModelSettings settings, ILoggerFactory logs, CancellationToken ct) =>
@@ -105,7 +106,7 @@ internal static partial class SettingsEndpoints
             return TypedResults.ValidationProblem(e.Errors);
         }
         (string id, string name) = UsageLedger.Who(http.User);
-        Reservation reserved = await usage.ReserveAsync(id, name, candidate.ResolvedModel, tokens, 0, ct).ConfigureAwait(false);
+        Reservation reserved = await usage.ReserveAsync(id, name, candidate.Model, tokens, 0, ct).ConfigureAwait(false);
         if (reserved.Id is not { } reservation) return Results.Ok(failed(UsageLedger.Why(reserved).Text));
         var meter = new TokenMeter(tokens);
         try
@@ -124,16 +125,17 @@ internal static partial class SettingsEndpoints
     }
 
     /// <summary>Why the model did not answer, without the key or the request.</summary>
-    internal static string Explain(Exception e) => ModelErrors.Cause(e) switch
+    internal static string Explain(Exception e) => IsInside(e) ? "This address leads into this installation. Only a server outside of it can be used." : ModelErrors.Cause(e) switch
     {
         OperationCanceledException => "The model did not answer within a minute.",
         System.ClientModel.ClientResultException { Status: 401 or 403 } => "The server refused the API key.",
         System.ClientModel.ClientResultException { Status: 404 } => "The server does not know this model or address.",
         System.ClientModel.ClientResultException { Status: > 0 } c => $"The server answered with {c.Status}.",
-        Anthropic.Exceptions.AnthropicException => "The Claude API refused the request. Check the API key and the model.",
         HttpRequestException => "The server could not be reached.",
         _ => "The model did not answer.",
     };
+
+    private static bool IsInside(Exception? e) => e is not null && (e is InsideAddressException || IsInside(e.InnerException));
 
     private static string Short(string text) => text.Length <= 80 ? text : text[..80] + "…";
 

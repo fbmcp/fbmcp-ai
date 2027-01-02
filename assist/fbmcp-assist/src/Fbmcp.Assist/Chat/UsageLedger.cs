@@ -9,7 +9,8 @@ using Fbmcp.Assist.Llm;
 namespace Fbmcp.Assist.Chat;
 
 /// <summary>One user's use of one model on one UTC day.</summary>
-internal sealed record UsageRow(string Day, string UserId, string UserName, string Model, int Questions, long InputTokens, long OutputTokens);
+/// <param name="Work"><c>assistant</c>, or <c>guests</c>: what is done by itself with the texts of an owner's guests.</param>
+internal sealed record UsageRow(string Day, string UserId, string UserName, string Work, string Model, int Questions, long InputTokens, long OutputTokens);
 
 /// <summary>Whether an answer may begin.</summary>
 /// <param name="Id">What to settle at its end; null: it may not begin.</param>

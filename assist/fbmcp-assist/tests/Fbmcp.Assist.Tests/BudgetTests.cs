@@ -42,7 +42,7 @@ public sealed class BudgetTests
         using HttpClient admin = f.Admin();
         foreach (string call in new[] { "test", "check" })
         {
-            HttpResponseMessage r = await admin.PostAsJsonAsync("/v1/settings/" + call, new { provider = "openai", baseUrl = "http://llm.test/v1", model = "m" });
+            HttpResponseMessage r = await admin.PostAsJsonAsync("/v1/settings/" + call, new { baseUrl = "http://llm.test/v1", model = "m" });
             Assert.Contains(why, await r.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         }
         using HttpClient c = f.CreateClient();
@@ -59,7 +59,7 @@ public sealed class BudgetTests
     {
         using var f = new AssistFactory();
         using HttpClient admin = f.Admin();
-        HttpResponseMessage r = await admin.PostAsJsonAsync("/v1/settings/test", new { provider = "openai", baseUrl = "http://localhost:1/v1", model = "m", apiKey = "none" });
+        HttpResponseMessage r = await admin.PostAsJsonAsync("/v1/settings/test", new { baseUrl = "http://localhost:1/v1", model = "m", apiKey = "none" });
         string body = await r.Content.ReadAsStringAsync();
         Assert.Contains("The server could not be reached.", body, StringComparison.Ordinal);
         CountedAnswer counted = Assert.Single(f.Counted);

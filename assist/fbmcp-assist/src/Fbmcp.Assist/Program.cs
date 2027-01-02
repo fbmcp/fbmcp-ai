@@ -23,6 +23,7 @@ builder.Services.AddOptions<LlmOptions>().Bind(builder.Configuration.GetSection(
     .Validate(o => o.TokensPerAnswer is >= 1_000 and <= 10_000_000, "Llm:TokensPerAnswer is 1000-10000000.")
     .Validate(o => o.DailyTokensPerUser >= 0, "Llm:DailyTokensPerUser is 0 or more.")
     .Validate(o => ModelProfiles.IsKnown(o.Profile), "Llm:Profile is small, medium, large or empty.")
+    .Validate(o => ExtraFields.Read(o.Options, out _) is not null, "Llm:Options is a JSON object without the fields that the assistant sets itself, such as {\"temperature\":0}.")
     .ValidateOnStart();
 builder.Services.AddSingleton(TimeProvider.System);
 
@@ -37,7 +38,8 @@ builder.Services.AddHttpClient<TileChecker>(TileChecker.HttpClientName, (sp, htt
 builder.Services.AddHttpClient(McpQueryTools.HttpClientName).ToService(ServiceNames.Query);
 builder.Services.AddHttpClient(McpQueryTools.HousesClientName).ToService(ServiceNames.HousesMcp);
 builder.Services.AddSingleton<IQueryTools, McpQueryTools>();
-builder.Services.AddHttpClient(ModelSettings.HttpClientName, http => http.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddHttpClient(ModelSettings.HttpClientName, http => http.Timeout = TimeSpan.FromSeconds(30))
+    .ConfigurePrimaryHttpMessageHandler(sp => OutsideServers.Handler(sp.GetRequiredService<IOptions<LlmOptions>>().Value.BaseUrl is { } url ? [url] : []));
 builder.Services.AddSingleton<ISavedModel, SavedModel>();
 builder.Services.AddSingleton<ModelSettings>();
 builder.Services.AddHostedService<ModelLoader>();

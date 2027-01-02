@@ -21,7 +21,6 @@ public sealed class SettingsTests : IDisposable
 
     private static readonly object OpenCode = new
     {
-        provider = "openai",
         baseUrl = "https://opencode.ai/inference/openai/v1",
         model = "glm-flash",
         cloud = true,
@@ -77,26 +76,42 @@ public sealed class SettingsTests : IDisposable
     public async Task A_wrong_change_is_refused_with_the_fields_to_fix()
     {
         using HttpClient admin = f.Admin();
-        using HttpResponseMessage r = await admin.PutAsJsonAsync("/v1/settings", new { provider = "gemini", baseUrl = "ftp://x", model = "" });
+        using HttpResponseMessage r = await admin.PutAsJsonAsync("/v1/settings", new { baseUrl = "ftp://x", model = "", profile = "huge" });
         Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
         JsonNode errors = (await Json(r))["errors"]!;
-        Assert.NotNull(errors["provider"]);
+        Assert.NotNull(errors["model"]);
+        Assert.NotNull(errors["profile"]);
         Assert.NotNull(errors["baseUrl"]);
         Assert.Null(saved.Text);
     }
 
-    [Fact]
-    public async Task Only_listed_model_hosts_are_accepted()
+    [Theory]
+    [InlineData("http://fbmcp-c:5080/v1")]
+    [InlineData("https://me:secret@models.example/v1")]
+    public async Task Any_server_will_do_but_no_service_of_the_installation(string wrong)
     {
         using HttpClient admin = f.Admin();
-        // An internal service: an admin could otherwise point the assistant (and its key) at it.
-        using HttpResponseMessage r = await admin.PutAsJsonAsync("/v1/settings", new { baseUrl = "http://fbmcp-c:5080/v1" });
+        // An admin could otherwise point the assistant, and its key, at a service next to it.
+        using HttpResponseMessage r = await admin.PutAsJsonAsync("/v1/settings", new { baseUrl = wrong, model = "m", apiKey = "k" });
         Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
-        Assert.Contains("fbmcp-c", (await Json(r))["errors"]!["baseUrl"]![0]!.GetValue<string>());
+        Assert.Equal(["baseUrl"], (await Json(r))["errors"]!.AsObject().Select(e => e.Key));
         Assert.Null(saved.Text);
 
-        using HttpResponseMessage known = await admin.PutAsJsonAsync("/v1/settings", new { baseUrl = "https://api.openai.com/v1" });
-        Assert.Equal(HttpStatusCode.OK, known.StatusCode);
+        foreach (string any in (string[])["https://api.openai.com/v1", "https://models.example:8443/some/path", "http://10.0.0.5:8081/v1"])
+        {
+            using HttpResponseMessage known = await admin.PutAsJsonAsync("/v1/settings", new { baseUrl = any, model = "m", apiKey = "k" });
+            Assert.Equal(HttpStatusCode.OK, known.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task An_address_that_leads_to_a_servers_own_secrets_is_never_asked()
+    {
+        using HttpClient admin = f.Admin();
+        using HttpResponseMessage r = await admin.PostAsJsonAsync("/v1/settings/test", new { baseUrl = "http://169.254.169.254/latest", model = "m", apiKey = "k" });
+        JsonNode said = await Json(r);
+        Assert.False(said["ok"]!.GetValue<bool>());
+        Assert.Contains("leads into this installation", said["message"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -116,6 +131,15 @@ public sealed class SettingsTests : IDisposable
         // An empty key removes it.
         using HttpResponseMessage removed = await admin.PutAsJsonAsync("/v1/settings", new { apiKey = "" });
         Assert.False((await Json(removed))["apiKeySet"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task The_key_stays_when_only_the_model_changes_at_the_usual_address()
+    {
+        using HttpClient admin = f.Admin();
+        (await admin.PutAsJsonAsync("/v1/settings", new { baseUrl = "", model = "m", apiKey = "k" })).EnsureSuccessStatusCode();
+        using HttpResponseMessage same = await admin.PutAsJsonAsync("/v1/settings", new { baseUrl = "", model = "big" });
+        Assert.True((await Json(same))["apiKeySet"]!.GetValue<bool>());
     }
 
     private static StringContent Question() => new(
@@ -141,7 +165,7 @@ public sealed class SettingsTests : IDisposable
     {
         using var bare = new AssistFactory { Configured = false };
         using HttpClient admin = bare.Admin();
-        using HttpResponseMessage r = await admin.PutAsJsonAsync("/v1/settings", new { provider = "openai", model = "gpt" });
+        using HttpResponseMessage r = await admin.PutAsJsonAsync("/v1/settings", new { model = "gpt" });
         Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
         Assert.NotNull((await Json(r))["errors"]!["apiKey"]);
         Assert.False((await Json(await admin.GetAsync("/v1/info")))["enabled"]!.GetValue<bool>());
@@ -179,7 +203,7 @@ public sealed class SettingsTests : IDisposable
         Assert.False((await Json(await admin2.GetAsync("/v1/info")))["enabled"]!.GetValue<bool>());
 
         // Switching on needs the key again: nothing of the old settings is left to fall back on.
-        using HttpResponseMessage noKey = await admin2.PutAsJsonAsync("/v1/settings", new { provider = "openai", model = "glm-flash" });
+        using HttpResponseMessage noKey = await admin2.PutAsJsonAsync("/v1/settings", new { model = "glm-flash" });
         Assert.Equal(HttpStatusCode.BadRequest, noKey.StatusCode);
         using HttpResponseMessage on = await admin2.PutAsJsonAsync("/v1/settings", OpenCode);
         Assert.True((await Json(on))["enabled"]!.GetValue<bool>());
@@ -250,6 +274,64 @@ public sealed class SettingsTests : IDisposable
         Assert.False((await Json(await admin.GetAsync("/v1/info")))["enabled"]!.GetValue<bool>());
     }
 
+    /// <summary>Saved for Claude's own API, whose key must not reach the server of another company.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Settings_for_another_api_are_deleted_with_their_key_and_AI_mode_is_off(bool inFile)
+    {
+        const string Claude = """{"provider":"anthropic","baseUrl":null,"model":"claude-opus-5-5","apiKey":"sk-ant-secret","cloud":true,"enabled":true}""";
+        if (inFile) await File.WriteAllTextAsync(f.SettingsFile, Claude);
+        else saved.Text = Claude;
+        using (HttpClient admin = f.Admin())
+        {
+            JsonNode s = await Json(await admin.GetAsync("/v1/settings"));
+            Assert.False(s["enabled"]!.GetValue<bool>()); // Nor is it the deployment's own model that answers now.
+            Assert.False(s["apiKeySet"]!.GetValue<bool>());
+            Assert.Equal("", s["model"]!.GetValue<string>());
+        }
+        Assert.NotNull(saved.Text);
+        Assert.DoesNotContain("sk-ant", saved.Text, StringComparison.Ordinal);
+        Assert.False(File.Exists(f.SettingsFile));
+
+        using var again = new AssistFactory { Saved = saved };
+        using HttpClient admin2 = again.Admin();
+        Assert.False((await Json(await admin2.GetAsync("/v1/info")))["enabled"]!.GetValue<bool>());
+        using HttpResponseMessage on = await admin2.PutAsJsonAsync("/v1/settings", OpenCode);
+        Assert.True((await Json(on))["enabled"]!.GetValue<bool>());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/test")]
+    [InlineData("/check")]
+    [InlineData("/models")]
+    public async Task A_server_of_ones_own_needs_its_address_before_anything_is_sent(string call)
+    {
+        using HttpClient admin = f.Admin();
+        var change = new { baseUrl = "", model = "m", cloud = false, apiKey = "k" };
+        using HttpResponseMessage r = call.Length == 0
+            ? await admin.PutAsJsonAsync("/v1/settings", change)
+            : await admin.PostAsJsonAsync("/v1/settings" + call, change);
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        Assert.NotNull((await Json(r))["errors"]!["baseUrl"]);
+        Assert.Empty(f.ModelServer.Requests);
+        Assert.Null(saved.Text);
+    }
+
+    [Fact]
+    public async Task A_new_address_says_nothing_about_who_runs_the_model()
+    {
+        using var own = new AssistFactory { Cloud = false };
+        using HttpClient admin = own.Admin();
+        LlmOptions Now() => own.Services.GetRequiredService<Fbmcp.Assist.Llm.ModelSettings>().Current;
+        Assert.True(Now().MaySeePeople);
+        (await admin.PutAsJsonAsync("/v1/settings", new { model = "other" })).EnsureSuccessStatusCode();
+        Assert.True(Now().MaySeePeople);
+        (await admin.PutAsJsonAsync("/v1/settings", new { baseUrl = "https://elsewhere.example/v1" })).EnsureSuccessStatusCode();
+        Assert.False(Now().MaySeePeople);
+    }
+
     /// <summary>The only test that uses the real place, which all copies share.</summary>
     [Fact]
     public async Task The_key_service_keeps_them()
@@ -282,6 +364,78 @@ public sealed class SettingsTests : IDisposable
     }
 }
 
+public class ExtraFieldsTests
+{
+    private const string Reply = """{"id":"x","object":"chat.completion","created":1,"model":"m","choices":[{"index":0,"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}]}""";
+
+    private static async Task<JsonNode> Ask(string options, bool stream)
+    {
+        string? sent = null;
+        var handler = new FakeHandler((_, body) =>
+        {
+            sent = body;
+            return (HttpStatusCode.OK, stream ? "data: [DONE]\n\n" : Reply);
+        });
+        using var http = new HttpClient(handler);
+        Microsoft.Extensions.AI.IChatClient model = Fbmcp.Assist.Llm.ModelClient.Create(
+            new LlmOptions { BaseUrl = new Uri("http://localhost:8081/v1"), Model = "m", Options = options }, [], http);
+        Microsoft.Extensions.AI.ChatMessage[] question = [new(Microsoft.Extensions.AI.ChatRole.User, "Πόσες;")];
+        var limit = new Microsoft.Extensions.AI.ChatOptions { MaxOutputTokens = 7 };
+        if (stream)
+        {
+            await foreach (Microsoft.Extensions.AI.ChatResponseUpdate _ in model.GetStreamingResponseAsync(question, limit))
+            {
+            }
+        }
+        else
+        {
+            await model.GetResponseAsync(question, limit);
+        }
+        return JsonNode.Parse(sent!)!;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_fields_of_an_admin_go_along_with_each_question(bool stream)
+    {
+        JsonNode with = await Ask("""{"temperature":0,"reasoning_effort":"low"}""", stream);
+        Assert.Equal(0, with["temperature"]!.GetValue<int>());
+        Assert.Equal("low", with["reasoning_effort"]!.GetValue<string>());
+
+        // Nothing else of the question changes, and nothing is sent unasked.
+        JsonNode without = await Ask("", stream);
+        Assert.Null(without["temperature"]);
+        with.AsObject().Remove("temperature");
+        with.AsObject().Remove("reasoning_effort");
+        Assert.True(JsonNode.DeepEquals(without, with));
+    }
+
+    [Fact]
+    public async Task They_are_checked_saved_and_kept()
+    {
+        var saved = new SavedInMemory();
+        using var f = new AssistFactory { Saved = saved };
+        using HttpClient admin = f.Admin();
+        foreach (string wrong in (string[])["no json", "[]", """{"max_completion_tokens":9}""", """{"tools":[]}""", """{"a":1,"a":2}"""])
+        {
+            using HttpResponseMessage no = await admin.PutAsJsonAsync("/v1/settings", new { baseUrl = "https://a.test/v1", model = "m", apiKey = "k", options = wrong });
+            Assert.Equal(HttpStatusCode.BadRequest, no.StatusCode);
+            Assert.NotNull(JsonNode.Parse(await no.Content.ReadAsStringAsync())!["errors"]!["options"]);
+        }
+        Assert.Null(saved.Text);
+
+        const string Options = """{"temperature":0}""";
+        await admin.PutAsJsonAsync("/v1/settings", new { baseUrl = "https://a.test/v1", model = "m", apiKey = "k", options = Options });
+        using HttpResponseMessage other = await admin.PutAsJsonAsync("/v1/settings", new { model = "m2" });
+        Assert.Equal(Options, JsonNode.Parse(await other.Content.ReadAsStringAsync())!["options"]!.GetValue<string>());
+
+        using var again = new AssistFactory { Saved = saved };
+        using HttpClient later = again.Admin();
+        Assert.Equal(Options, JsonNode.Parse(await later.GetStringAsync("/v1/settings"))!["options"]!.GetValue<string>());
+    }
+}
+
 public class OpenCodeSessionTests
 {
     private const string Reply = """{"id":"x","object":"chat.completion","created":1,"model":"m","choices":[{"index":0,"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}]}""";
@@ -291,7 +445,7 @@ public class OpenCodeSessionTests
         var handler = new FakeHandler((_, _) => (HttpStatusCode.OK, Reply));
         using var http = new HttpClient(handler);
         Microsoft.Extensions.AI.IChatClient model = Fbmcp.Assist.Llm.ModelClient.Create(
-            new LlmOptions { Provider = "openai", BaseUrl = new Uri(baseUrl), Model = "m", ApiKey = "k" }, http);
+            new LlmOptions { BaseUrl = new Uri(baseUrl), Model = "m", ApiKey = "k" }, [], http);
         using (conversation is null ? null : Fbmcp.Assist.Llm.ModelSession.Use(conversation))
         {
             await model.GetResponseAsync([new Microsoft.Extensions.AI.ChatMessage(Microsoft.Extensions.AI.ChatRole.User, "hi")]);

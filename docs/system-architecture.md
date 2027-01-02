@@ -19,10 +19,10 @@ Within Layer 4, `fbmcp-ai` supplies four networked services in `docker-compose.y
 |---|---|---|---|---|
 | `fbmcp-query` | `5090` | — | `app`, `edge` | `fbmcp-c:5081`, `fbmcp-a` |
 | `fbmcp-assist` | `5100` | — | `app`, `edge` | `fbmcp-query:5090`, `fbmcp-houses-mcp:5140` (optional), `fbmcp-c:5081`, `fbmcp-a`, external/local LLM |
-| `fbmcp-admin` | `5110` | `127.0.0.1:5110` (through the proxy) | `app`, `edge` | `fbmcp-c:5081`, `fbmcp-assist:5100`, `fbmcp-a` |
+| `fbmcp-admin` | `5110` | `127.0.0.1:5110` (through the proxy) | `app`, `edge` | `fbmcp-c:5081`, `fbmcp-assist:5100`, `fbmcp-crud-real-estate:5130` and `fbmcp-messages:5160` (optional), `fbmcp-a` |
 | `fbmcp-houses-mcp` | `5140` | — | `app`, `edge` | `fbmcp-crud-real-estate:5130`, `fbmcp-a` |
 
-All four containers run with `cap_drop: [ALL]`, `no-new-privileges:true`, `read_only: true`, and a `tmpfs` `/tmp`. Only `fbmcp-assist` mounts a volume (`assist_data:/app/data`), from which it takes the settings file of an older version. It keeps the model settings in the key service, and maps `host.docker.internal:host-gateway` so it can reach local LLM servers running on the Docker host when allowed by `LLM_ALLOWED_HOSTS`.
+All four containers run with `cap_drop: [ALL]`, `no-new-privileges:true`, `read_only: true`, and a `tmpfs` `/tmp`. Only `fbmcp-assist` mounts a volume (`assist_data:/app/data`), from which it takes the settings file of an older version. It keeps the model settings in the key service, and maps `host.docker.internal:host-gateway` so it can reach local LLM servers running on the Docker host.
 
 None of the `fbmcp-ai` services connect to the `data` network or directly to PostgreSQL; all data access goes through `fbmcp-c` or `fbmcp-crud-real-estate`.
 
@@ -53,7 +53,7 @@ Every networked `fbmcp-ai` service compiles in `Fbmcp.Auth.Client` from sibling 
    - `fbmcp-assist` -> `fbmcp-query` / `fbmcp-houses-mcp` (audience `fbmcp-mcp`)
    - `fbmcp-assist` -> `fbmcp-c` (audience `fbmcp-c`, for `POST /api/v1/tiles/check` and `GET /api/v1/assistant/prompts/{preset}`)
    - `fbmcp-query` -> `fbmcp-c` (audience `fbmcp-c`)
-   - `fbmcp-admin` -> `fbmcp-c` (audience `fbmcp-c`) and `fbmcp-assist` (audience `fbmcp-assist`)
+   - `fbmcp-admin` -> `fbmcp-c` (audience `fbmcp-c`), `fbmcp-assist` (audience `fbmcp-assist`), and `fbmcp-crud-real-estate` and `fbmcp-messages` (audience `fbmcp-crud`)
    - `fbmcp-houses-mcp` -> `fbmcp-crud-real-estate` (audience `fbmcp-crud`)
 
 Because every downstream call carries a user-scoped exchanged token, `fbmcp-c`, `fbmcp-crud-real-estate`, and `fbmcp-assist` enforce the signed-in user's roles and row-level ownership on every operation.
@@ -84,7 +84,7 @@ flowchart LR
     Assist -->|"MCP /mcp or /mcp/{domain} (aud: fbmcp-mcp)"| Query
     Assist -->|"MCP /mcp (aud: fbmcp-mcp)"| Houses
     Assist -->|"tiles/check & prompts (aud: fbmcp-c)"| Core
-    Assist -->|"OpenAI or Anthropic API"| Llm
+    Assist -->|"OpenAI-compatible API"| Llm
 
     Core -->|"POST /internal/v1/report-summary "| Assist
     Query -->|"Operator API /api/v1 (aud: fbmcp-c)"| Core
@@ -107,5 +107,5 @@ flowchart LR
 - `fbmcp-assist` runs the LLM with `ToolMode = None`, checks every number in the generated summary against the input facts (`NumberCheck`), retries once if an unknown number appears, and returns HTTP `422` if verification still fails.
 
 ### External LLM Connectivity
-- `fbmcp-assist` supports two provider implementations: `openai` (any OpenAI-compatible HTTP endpoint such as `llama-server`, Ollama, vLLM, LM Studio, or `api.openai.com`) and `anthropic` (`api.anthropic.com`).
-- Admin model URL changes in `daph` or `fbmcp-admin` are restricted to hosts listed in `Llm:AllowedHosts` (`LLM_ALLOWED_HOSTS`, default `host.docker.internal` in Docker), plus the startup `Llm:BaseUrl` host, `api.openai.com`, and `api.anthropic.com`, preventing SSRF into internal `app` or `data` services.
+- `fbmcp-assist` asks the model of any OpenAI-compatible HTTP endpoint (`Llm:BaseUrl`; empty: `api.openai.com`). It speaks no other API.
+- An admin may enter any server outside of the installation in `daph` or `fbmcp-admin`. An address that leads to a service on the `app` or `edge` network, to the container itself or to a cloud provider's metadata is refused when the connection is made. Only the startup `Llm:BaseUrl` may be inside.

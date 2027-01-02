@@ -30,6 +30,24 @@ internal sealed class AssistOptions
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(90);
 }
 
+/// <summary>Where the services are that keep what guests write, with the models that read it (<c>/api/v1/ai/…</c>).</summary>
+internal sealed class GuestTextsOptions
+{
+    public const string Section = "GuestTexts";
+
+    /// <summary>fbmcp-crud-real-estate's base address, for the reviews. Empty: this installation has no houses, and the tools say so.</summary>
+    public Uri? ReviewsUrl { get; set; }
+
+    /// <summary>fbmcp-messages' base address. Empty: this installation keeps no messages, and the tools say so.</summary>
+    public Uri? MessagesUrl { get; set; }
+
+    /// <summary>The audience that the tokens of both need.</summary>
+    public string Audience { get; set; } = "fbmcp-crud";
+
+    /// <summary>How long one call may take. Trying two models waits up to a minute for each.</summary>
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(150);
+}
+
 /// <summary>The realm MCP clients sign in to, which the protected resource metadata names.</summary>
 internal sealed class KeycloakOptions
 {

@@ -187,7 +187,6 @@ public class ChatTests
         using var f = new AssistFactory();
         using HttpClient c = f.SignedIn();
         JsonObject info = (await c.GetFromJsonAsync<JsonObject>("/v1/info"))!;
-        Assert.Equal("openai", info["provider"]!.GetValue<string>());
         Assert.Equal("test-model", info["model"]!.GetValue<string>());
         Assert.False(info["cloud"]!.GetValue<bool>());
     }

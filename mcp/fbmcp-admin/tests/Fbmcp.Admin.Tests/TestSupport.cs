@@ -4,6 +4,7 @@
 using System.Net;
 using System.Text;
 using Fbmcp.Admin.Api;
+using Fbmcp.Admin.Tools;
 
 namespace Fbmcp.Admin.Tests;
 
@@ -34,5 +35,12 @@ internal static class Fake
     {
         var h = new FakeHandler(answer);
         return (new AssistClient(new HttpClient(h) { BaseAddress = configured ? new Uri("http://fbmcp-assist:5100") : null }), h);
+    }
+
+    /// <summary>The tools with an installation that has reviews and no messages.</summary>
+    public static (GuestAiTools, FakeHandler) Guests(Func<HttpRequestMessage, (HttpStatusCode, string)> answer)
+    {
+        var h = new FakeHandler(answer);
+        return (new GuestAiTools(new ReviewAiClient(new HttpClient(h) { BaseAddress = new Uri("http://houses:5130") }), new MessageAiClient(new HttpClient(h))), h);
     }
 }

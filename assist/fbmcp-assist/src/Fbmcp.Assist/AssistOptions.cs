@@ -53,36 +53,23 @@ internal sealed class QueryOptions
     public IList<string> Tools { get; } = [];
 }
 
-/// <summary>The model: which API it speaks, where it runs and its name.</summary>
+/// <summary>The model: where it runs and its name. It speaks the OpenAI chat API.</summary>
 internal sealed class LlmOptions
 {
-    /// <summary>
-    /// The model server hosts an admin may choose in daph (comma-separated). The host of the configured
-    /// <c>Llm:BaseUrl</c>, api.openai.com and api.anthropic.com are always allowed. Anything else is refused, so the
-    /// setting cannot point fbmcp-assist at the stack's own services or a cloud metadata address.
-    /// </summary>
-    public string AllowedHosts { get; set; } = "";
-
     public const string Section = "Llm";
 
-    /// <summary>
-    /// <c>openai</c>: any OpenAI-compatible chat API (llama.cpp's llama-server, Ollama, vLLM, LM Studio, OpenAI).
-    /// <c>anthropic</c>: the Claude API.
-    /// </summary>
-    public string Provider { get; set; } = "openai";
-
-    /// <summary>For <c>openai</c>: the API's base URL, for example <c>http://localhost:8081/v1</c>. Empty: OpenAI's own API.</summary>
+    /// <summary>The base URL of an OpenAI-compatible API, for example <c>https://models.example.com/v1</c>. Empty: OpenAI's own API.</summary>
     public Uri? BaseUrl { get; set; }
 
-    /// <summary>The model name. Empty: the provider's default (<c>claude-opus-5-5</c> for anthropic).</summary>
+    /// <summary>The name the server knows the model by.</summary>
     public string Model { get; set; } = "";
 
-    /// <summary>The API key. Local servers usually need none. For anthropic, empty reads <c>ANTHROPIC_API_KEY</c>.</summary>
+    /// <summary>The API key. A server of your own may need none.</summary>
     public string ApiKey { get; set; } = "";
 
     /// <summary>
     /// True when the model runs outside this installation, so questions and tool results leave it. daph shows this to
-    /// the user. Empty: true for anthropic and for openai without <see cref="BaseUrl"/>, false otherwise.
+    /// the user. Without <see cref="BaseUrl"/> it always counts as true.
     /// </summary>
     public bool? Cloud { get; set; }
 
@@ -91,6 +78,11 @@ internal sealed class LlmOptions
     /// Empty: large for a cloud model, medium for a local one. An admin changes it in daph.
     /// </summary>
     public string Profile { get; set; } = "";
+
+    /// <summary>
+    /// A JSON object with fields that go along with each question, such as <c>{"temperature":0}</c>. Empty: none.
+    /// </summary>
+    public string Options { get; set; } = "";
 
     /// <summary>The most tokens (input and output) one user may use in a UTC day. 0: no limit.</summary>
     public long DailyTokensPerUser { get; set; } = 300_000;
@@ -117,33 +109,21 @@ internal sealed class LlmOptions
     public string SettingsFile { get; set; } = "data/model-settings.json";
 
     /// <summary>
-    /// True once AI mode was switched off in daph: from then on the deployment's own key (<c>ANTHROPIC_API_KEY</c>) is
-    /// never used, and an admin must enter a key again to switch AI mode on.
+    /// True when a model is set up: its name, and the server's address or an API key. Without one, AI mode is off.
     /// </summary>
-    public bool IgnoreEnvironmentKey { get; set; }
+    public bool IsConfigured => Model.Length > 0 && (BaseUrl is not null || ApiKey.Length > 0);
 
-    public bool IsAnthropic => string.Equals(Provider, "anthropic", StringComparison.OrdinalIgnoreCase);
+    /// <summary>The host questions go to: the address's host, or OpenAI's when there is no address.</summary>
+    public string Host => BaseUrl?.Host ?? "api.openai.com";
 
-    /// <summary>
-    /// True when a model is set up: a local server's address and model name, or an API key. Without one, AI mode is off.
-    /// </summary>
-    public bool IsConfigured => IsAnthropic
-        ? ApiKey.Length > 0 || (!IgnoreEnvironmentKey && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY")))
-        : string.Equals(Provider, "openai", StringComparison.OrdinalIgnoreCase) && Model.Length > 0 && (BaseUrl is not null || ApiKey.Length > 0);
-
-    /// <summary>The host questions go to: the address's host, or the provider's own API when there is no address.</summary>
-    public string Host => BaseUrl?.Host ?? (IsAnthropic ? "api.anthropic.com" : "api.openai.com");
-
-    public bool IsCloud => Cloud ?? (IsAnthropic || BaseUrl is null);
+    public bool IsCloud => BaseUrl is null || Cloud == true;
 
     /// <summary>
     /// Whether the model may be told about guests and tenants. Only one that runs where the admin has it under their own
     /// control may: a provider's cloud never gets personal details of people who know nothing of it. An address does not show
     /// who runs the model, so the admin has to have said that it is no cloud.
     /// </summary>
-    public bool MaySeePeople => !IsAnthropic && BaseUrl is not null && Cloud == false;
-
-    public string ResolvedModel => Model.Length > 0 ? Model : IsAnthropic ? "claude-opus-5-5" : "";
+    public bool MaySeePeople => BaseUrl is not null && Cloud == false;
 
     /// <summary>The profile in use: the one set, else large for a cloud model and medium for a local one.</summary>
     public ModelProfile ResolvedProfile => ModelProfiles.Resolve(Profile, IsCloud);

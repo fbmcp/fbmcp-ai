@@ -117,14 +117,12 @@ public class HousesTests
     }
 
     [Theory]
-    [InlineData("openai", "https://models.internal/v1", false, true)]
-    [InlineData("openai", "https://models.internal/v1", null, false)]
-    [InlineData("openai", "https://models.internal/v1", true, false)]
-    [InlineData("openai", null, false, false)]
-    [InlineData("anthropic", null, null, false)]
-    [InlineData("anthropic", "https://proxy.internal", false, false)]
-    public void Only_a_model_of_the_installation_may_see_people(string provider, string? url, bool? cloud, bool may) =>
-        Assert.Equal(may, new LlmOptions { Provider = provider, BaseUrl = url is null ? null : new Uri(url), Cloud = cloud, Model = "m" }.MaySeePeople);
+    [InlineData("https://models.internal/v1", false, true)]
+    [InlineData("https://models.internal/v1", null, false)]
+    [InlineData("https://models.internal/v1", true, false)]
+    [InlineData(null, false, false)]
+    public void Only_a_model_of_the_installation_may_see_people(string? url, bool? cloud, bool may) =>
+        Assert.Equal(may, new LlmOptions { BaseUrl = url is null ? null : new Uri(url), Cloud = cloud, Model = "m" }.MaySeePeople);
 
     [Fact]
     public void The_days_that_words_mean_include_the_last_one()

@@ -3,6 +3,8 @@
 
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using Fbmcp.Auth.Identity;
 using Fbmcp.Auth.Keys;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
@@ -15,22 +17,25 @@ namespace Fbmcp.Assist.Llm;
 /// </summary>
 /// <remarks><c>Profile</c> is what an admin chose ("" for automatic); <c>ResolvedProfile</c> is the one in use.</remarks>
 internal sealed record ModelSettingsDto(
-    bool Enabled, string Provider, string? BaseUrl, string Model, bool Cloud, bool ApiKeySet, string? ApiKeyHint, bool Saved,
-    string Profile = "", string ResolvedProfile = "medium");
+    bool Enabled, string? BaseUrl, string Model, bool Cloud, bool ApiKeySet, string? ApiKeyHint, bool Saved,
+    string Profile = "", string ResolvedProfile = "medium", string Options = "");
 
 /// <summary>
 /// A change of the model settings. <see cref="ApiKey"/>: null keeps the saved key, "" removes it, any other value
 /// replaces it.
 /// </summary>
-/// <remarks><see cref="Profile"/>: null keeps the saved one, "" chooses automatically, else small, medium or large.</remarks>
-internal sealed record ModelSettingsRequest(string? Provider, string? BaseUrl, string? Model, bool? Cloud, string? ApiKey, string? Profile = null);
+/// <remarks><see cref="Profile"/>: null keeps the saved one, "" chooses automatically, else small, medium or large.
+/// <see cref="Options"/>: null keeps the saved ones, "" sends none.</remarks>
+internal sealed record ModelSettingsRequest(string? BaseUrl, string? Model, bool? Cloud, string? ApiKey, string? Profile = null, string? Options = null);
 
 /// <summary>
 /// What is saved. <c>Enabled</c> false: AI mode was switched off; there is then no address, model or key.
 /// </summary>
-internal sealed record StoredModel(
-    string Provider, string? BaseUrl, string Model, string ApiKey, bool? Cloud, bool Enabled = true, bool IgnoreEnvironmentKey = false,
-    string Profile = "");
+internal sealed record StoredModel(string? BaseUrl, string Model, string ApiKey, bool? Cloud, bool Enabled = true, string Profile = "", string Options = "")
+{
+    /// <summary>AI mode switched off.</summary>
+    public static readonly StoredModel Off = new(null, "", "", Cloud: false, Enabled: false);
+}
 
 /// <summary>One step of a model check: what was tried, whether it worked, what happened, and how long it took.</summary>
 internal sealed record ModelCheckStep(string Id, string Label, bool Ok, string Detail, double Seconds);
@@ -57,17 +62,10 @@ internal sealed partial class ModelSettings : IDisposable
 
     private readonly LlmOptions configured;
 
-    /// <summary>True when an admin may point the model at <paramref name="url"/> (<see cref="LlmOptions.AllowedHosts"/>).</summary>
-    private bool HostAllowed(Uri url)
-    {
-        IEnumerable<string> allowed = configured.AllowedHosts.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Concat(["api.openai.com", "api.anthropic.com"]);
-        if (configured.BaseUrl is { } startup)
-        {
-            allowed = allowed.Append(startup.Host);
-        }
-        return allowed.Contains(url.Host, StringComparer.OrdinalIgnoreCase);
-    }
+
+    /// <summary>The address in the service's own settings. Only that one may be inside the installation.</summary>
+    private Uri[] Deployed => configured.BaseUrl is { } url ? [url] : [];
+
     private readonly ISavedModel store;
     private readonly string file;
     private readonly IHttpClientFactory http;
@@ -136,7 +134,7 @@ internal sealed partial class ModelSettings : IDisposable
                 {
                     throw new InvalidOperationException("AI mode is off.");
                 }
-                return client ??= ModelClient.Create(current);
+                return client ??= ModelClient.Create(current, Deployed);
             }
         }
     }
@@ -159,8 +157,7 @@ internal sealed partial class ModelSettings : IDisposable
             IChatClient made = Make(next);
             try
             {
-                await WriteAsync(new StoredModel(next.Provider, next.BaseUrl?.ToString(), next.Model, next.ApiKey, next.Cloud,
-                    Enabled: true, IgnoreEnvironmentKey: next.IgnoreEnvironmentKey, Profile: next.Profile), ct).ConfigureAwait(false);
+                await WriteAsync(new StoredModel(next.BaseUrl?.ToString(), next.Model, next.ApiKey, next.Cloud, Profile: next.Profile, Options: next.Options), ct).ConfigureAwait(false);
             }
             catch
             {
@@ -192,8 +189,8 @@ internal sealed partial class ModelSettings : IDisposable
 
     /// <summary>
     /// Switches AI mode off for everyone: stops running answers, closes the model's connections, wipes the saved address,
-    /// model and API key, and stays off after a restart. The deployment's own <c>Llm</c> settings and
-    /// <c>ANTHROPIC_API_KEY</c> are ignored from now on; an admin switches AI mode on again with a new change.
+    /// model and API key, and stays off after a restart. The deployment's own <c>Llm</c> settings
+    /// are ignored from now on; an admin switches AI mode on again with a new change.
     /// </summary>
     /// <exception cref="KeysUnavailableException">It is off, but the saved key could not be wiped.</exception>
     public async Task<ModelSettingsDto> DisableAsync()
@@ -218,7 +215,7 @@ internal sealed partial class ModelSettings : IDisposable
             await running.CancelAsync().ConfigureAwait(false);
             running.Dispose();
             old?.Dispose();
-            await WriteAsync(new StoredModel("openai", null, "", "", Cloud: false, Enabled: false, IgnoreEnvironmentKey: true), CancellationToken.None).ConfigureAwait(false);
+            await WriteAsync(StoredModel.Off, CancellationToken.None).ConfigureAwait(false);
             return Describe();
         }
         finally
@@ -254,8 +251,6 @@ internal sealed partial class ModelSettings : IDisposable
     /// <summary>No model: what is used while AI mode is off, and what a change starts from after it was switched off.</summary>
     private LlmOptions Blank() => new()
     {
-        Provider = "openai",
-        IgnoreEnvironmentKey = true,
         MaxToolRounds = configured.MaxToolRounds,
         MaxOutputTokens = configured.MaxOutputTokens,
         Timeout = configured.Timeout,
@@ -265,7 +260,7 @@ internal sealed partial class ModelSettings : IDisposable
     };
 
     /// <summary>Asks the model of a change (not saved) for a one-word answer, to see that it is reachable.</summary>
-    public static async Task<string> TestAsync(LlmOptions candidate, TokenMeter meter, CancellationToken ct)
+    public async Task<string> TestAsync(LlmOptions candidate, TokenMeter meter, CancellationToken ct)
     {
         using var model = new MeteredModel(Make(candidate), meter);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -280,7 +275,7 @@ internal sealed partial class ModelSettings : IDisposable
     /// Checks how well the model of a change (not saved) fits the assistant: it answers, it calls a tool with the right
     /// arguments, it uses the tool's result, and it writes the finding first. Uses no data: the tool is a stand-in.
     /// </summary>
-    public static async Task<ModelCheck> CheckAsync(LlmOptions candidate, TokenMeter meter, CancellationToken ct)
+    public async Task<ModelCheck> CheckAsync(LlmOptions candidate, TokenMeter meter, CancellationToken ct)
     {
         using var model = new MeteredModel(Make(candidate), meter);
         var steps = new List<ModelCheckStep>();
@@ -359,10 +354,6 @@ internal sealed partial class ModelSettings : IDisposable
     public async Task<IReadOnlyList<string>> ModelsAsync(ModelSettingsRequest change, CancellationToken ct)
     {
         LlmOptions candidate = Apply(change, requireModel: false);
-        if (candidate.IsAnthropic)
-        {
-            return [];
-        }
         Uri baseUrl = candidate.BaseUrl ?? new Uri("https://api.openai.com/v1/");
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(baseUrl.ToString().TrimEnd('/') + "/models"));
         if (candidate.ApiKey.Length > 0)
@@ -400,12 +391,6 @@ internal sealed partial class ModelSettings : IDisposable
             }
         }
 
-        string provider = (change.Provider ?? now.Provider).Trim().ToLowerInvariant();
-        if (provider is not ("openai" or "anthropic"))
-        {
-            errors["provider"] = ["openai or anthropic"];
-        }
-
         Uri? baseUrl = now.BaseUrl;
         if (change.BaseUrl is not null)
         {
@@ -416,23 +401,31 @@ internal sealed partial class ModelSettings : IDisposable
             }
             else if (Uri.TryCreate(text, UriKind.Absolute, out Uri? u) && u.Scheme is "http" or "https")
             {
-                if (HostAllowed(u))
+                baseUrl = u;
+                if (u.UserInfo.Length > 0)
                 {
-                    baseUrl = u;
+                    errors["baseUrl"] = ["an address without a name or password in it; the key has its own field"];
                 }
-                else
+                else if (OutsideServers.IsServiceName(u) && !OutsideServers.IsSame(u, configured.BaseUrl))
                 {
-                    errors["baseUrl"] = [$"the host {u.Host} is not allowed; the server's operator lists model hosts in LLM_ALLOWED_HOSTS"];
+                    errors["baseUrl"] = ["the full name of a server; a name without a dot means a service inside this installation"];
                 }
             }
             else
             {
-                errors["baseUrl"] = ["an http or https address, for example http://localhost:8081/v1"];
+                errors["baseUrl"] = ["an http or https address, for example https://models.example.com/v1"];
             }
         }
 
+        bool? cloud = change.Cloud ?? (change.BaseUrl is null ? now.Cloud : null);
+        if (cloud == false && baseUrl is null && !errors.ContainsKey("baseUrl"))
+        {
+            // No address means OpenAI: the key and the questions would go there, and nobody would be told.
+            errors["baseUrl"] = ["the address of your own server"];
+        }
+
         string model = (change.Model ?? now.Model).Trim();
-        if (requireModel && provider == "openai" && model.Length == 0)
+        if (requireModel && model.Length == 0)
         {
             errors["model"] = ["the model name the server knows"];
         }
@@ -443,22 +436,21 @@ internal sealed partial class ModelSettings : IDisposable
             errors["profile"] = ["small, medium or large; empty chooses from where the model runs"];
         }
 
-        string apiKey = change.ApiKey is null ? now.ApiKey : change.ApiKey.Trim();
-        if (requireModel && apiKey.Length == 0 && !errors.ContainsKey("provider") && !errors.ContainsKey("apiKey"))
+        string options = (change.Options ?? now.Options).Trim();
+        if (ExtraFields.Read(options, out string? wrong) is null)
         {
-            if (provider == "anthropic" && (now.IgnoreEnvironmentKey || string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY"))))
-            {
-                errors["apiKey"] = ["the Claude API key"];
-            }
-            else if (provider == "openai" && baseUrl is null)
-            {
-                errors["apiKey"] = ["an API key, or the address of a local server"];
-            }
+            errors["options"] = [wrong!];
+        }
+
+        string apiKey = change.ApiKey is null ? now.ApiKey : change.ApiKey.Trim();
+        if (requireModel && apiKey.Length == 0 && baseUrl is null && !errors.ContainsKey("apiKey"))
+        {
+            errors["apiKey"] = ["an API key, or the address of a server that needs none"];
         }
         // The saved key goes only to the address it was saved for: a new address needs the key again.
-        if (change.ApiKey is null && now.ApiKey.Length > 0 && !SameServer(now, provider, baseUrl))
+        if (change.ApiKey is null && now.ApiKey.Length > 0 && !OutsideServers.IsSame(now.BaseUrl, baseUrl))
         {
-            errors["apiKey"] = ["enter the API key again for a new provider or address"];
+            errors["apiKey"] = ["enter the API key again for a new address"];
         }
 
         if (errors.Count > 0)
@@ -467,13 +459,12 @@ internal sealed partial class ModelSettings : IDisposable
         }
         return new LlmOptions
         {
-            Provider = provider,
             BaseUrl = baseUrl,
             Model = model,
             ApiKey = apiKey,
-            Cloud = change.Cloud ?? (change.Provider is null && change.BaseUrl is null ? now.Cloud : null),
-            IgnoreEnvironmentKey = now.IgnoreEnvironmentKey,
+            Cloud = cloud,
             Profile = profile,
+            Options = options,
             MaxToolRounds = configured.MaxToolRounds,
             MaxOutputTokens = configured.MaxOutputTokens,
             Timeout = configured.Timeout,
@@ -483,25 +474,21 @@ internal sealed partial class ModelSettings : IDisposable
         };
     }
 
-    private static bool SameServer(LlmOptions now, string provider, Uri? baseUrl) =>
-        string.Equals(now.Provider, provider, StringComparison.OrdinalIgnoreCase)
-        && Uri.Compare(now.BaseUrl, baseUrl, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0;
-
-    private static IChatClient Make(LlmOptions o)
+    private IChatClient Make(LlmOptions o)
     {
         try
         {
-            return ModelClient.Create(o);
+            return ModelClient.Create(o, Deployed);
         }
         catch (InvalidOperationException e)
         {
-            throw new ModelSettingsException(new() { ["provider"] = [e.Message] });
+            throw new ModelSettingsException(new() { ["model"] = [e.Message] });
         }
     }
 
     private static ModelSettingsDto ToDto(LlmOptions o, bool saved, bool enabled) => new(
-        enabled, o.IsAnthropic ? "anthropic" : "openai", o.BaseUrl?.ToString(), o.ResolvedModel, o.IsCloud,
-        o.ApiKey.Length > 0, o.ApiKey.Length >= 8 ? "…" + o.ApiKey[^4..] : null, saved, o.Profile, o.ResolvedProfile.Name);
+        enabled, o.BaseUrl?.ToString(), o.Model, o.IsCloud,
+        o.ApiKey.Length > 0, o.ApiKey.Length >= 8 ? "…" + o.ApiKey[^4..] : null, saved, o.Profile, o.ResolvedProfile.Name, o.Options);
 
     /// <summary>Takes over what was saved. Settings of a file go to the key service first, and the file goes away.</summary>
     /// <exception cref="KeysUnavailableException">The key service cannot be asked now.</exception>
@@ -520,7 +507,12 @@ internal sealed partial class ModelSettings : IDisposable
             }
             string? text = await store.ReadAsync(ct).ConfigureAwait(false);
             StoredModel? stored = Parse(text, "the key service");
-            if (text is null && File.Exists(file))
+            if (text is not null && IsOtherApi(text))
+            {
+                // Its key must not go to another company's server: nothing of it is kept.
+                await WriteAsync(StoredModel.Off, ct).ConfigureAwait(false);
+            }
+            else if (text is null && File.Exists(file))
             {
                 stored = Parse(await File.ReadAllTextAsync(file, ct).ConfigureAwait(false), file);
                 if (stored is not null)
@@ -554,26 +546,51 @@ internal sealed partial class ModelSettings : IDisposable
         }
         try
         {
+            if (IsOtherApi(text))
+            {
+                LogOtherApi(log, from);
+                return StoredModel.Off;
+            }
             StoredModel? s = JsonSerializer.Deserialize<StoredModel>(text, Json);
             _ = s?.BaseUrl is { Length: > 0 } url ? new Uri(url) : null;
+            if (ExtraFields.Read(s?.Options ?? "", out _) is null)
+            {
+                throw new JsonException();
+            }
             return s;
         }
         catch (Exception e) when (e is JsonException or UriFormatException)
         {
             LogUnreadable(log, from, e.GetType().Name);
-            return new StoredModel("openai", null, "", "", Cloud: false, Enabled: false, IgnoreEnvironmentKey: true);
+            return StoredModel.Off;
+        }
+    }
+
+    /// <summary>
+    /// Settings that name a provider whose API this service does not speak, such as Claude's own. Without this check
+    /// their model and key would be used at OpenAI, whose address is the one that needs no setting.
+    /// </summary>
+    private static bool IsOtherApi(string text)
+    {
+        try
+        {
+            return JsonNode.Parse(text) is JsonObject o && o["provider"] is JsonValue p
+                && !(p.TryGetValue(out string? name) && string.Equals(name, "openai", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (JsonException)
+        {
+            return false;
         }
     }
 
     private LlmOptions With(StoredModel s) => new()
     {
-        Provider = s.Provider,
         BaseUrl = string.IsNullOrEmpty(s.BaseUrl) ? null : new Uri(s.BaseUrl),
         Model = s.Model,
         ApiKey = s.ApiKey,
         Cloud = s.Cloud,
-        IgnoreEnvironmentKey = s.IgnoreEnvironmentKey,
         Profile = ModelProfiles.IsKnown(s.Profile ?? "") ? s.Profile ?? "" : "",
+        Options = s.Options ?? "",
         MaxToolRounds = configured.MaxToolRounds,
         MaxOutputTokens = configured.MaxOutputTokens,
         Timeout = configured.Timeout,
@@ -581,6 +598,9 @@ internal sealed partial class ModelSettings : IDisposable
         DailyTokensPerUser = configured.DailyTokensPerUser,
         TokensPerAnswer = configured.TokensPerAnswer,
     };
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The model settings in {From} are for an API that is not the OpenAI one. They are deleted with their key, and AI mode is off until an admin sets up a model.")]
+    private static partial void LogOtherApi(ILogger logger, string from);
 
     // Only the kind of error: its message can repeat a part of the settings.
     [LoggerMessage(Level = LogLevel.Error, Message = "The model settings in {From} are not readable ({Error}). AI mode is off until an admin saves them again.")]

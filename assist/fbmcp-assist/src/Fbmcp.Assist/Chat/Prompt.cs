@@ -417,15 +417,7 @@ internal static class Prompt
     }
 
     /// <summary>Where the day, the page and the user's own things begin. Everything before it is the same in every answer of its kind.</summary>
-    private const string TodayHeading = "\n# Today\n";
-
-    /// <summary>How many characters of a built prompt come before <see cref="TodayHeading"/>.</summary>
-    public static int StableLength(string prompt)
-    {
-        ArgumentNullException.ThrowIfNull(prompt);
-        int at = prompt.LastIndexOf(TodayHeading, StringComparison.Ordinal);
-        return at > 0 ? at : prompt.Length;
-    }
+    internal const string TodayHeading = "\n# Today\n";
 
     private static string Day(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 

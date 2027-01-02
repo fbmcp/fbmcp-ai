@@ -299,6 +299,7 @@ public sealed class AssistFactory : WebApplicationFactory<Program>
                 day = "2026-12-01",
                 userId = c.UserId,
                 userName = c.UserName,
+                work = "assistant",
                 model = c.Model,
                 questions = 1,
                 inputTokens = c.Input,
@@ -319,8 +320,6 @@ public sealed class AssistFactory : WebApplicationFactory<Program>
         builder.UseSetting("Auth:ServiceUrl", "http://fbmcp-a.test");
         builder.UseSetting("Auth:Audience", "fbmcp-assist");
         builder.UseSetting("Query:HousesMcpUrl", HousesUrl);
-        builder.UseSetting("Llm:Provider", "openai");
-        builder.UseSetting("Llm:AllowedHosts", "localhost, llm.test, opencode.ai, elsewhere.example");
         if (Configured)
         {
             builder.UseSetting("Llm:BaseUrl", "http://llm.test/v1");

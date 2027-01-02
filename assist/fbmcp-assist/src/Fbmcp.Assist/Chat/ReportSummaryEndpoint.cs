@@ -46,7 +46,7 @@ internal static partial class ReportSummaryEndpoint
 
         LlmOptions o = settings.Current;
         // Reports belong to no user, so only the installation's month limits them.
-        Reservation reserved = await usage.ReserveAsync(UserId, UserName, o.ResolvedModel, Math.Min(o.TokensPerAnswer, MaxTokens), 0, http.RequestAborted).ConfigureAwait(false);
+        Reservation reserved = await usage.ReserveAsync(UserId, UserName, o.Model, Math.Min(o.TokensPerAnswer, MaxTokens), 0, http.RequestAborted).ConfigureAwait(false);
         if (reserved.Id is not { } reservation) return Refused(UsageLedger.Why(reserved).Text);
         var meter = new TokenMeter(Math.Min(o.TokensPerAnswer, MaxTokens));
         var counted = new MeteredModel(model, meter); // Not disposed: the model belongs to the service.
@@ -65,7 +65,7 @@ internal static partial class ReportSummaryEndpoint
                 if (answer.FinishReason == ChatFinishReason.Length) return Refused(ChatEndpoints.OutOfTokens(o.MaxOutputTokens));
                 if (text.Length is 0 or > MaxText) return Refused("The model wrote no text of a usable length.");
                 unknown = NumberCheck.Unknown(text, $"{body.Title}\n{body.Facts}");
-                if (unknown.Count == 0) return TypedResults.Ok(new ReportSummaryResponse(text, o.ResolvedModel));
+                if (unknown.Count == 0) return TypedResults.Ok(new ReportSummaryResponse(text, o.Model));
                 messages.Add(new ChatMessage(ChatRole.Assistant, text));
                 messages.Add(new ChatMessage(ChatRole.User,
                     $"These are not in the report: {string.Join(", ", unknown.Take(10))}. Write the summary again. Use only numbers and names that the report holds, written exactly as it writes them."));

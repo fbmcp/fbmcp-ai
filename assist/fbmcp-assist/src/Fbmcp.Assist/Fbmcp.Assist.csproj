@@ -16,7 +16,6 @@
     <Compile Include="../../../../shared/StartupIntegrity.cs" Link="Integrity/StartupIntegrity.cs" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Anthropic" Version="$(AnthropicSdkVersion)" />
     <PackageReference Include="Microsoft.Extensions.AI" Version="$(ExtensionsAiVersion)" />
     <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="$(ExtensionsAiVersion)" />
     <PackageReference Include="ModelContextProtocol" Version="$(McpSdkVersion)" />

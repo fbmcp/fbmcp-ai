@@ -18,6 +18,5 @@
     <AspNetPatch>10.0.15</AspNetPatch>
     <McpSdkVersion>2.4.0</McpSdkVersion>
     <ExtensionsAiVersion>11.0.1</ExtensionsAiVersion>
-    <AnthropicSdkVersion>13.16.0</AnthropicSdkVersion>
   </PropertyGroup>
 </Project>

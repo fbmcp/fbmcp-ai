@@ -14,27 +14,21 @@ namespace Fbmcp.Assist.Tests;
 public class LlmOptionsTests
 {
     [Theory]
-    [InlineData("anthropic", null, null, true)]
-    [InlineData("openai", null, null, true)]
-    [InlineData("openai", "http://localhost:8081/v1", null, false)]
-    [InlineData("openai", "https://gpu.example/v1", true, true)]
-    [InlineData("anthropic", null, false, false)]
-    public void Cloud_follows_the_provider_unless_it_is_set(string provider, string? baseUrl, bool? cloud, bool expected)
+    [InlineData(null, null, true)]
+    [InlineData("http://localhost:8081/v1", null, false)]
+    [InlineData("https://gpu.example/v1", true, true)]
+    [InlineData(null, false, true)]
+    public void Without_an_address_the_model_is_always_a_cloud_one(string? baseUrl, bool? cloud, bool expected)
     {
-        var o = new LlmOptions { Provider = provider, BaseUrl = baseUrl is null ? null : new Uri(baseUrl), Cloud = cloud };
+        var o = new LlmOptions { BaseUrl = baseUrl is null ? null : new Uri(baseUrl), Cloud = cloud };
         Assert.Equal(expected, o.IsCloud);
     }
 
     [Theory]
-    [InlineData("openai", "https://opencode.ai/inference/go/openai/v1", "opencode.ai")]
-    [InlineData("openai", null, "api.openai.com")]
-    [InlineData("anthropic", null, "api.anthropic.com")]
-    public void Host_is_where_questions_go(string provider, string? baseUrl, string expected) =>
-        Assert.Equal(expected, new LlmOptions { Provider = provider, BaseUrl = baseUrl is null ? null : new Uri(baseUrl) }.Host);
-
-    [Fact]
-    public void Anthropic_defaults_to_the_current_opus_model() =>
-        Assert.Equal("claude-opus-5-5", new LlmOptions { Provider = "anthropic" }.ResolvedModel);
+    [InlineData("https://opencode.ai/inference/go/openai/v1", "opencode.ai")]
+    [InlineData(null, "api.openai.com")]
+    public void Host_is_where_questions_go(string? baseUrl, string expected) =>
+        Assert.Equal(expected, new LlmOptions { BaseUrl = baseUrl is null ? null : new Uri(baseUrl) }.Host);
 }
 
 public class StepTests
@@ -210,4 +204,18 @@ public class PromptTests
     [Fact]
     public void Starts_with_the_fixed_rules_so_cloud_models_can_cache_them() =>
         Assert.StartsWith(Chat.Prompt.Fixed, Chat.Prompt.Build(Thursday, null), StringComparison.Ordinal);
+
+    [Fact]
+    public void What_everyone_shares_comes_before_the_day_and_the_page()
+    {
+        var scope = new Chat.ScopeContext(Workspace: "My flats");
+        foreach (Chat.Vertical? v in Chat.Verticals.All.Append(Chat.Verticals.Houses).Append(null))
+        {
+            string a = Chat.Prompt.Build(Thursday, null, 4, new Chat.PromptContext(Vertical: v));
+            string b = Chat.Prompt.Build(Thursday.AddDays(37), new Chat.DashboardContext("Mine", []), 4, new Chat.PromptContext(Vertical: v, Scope: scope));
+            string shared = a[..a.LastIndexOf(Chat.Prompt.TodayHeading, StringComparison.Ordinal)];
+            Assert.StartsWith(shared, b, StringComparison.Ordinal);
+            Assert.True(shared.Length > a.Length / 2);
+        }
+    }
 }

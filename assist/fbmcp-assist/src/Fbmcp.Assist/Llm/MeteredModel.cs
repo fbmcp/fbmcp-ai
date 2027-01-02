@@ -126,7 +126,6 @@ internal sealed class MeteredModel(IChatClient inner, TokenMeter meter) : Delega
     {
         AggregateException a => a.InnerExceptions.All(IsRefusal), // The OpenAI client's error after its retries.
         System.ClientModel.ClientResultException { Status: >= 400 } => true,
-        Anthropic.Exceptions.AnthropicApiException => true,
         HttpRequestException { StatusCode: not null } => true,
         HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError or HttpRequestError.SecureConnectionError } => true,
         _ => e.InnerException is HttpRequestException inner && IsRefusal(inner),

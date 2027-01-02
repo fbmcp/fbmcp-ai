@@ -53,7 +53,7 @@ internal sealed record VerticalDto(string Preset, string Title, string Module, I
 /// <c>Profile</c> is the model profile in use (small, medium, large); <c>DailyTokens</c> each user's daily limit (0: none).
 /// </remarks>
 internal sealed record InfoDto(
-    bool Enabled, string Provider, string Model, bool Cloud, int MaxToolRounds, string Host, string Profile = "medium", long DailyTokens = 0,
+    bool Enabled, string Model, bool Cloud, int MaxToolRounds, string Host, string Profile = "medium", long DailyTokens = 0,
     bool Houses = false);
 
 /// <summary>The API daph calls.</summary>
@@ -69,9 +69,9 @@ internal static partial class ChatEndpoints
             LlmOptions o = settings.Current;
             ModelProfile profile = o.ResolvedProfile;
             return settings.Enabled
-                ? TypedResults.Ok(new InfoDto(true, o.IsAnthropic ? "anthropic" : "openai", o.ResolvedModel, o.IsCloud, o.MaxToolRounds, o.Host,
+                ? TypedResults.Ok(new InfoDto(true, o.Model, o.IsCloud, o.MaxToolRounds, o.Host,
                     profile.Name, o.DailyTokensPerUser, query.Value.HasHouses && o.MaySeePeople))
-                : TypedResults.Ok(new InfoDto(false, "", "", false, o.MaxToolRounds, ""));
+                : TypedResults.Ok(new InfoDto(false, "", false, o.MaxToolRounds, ""));
         }).RequireAuthorization(Permissions.AssistantUse);
 
         // The shipped modules and starter questions, for Administration > AI prompts and the chat's empty state.
@@ -155,7 +155,7 @@ internal static partial class ChatEndpoints
         }
         LlmOptions o = settings.Current;
         (string userId, string userName) = UsageLedger.Who(http.User);
-        Reservation reserved = await usage.ReserveAsync(userId, userName, o.ResolvedModel, o.TokensPerAnswer, o.DailyTokensPerUser, http.RequestAborted).ConfigureAwait(false);
+        Reservation reserved = await usage.ReserveAsync(userId, userName, o.Model, o.TokensPerAnswer, o.DailyTokensPerUser, http.RequestAborted).ConfigureAwait(false);
         if (reserved.Id is not { } reservation)
         {
             (string why, int status) = UsageLedger.Why(reserved);
@@ -220,12 +220,12 @@ internal static partial class ChatEndpoints
             string notes = vertical is null || houses ? "" : await prompts.NotesAsync(vertical.Preset, subject, ct).ConfigureAwait(false);
             var context = new PromptContext(profile.CompactPrompt, mode, vertical, notes, body.Scope, body.Section);
             string prompt = Prompt.Build(clock.GetUtcNow(), body.Dashboard, o.MaxToolRounds, context);
-            List<ChatMessage> messages = [new(ChatRole.System, prompt) { AdditionalProperties = new() { [PromptCacheClient.StableLength] = Prompt.StableLength(prompt) } }];
+            List<ChatMessage> messages = [new(ChatRole.System, prompt)];
             messages.AddRange(Recent(body.Messages!, profile.HistoryAnswers).Select(m => new ChatMessage(m.Role == "user" ? ChatRole.User : ChatRole.Assistant, m.Content)));
 
             // Every model call of this answer, the retry's included, counts against one budget: MaxToolRounds.
             // And every one is counted in tokens.
-            using var counted = new CountingChatClient(new MeteredModel(model, meter), meter, keepTools: o.IsAnthropic);
+            using var counted = new CountingChatClient(new MeteredModel(model, meter), meter);
             using var loop = new FunctionInvokingChatClient(counted, logs)
             {
                 MaximumIterationsPerRequest = o.MaxToolRounds,
@@ -346,7 +346,7 @@ internal static partial class ChatEndpoints
     }
 
     /// <summary>Counts the calls to the model of one answer, so a retry stays within the answer's budget.</summary>
-    private sealed class CountingChatClient(IChatClient inner, TokenMeter meter, bool keepTools) : DelegatingChatClient(inner)
+    private sealed class CountingChatClient(IChatClient inner, TokenMeter meter) : DelegatingChatClient(inner)
     {
         private int runCalls;
         private int runRounds;
@@ -356,8 +356,7 @@ internal static partial class ChatEndpoints
         /// <summary>
         /// Starts a run of the loop that may make <paramref name="rounds"/> rounds of tool calls. Its call after the last
         /// round, or after the tokens set aside for the answer are used, is the one that must write the answer, so it gets no tools: a model that keeps calling tools there would
-        /// end the answer with nothing. Claude still gets their list and is told not to call any: without the list it
-        /// would have to read everything again at the full price.
+        /// end the answer with nothing.
         /// </summary>
         public void StartRun(int rounds)
         {
@@ -373,7 +372,7 @@ internal static partial class ChatEndpoints
                 return options;
             }
             ChatOptions last = options.Clone();
-            if (!keepTools) last.Tools = null;
+            last.Tools = null;
             last.ToolMode = ChatToolMode.None;
             return last;
         }

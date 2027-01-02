@@ -59,6 +59,14 @@ Calls `fbmcp-assist` `/v1/settings/*` (requires `Assist:BaseUrl`):
 - `list_ai_models` (read-only, open-world)
 - `switch_ai_off` (destructive)
 
+### AI for Guests' Texts (`GuestAiTools`)
+Calls `/api/v1/ai/reviews` of `fbmcp-crud-real-estate` (`GuestTexts:ReviewsUrl`) and `/api/v1/ai/messages` of `fbmcp-messages` (`GuestTexts:MessagesUrl`). Every tool takes `texts`: `reviews` or `messages`. When the address is empty, the tool says that the service is not configured.
+- `get_guest_ai` (read-only) — Whether it is on, the model, and the servers that the texts go to.
+- `set_guest_ai_model` (destructive) — Saves the model. Another server than before switches the work off.
+- `test_guest_ai_model` (read-only, open-world), `list_guest_ai_models` (read-only, open-world)
+- `switch_guest_ai` (destructive) — On or off. Switching on needs `hosts`, the servers that the user said yes to; the service refuses others. Only the texts of owners who agreed in the portal are read.
+- `delete_guest_ai_model` (destructive) — Switches the work off and deletes the saved model and key.
+
 ### Monitoring Operations (`MonitoringAdminTools`)
 - `acknowledge_alert` (write), `resolve_alert` (write)
 - `create_silence` (write), `delete_silence` (destructive)

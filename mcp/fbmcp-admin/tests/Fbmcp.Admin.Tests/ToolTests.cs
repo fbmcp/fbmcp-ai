@@ -167,10 +167,10 @@ public class AiModeToolTests
     {
         (AssistClient assist, FakeHandler h) = Fake.Assist(_ => (HttpStatusCode.OK, """{"enabled":true}"""));
 
-        await new AiModeTools(assist).SetAiModel(provider: "OpenAI", baseUrl: "http://localhost:8081/v1", model: "qwen3-8b");
+        await new AiModeTools(assist).SetAiModel(baseUrl: "http://localhost:8081/v1", model: "qwen3-8b");
 
         Assert.Equal(HttpMethod.Put, h.Requests[0].Method);
-        Assert.Equal("""{"provider":"openai","baseUrl":"http://localhost:8081/v1","model":"qwen3-8b"}""", h.Bodies[0]);
+        Assert.Equal("""{"baseUrl":"http://localhost:8081/v1","model":"qwen3-8b"}""", h.Bodies[0]);
     }
 
     [Fact]
@@ -191,6 +191,47 @@ public class AiModeToolTests
         McpException e = await Assert.ThrowsAsync<McpException>(() => new AiModeTools(assist).GetAiMode());
 
         Assert.Contains("fbmcp-assist is not configured", e.Message, StringComparison.Ordinal);
+        Assert.Empty(h.Requests);
+    }
+}
+
+public class GuestAiToolTests
+{
+    [Fact]
+    public async Task Each_tool_calls_its_route_with_only_the_fields_given()
+    {
+        (GuestAiTools tools, FakeHandler h) = Fake.Guests(_ => (HttpStatusCode.OK, """{"mode":"off"}"""));
+
+        JsonNode? now = await tools.GetGuestAi("reviews");
+        await tools.SetGuestAiModel("Reviews", baseUrl: "https://models.example/v1", model: "m", replyModel: "", parallel: 4);
+        await tools.TestGuestAiModel("reviews", thinkingTokens: 0);
+        await tools.ListGuestAiModels("reviews", apiKey: "k");
+        await tools.SwitchGuestAi("reviews", on: true, hosts: ["models.example"]);
+        await tools.SwitchGuestAi("reviews", on: false);
+        await tools.DeleteGuestAiModel("reviews");
+
+        Assert.Equal("off", now!["choice"]!["mode"]!.GetValue<string>());
+        Assert.Equal([
+            "GET /api/v1/ai/reviews ", "GET /api/v1/ai/reviews/model ",
+            """PUT /api/v1/ai/reviews/model {"baseUrl":"https://models.example/v1","model":"m","replyModel":"","parallel":4}""",
+            """POST /api/v1/ai/reviews/model/test {"thinkingTokens":0}""",
+            """POST /api/v1/ai/reviews/model/list {"apiKey":"k"}""",
+            """PUT /api/v1/ai/reviews {"mode":"on","hosts":["models.example"]}""", """PUT /api/v1/ai/reviews {"mode":"off"}""",
+            "DELETE /api/v1/ai/reviews/model ",
+        ], h.Requests.Select((r, i) => $"{r.Method} {r.RequestUri!.AbsolutePath} {h.Bodies[i]}"));
+    }
+
+    [Fact]
+    public async Task What_cannot_be_done_is_said_plainly()
+    {
+        (GuestAiTools tools, FakeHandler h) = Fake.Guests(_ => (HttpStatusCode.Forbidden, ""));
+
+        Assert.Contains("Only admins", (await Assert.ThrowsAsync<McpException>(() => tools.GetGuestAi("reviews"))).Message, StringComparison.Ordinal);
+        h.Requests.Clear();
+        Assert.Contains("fbmcp-messages is not configured", (await Assert.ThrowsAsync<McpException>(() => tools.GetGuestAi("messages"))).Message, StringComparison.Ordinal);
+        Assert.Contains("reviews or messages", (await Assert.ThrowsAsync<McpException>(() => tools.GetGuestAi("bookings"))).Message, StringComparison.Ordinal);
+        // Nobody switches it on without naming where the texts go.
+        Assert.Contains("name the servers", (await Assert.ThrowsAsync<McpException>(() => tools.SwitchGuestAi("reviews", on: true))).Message, StringComparison.Ordinal);
         Assert.Empty(h.Requests);
     }
 }

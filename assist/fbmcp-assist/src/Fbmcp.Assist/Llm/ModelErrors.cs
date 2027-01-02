@@ -9,7 +9,7 @@ internal static class ModelErrors
     /// <summary>Whether this is a model that failed or was not reached, and no fault of this service.</summary>
     public static bool IsKnown(Exception e) =>
         e is OperationCanceledException or HttpRequestException or InvalidOperationException
-            or System.ClientModel.ClientResultException or Anthropic.Exceptions.AnthropicException
+            or System.ClientModel.ClientResultException
         || (e is AggregateException a && a.InnerExceptions.All(IsKnown));
 
     /// <summary>
